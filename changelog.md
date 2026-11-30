@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.1: **QR di ritiro di Poste e InPost letti davvero, mappa senza chiave** (richieste: «si a zbar»; screenshot della mappa
+  con «API KEY REQUIRED»).
+  - **zbar:** pacchetto `zbar` nell'immagine. Il bridge 0.4.2 (`7c7b126`) usa `libzbar` via ctypes con i pixel ricavati
+    in Python da BMP/PNG, perché lo `zbarimg` di Alpine non apre BMP né PNG senza i moduli di ImageMagick.
+  - **Wallet:** il ritiro di Poste ha ora il QR vero (codice univoco) con il PIN sotto; per InPost vale lo stesso.
+  - **Mappa:** CARTO ora chiede una chiave API, quindi si torna ai riquadri OpenStreetMap senza chiave, in grigio chiaro con
+    un filtro CSS, zoom massimo 13, senza pulsanti né rotella.
+  - **Prove:** container usa e getta dell'immagine con `zbar`: QR BMP vero di Poste letto, PNG RGBA letto.
 - **3.34.0: Foto nel Riepilogo di una persona e scadenza della sessione** (segnalati da Simone: «quando seleziono un utente
   le foto dice = 0» e «la sessione utente non scade mai»; `gui/app.py`, `gui/templates/login.html`, `gui/i18n_en.py`, README).
   - **Foto = 0 nella vista di una persona:** con una persona scelta l'elenco delle librerie condivise è vuoto e la query usava

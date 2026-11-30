@@ -79,6 +79,7 @@
 .sh-pin{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:.08em}
 .sh-map{height:240px;margin:12px 16px;border-radius:12px;overflow:hidden}
 .leaflet-container{background:var(--fill)}
+.sh-tiles{filter:grayscale(1) contrast(.75) brightness(1.12)}
 a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);color:var(--fg);border-radius:8px;padding:.32rem .65rem;font-size:13px}
 </style>
 {% if cur %}<script src="/static/vendor/leaflet.js"></script>
@@ -87,9 +88,10 @@ a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);c
 fetch("/api/shipments/{{ cur.id }}/route").then(function(r){ return r.json(); }).then(function(d){
   if (!d.points || !d.points.length) return;
   var el = document.getElementById("smap"); el.hidden = false;
-  // mappa semplice e leggera (3.32.2): stile chiaro con pochi dettagli, niente zoom con la rotella né pulsanti, zoom massimo 13
+  // mappa semplice e leggera: riquadri OpenStreetMap (nessuna chiave) resi grigio chiaro con un filtro, niente zoom con la
+  // rotella né pulsanti, zoom massimo 13 (3.32.4: CARTO ora chiede una chiave API)
   var map = L.map("smap", {scrollWheelZoom: false, zoomControl: false, maxZoom: 13, minZoom: 4});
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", {maxZoom: 13, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO"}).addTo(map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 13, attribution: "© OpenStreetMap", className: "sh-tiles"}).addTo(map);
   var ll = d.points.map(function(p){ return [p.lat, p.lon]; });
   d.points.forEach(function(p, i){
     var last = i === d.points.length - 1;

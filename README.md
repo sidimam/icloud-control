@@ -102,8 +102,8 @@ perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vend
   controllo ogni 30–60 minuti, senza login né API private.
 - **Codici e QR di ritiro (3.32.3):** PIN letto dalle email (Poste, InPost, BRT) e QR mostrato nella scheda. Per BRT il
   QR è generato dal testo che BRT mette nell'immagine; per Poste e InPost è l'immagine originale dell'email. In Wallet il
-  ritiro ha il PIN nelle note e il QR vero quando il contenuto è noto (BRT, oppure Poste e InPost se nel container c'è
-  `zbarimg`).
+  ritiro ha il PIN nelle note e il QR vero: BRT dal testo, Poste e InPost leggendo l'immagine con `libzbar` (pacchetto
+  `zbar` nell'immagine, dalla 3.34.1).
 - **Wallet Orders:** pacchetti `.order` firmati con il certificato **Order Type ID** del proprio account Apple Developer.
   - Il web service ufficiale di Apple risponde su **`/v1/*`, fuori dal login**: Wallet lo chiama da solo, con un token
     per ordine. Senza configurazione risponde 404.
