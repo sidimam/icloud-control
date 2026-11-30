@@ -32,7 +32,7 @@ al container giusto tramite il socket Docker:
 |--------------------------|------------------------------------------------------------------------------------------|
 | `#luca auth`             | cancella cookie+sessione di `iCloudpd-luca` e avvia `/opt/authenticate.exp` (password dal portachiavi del container); Apple invia il codice ai dispositivi dell'account |
 | `#luca 123456`           | scrive il codice in `/tmp/icloudpd/expect_input.txt` del container (expect lo attende 10 minuti) e conferma l'esito |
-| `#luca-drive auth`       | per un container iCloud Drive: lancia `icloud --username … --session-directory=/config/session_data` nel container (password dal keyring, salvato al primo login manuale); Apple invia il codice |
+| `#luca-drive auth`       | per un container iCloud Drive: lancia `icloud --username … --session-directory=/config/session_data` nel container (password dal keyring, salvato al primo login manuale); Apple invia il codice. Se la sessione è ancora fidata `icloud` entra in ~8 s senza chiedere nulla e Apple **non** manda codici: dalla 3.35.3 bot, pagina web e app iPhone lo riconoscono e rispondono «accesso Apple ancora valido fino al …» |
 | `#luca-drive 123456`     | scrive il codice nella FIFO `/tmp/2fa.fifo` da cui `icloud` legge; se il login riesce (`EXIT=0` in `/tmp/2fa.log`) il container viene riavviato e riprende a scaricare |
 | `#stato`                 | giorni rimanenti della sessione Apple di ogni container (foto: `DAYS_REMAINING`; Drive: scadenza reale del cookie di fiducia `X-APPLE-WEBAUTH-HSA-TRUST`, ~90 giorni, che l'app rinnova da sola finché la sessione resta viva) |
 | `#luca log`              | ultime 8 righe utili del log del container (senza gli errori innocui ripetuti a ogni giro) |

@@ -296,6 +296,12 @@ def act_auth(name, u):
         if not u.get("apple_id"):
             return False, "Manca l'Apple ID in config.json"
         A.d_start_auth(u["container"], u["apple_id"])
+        st, out = A.d_auth_outcome(u["container"])   # 3.35.3: sessione ancora fidata → Apple non manda codici
+        if st == "valid":
+            _ST.pop(name, None)
+            return True, A.d_valid_msg(u)
+        if st == "error":
+            return False, "Accesso Apple non riuscito: " + out.replace("EXIT=", "")[-160:].strip()
     else:
         A.start_auth(u["container"])
     c = A.cfg()

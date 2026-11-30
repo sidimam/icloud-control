@@ -52,6 +52,13 @@ d_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' > /tmp/2fa.fifo"; }
 d_days(){ # giorni alla scadenza del cookie di fiducia Apple (X-APPLE-WEBAUTH-HSA-TRUST, ~90 gg; l'app lo rinnova da sola finche' la sessione vive)
   docker exec "$1" sh -c 'f=$(ls /config/session_data/* 2>/dev/null | grep -v "\.session$" | head -1); [ -n "$f" ] || exit 0; e=$(sed -n "s/^Set-Cookie3: X-APPLE-WEBAUTH-HSA-TRUST=.*expires=\"\([^\"]*\)Z\".*/\1/p" "$f" | head -1); [ -n "$e" ] || exit 0; echo $(( ($(date -u -d "$e" +%s) - $(date +%s)) / 86400 ))' 2>/dev/null; }
 d_ok(){ docker exec "$1" sh -c 'grep -q "EXIT=0" /tmp/2fa.log 2>/dev/null && ! grep -qi "failed\|invalid\|error" /tmp/2fa.log'; }
+d_outcome(){ # 3.35.3: con la sessione ancora fidata icloud esce con 0 in ~8 s senza chiedere nulla e Apple NON manda il codice
+  local i out; for i in $(seq 30); do sleep 1; out=$(docker exec "$1" sh -c 'tail -c 2000 /tmp/2fa.log 2>/dev/null')
+    if echo "$out" | grep -qiE -- "-->|validation code|verification code|Two-(step|factor) authentication required"; then echo code; return; fi
+    if echo "$out" | grep -qE "Bad username or password|Failed to verify|RuntimeError"; then echo error; return; fi
+    if echo "$out" | grep -q "EXIT=0"; then echo valid; return; fi
+    if echo "$out" | grep -q "EXIT="; then echo error; return; fi
+  done; echo running; }
 # ---- dispatch per tipo
 running(){ [ "${T[$1]}" = iclouddrive ] && d_running "${C[$1]}" || { [ "${T[$1]}" != iclouddrive ] && p_running "${C[$1]}"; }; }
 start_auth(){ if [ "${T[$1]}" = iclouddrive ]; then d_start "${C[$1]}" "${A[$1]}"; else p_start "${C[$1]}"; fi; }
@@ -83,6 +90,12 @@ while true; do
           if running "$N"; then say "$CHAT" "⏳ $I $N: autenticazione già in corso, aspetto il codice (#$N 123456)."; continue; fi
           [ "${T[$N]}" = iclouddrive ] && [ -z "${A[$N]}" ] && { say "$CHAT" "⚠️ $N: manca l'Apple ID in config.json (campo apple_id)."; continue; }
           start_auth "$N"; log "$FROM avvia auth su $CT"
+          if [ "${T[$N]}" = iclouddrive ]; then
+            case "$(d_outcome "$CT")" in
+              valid) d=$(days "$N"); say "$CHAT" "✅ $I $N: accesso Apple ancora valido${d:+ (~$d giorni)}: Apple non chiede il codice, non serve fare nulla."; continue;;
+              error) say "$CHAT" "❌ $I $N: accesso Apple non riuscito. Guarda #$N log o riprova con #$N auth"; continue;;
+            esac
+          fi
           say "$CHAT" "🔐 $I $N: riautenticazione avviata su $CT. Apple sta inviando il codice a 6 cifre ai dispositivi dell'account. Rispondi entro 10 minuti con: #$N 123456"
         elif [[ "$ARG" =~ ^[0-9]{6}$ ]]; then
           if ! running "$N"; then say "$CHAT" "⚠️ $I $N: nessuna autenticazione in corso. Prima: #$N auth"; continue; fi

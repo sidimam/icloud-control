@@ -409,6 +409,27 @@ def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la she
 def d_start_auth(c, apple):
     _AUTH.pop(c, None); dexec(c, f"rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
 def d_send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' > /tmp/2fa.fifo")
+def d_auth_outcome(c, wait=30):
+    """3.35.3: esito dei primi secondi di `icloud --username`. Se la sessione è ancora fidata il comando entra, esce con 0 in
+    ~8 s e Apple NON manda alcun codice (prima la GUI, l'app e il bot dicevano comunque «Apple invia il codice»).
+    "valid" = nessun codice da aspettare · "code" = Apple l'ha chiesto · "error" = rifiutato · "running" = ancora nessun esito."""
+    out = ""
+    for _i in range(wait):
+        time.sleep(1)
+        out = ANSI.sub("", dexec(c, "tail -c 2000 /tmp/2fa.log 2>/dev/null")[1] or "")
+        if re.search(r"-->|validation code|verification code|Two-(step|factor) authentication required", out, re.I): return "code", out
+        if re.search(r"Bad username or password|Failed to verify|RuntimeError", out): return "error", out
+        if "EXIT=" in out: return ("valid" if "EXIT=0" in out else "error"), out
+    return "running", out
+def d_valid_msg(u):
+    """Testo per «sessione ancora valida»: con la data di scadenza del cookie di fiducia, se si legge."""
+    try:
+        d = int(drive_days(host_to_local(mounts(inspect(u["container"], fresh=True) or {}).get("/config", ""))))
+    except (TypeError, ValueError, KeyError):
+        d = None
+    when = (datetime.date.today() + datetime.timedelta(days=d)).strftime("%d/%m/%Y") if d is not None else ""
+    return (_("Accesso Apple ancora valido fino al {a0} ({a1} giorni): Apple non chiede il codice, non serve fare nulla", a0=when, a1=d) if when
+            else _("Accesso Apple ancora valido: Apple non chiede il codice, non serve fare nulla"))
 
 # ---- log e giri di sincronizzazione
 ANSI = re.compile(r"\x1b\[[0-9;]*m"); TS = re.compile(r"^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})")
@@ -631,6 +652,9 @@ def u_auth(name):
     if utype(u) == "iclouddrive":
         if not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
         d_start_auth(u["container"], u["apple_id"])
+        st, out = d_auth_outcome(u["container"])
+        if st == "valid": flash(f"{name}: " + d_valid_msg(u)); return redirect(url_for("account") + f"#acc-{name}")
+        if st == "error": flash(_("{a0}: accesso Apple non riuscito ({a1})", a0=name, a1=out.replace("EXIT=", "")[-160:].strip())); return redirect(url_for("account") + f"#acc-{name}")
     else: start_auth(u["container"])
     telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: riautenticazione avviata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
     flash(_("Riautenticazione avviata su {a0}: inserisci il codice Apple qui sotto o in Telegram con #{a1} 123456", a0=u['container'], a1=name)); return redirect(url_for("account") + f"#acc-{name}")

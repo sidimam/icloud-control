@@ -5,6 +5,20 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.3: «Rinnova accesso Apple» con la sessione ancora valida** (Simone: «ho provato a riautenticare tramite app iphone
+  icloud control l'account di iclouddr simone ma non arriva nulla da apple»). Causa: la sessione di Simone è fidata fino al
+  15/02/2027, quindi `icloud --username` entra in ~8 s, esce con `EXIT=0` senza chiedere il codice e Apple non manda niente.
+  App, pagina web e bot dicevano comunque «Apple invia il codice a 6 cifre» e mandavano il messaggio Telegram. Ora
+  `d_auth_outcome()` (`gui/app.py`) legge `/tmp/2fa.log` per al massimo 30 s: «valid» (uscito con 0 senza chiedere nulla),
+  «code» (prompt `-->` o «Two-step/factor authentication required»), «error» (password rifiutata, uscita diversa da 0).
+  Con «valid» la risposta è «Accesso Apple ancora valido fino al <data> (<n> giorni): Apple non chiede il codice, non serve
+  fare nulla» (`d_valid_msg()`, giorni dal cookie `X-APPLE-WEBAUTH-HSA-TRUST`) e non parte nessun messaggio Telegram. Vale per
+  l'app iPhone (`act_auth` in `gui/devices.py`; l'app mostra il `message` del server, nessuna modifica all'app), la pagina
+  web (`/u/<nome>/auth`) e il bot (`d_outcome` in `bot.sh`, `#nome auth`); testi inglesi in `gui/i18n_en.py`; README.
+  Prove: login vero su `iclouddr-sdimambro` → «valid» in 7,4 s; container usa e getta `icc-prova` (stato copiato, segreto di
+  sessione nuovo, codice nuovo montato in sola lettura): POST `/u/simone-drive/auth` → messaggio «ancora valido fino al
+  15/02/2027 (77 giorni)» in 7,4 s, `act_auth` per l'app → stesso testo in 3,2 s; `bash -n bot.sh` ok. Il caso «code» (sessione
+  scaduta) non è provabile oggi senza buttare via una sessione valida: usa le stesse frasi della procedura guidata.
 - **Changelog senza dati veri** (il repository è pubblico): nelle voci della 3.35.2 qui e in `docs/wallet/changelog-bridge.md`
   i codici di ritiro Amazon veri e il nome del prodotto sono sostituiti da descrizioni generiche. Erano pacchi già
   ritirati; i commit precedenti restano nella storia git, che non viene riscritta.
