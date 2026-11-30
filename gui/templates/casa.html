@@ -17,16 +17,23 @@
 {% else %}<div class="li"><span class="mut">{{ _('Nessuna differenza di configurazione fra le due fotografie.') }}</span></div>{% endfor %}</div></details>{% endif %}
 {% for h in homes %}
 {% if homes|length > 1 %}<h2 class="title" style="font-size:20px;margin-top:1.2rem">{{ h.name }}{% if h.primary %} <span class="tag">{{ _('principale') }}</span>{% endif %}</h2>{% endif %}
-<p class="mut">{{ h.rooms|length }} {{ _('stanze') }} · {{ h.n_acc }} {{ _('accessori') }} ({{ h.n_ha }} {{ _('da Home Assistant') }}) · {{ h.scenes|length }} {{ _('scene') }} · {{ h.automations|length }} {{ _('automazioni') }}</p>
-<details class="grp casa-s" data-k="casa-auto-{{ loop.index }}" open><summary>{{ icon('bolt', 15) }}{{ _('Automazioni') }} <span class="tag">{{ h.automations|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
-{% for a in h.automations %}<div class="li casa-i" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0"><b>{{ a.name }}</b> {% if not a.enabled %}<span class="tag warn">{{ _('disattivata') }}</span>{% endif %}{% if a.execute_once %}<span class="tag">{{ _('una volta sola') }}</span>{% endif %}
-<br><span class="mut">{{ _('Quando') }}:</span> {{ a.when|join('; ') or '—' }}
-{% if a.conditions %}<br><span class="mut">{{ _('Condizioni') }}:</span> <code style="white-space:normal">{{ a.conditions }}</code>{% endif %}
-{% if a.end %}<br><span class="mut">{{ _('Fine') }}:</span> {{ a.end|join('; ') }}{% endif %}
-{% for s in a.actions %}<br><span class="mut">{{ _('Esegue') }}:</span> <b>{{ s.name }}</b>{% for l in s.lines %}<br><span class="mut">&nbsp;&nbsp;•</span> {{ l }}{% endfor %}{% else %}<br><span class="mut">{{ _('Nessuna azione leggibile') }}</span>{% endfor %}</span></div>
-{% else %}<div class="li"><span class="mut">{{ _('Nessuna automazione.') }}</span></div>{% endfor %}</div></details>
+<p class="mut">{{ h.rooms|length }} {{ _('stanze') }} · {{ h.n_acc }} {{ _('accessori') }} ({{ h.n_ha }} {{ _('da Home Assistant') }}) · {{ h.scenes|length }} {{ _('scene') }} · {{ h.n_auto }} {{ _('automazioni') }}</p>
+{% if h.n_unread %}<p class="mut" style="margin-top:-.4rem">{{ icon('warn', 14) }} {{ _("{a0} automazioni senza azioni lette: aggiorna l'app iPhone (build 4 o successiva) e rifai la fotografia di Casa.", a0=h.n_unread) }}</p>{% endif %}
+<details class="grp casa-s" data-k="casa-auto-{{ loop.index }}" open><summary>{{ icon('bolt', 15) }}{{ _('Automazioni') }} <span class="tag">{{ h.n_auto }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary>
+{% for g in h.auto_groups %}<div class="list" style="margin-bottom:.7rem"><div class="li"><b>{{ _(g.name) }}</b> <span class="mut">{{ g['items']|length }}</span></div>
+{% for a in g['items'] %}<div class="li casa-i" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0;white-space:normal">
+<b>{{ a.when }}</b>{% if a.guessed %} <span class="mut" title="{{ _('HomeKit non ha passato l\'evento: è ricavato dal nome dell\'automazione') }}">({{ _('dal nome') }})</span>{% endif %}
+{% if a.days %} <span class="tag">{{ a.days }}</span>{% endif %}{% if not a.enabled %} <span class="tag warn">{{ _('disattivata') }}</span>{% endif %}{% if a.execute_once %} <span class="tag">{{ _('una volta sola') }}</span>{% endif %}
+<br>{% if a.unread %}<span class="mut">→ {{ _('azioni non lette') }}</span>{% else %}→ {{ a.what }}{% endif %}
+{% if a.conditions %}<br><span class="mut">{{ _('Solo se') }}: {{ a.conditions }}</span>{% endif %}
+{% if a.end %}<br><span class="mut">{{ _('Finisce') }}: {{ a.end|join('; ') }}</span>{% endif %}
+{% if a.n > 3 %}<details style="margin-top:.3rem"><summary class="mut">{{ _('Dettaglio per stanza') }} ({{ a.n }})</summary>{% for r in a.by_room %}<div style="margin:.2rem 0 0 .4rem"><span class="mut">{{ r.room }}:</span> {{ r['items']|join(', ') }}</div>{% endfor %}</details>{% endif %}
+<div class="mut" style="font-size:.85em;margin-top:.15rem">{{ a.name }}</div></span></div>
+{% endfor %}</div>
+{% else %}<div class="list"><div class="li"><span class="mut">{{ _('Nessuna automazione.') }}</span></div></div>{% endfor %}</details>
 <details class="grp casa-s" data-k="casa-scene-{{ loop.index }}"><summary>{{ icon('play', 15) }}{{ _('Scene') }} <span class="tag">{{ h.scenes|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
-{% for s in h.scenes %}<div class="li casa-i" style="align-items:flex-start"><span class="k"><b>{{ s.name }}</b>{% for l in s.lines %}<br><span class="mut">•</span> {{ l }}{% else %}<br><span class="mut">{{ _('nessuna azione') }}</span>{% endfor %}</span></div>
+{% for s in h.scenes %}<div class="li casa-i" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0;white-space:normal"><b>{{ s.name }}</b><br>→ {{ s.summary }}
+{% if s.n > 3 %}<details style="margin-top:.3rem"><summary class="mut">{{ _('Dettaglio per stanza') }} ({{ s.n }})</summary>{% for r in s.by_room %}<div style="margin:.2rem 0 0 .4rem"><span class="mut">{{ r.room }}:</span> {{ r['items']|join(', ') }}</div>{% endfor %}</details>{% endif %}</span></div>
 {% else %}<div class="li"><span class="mut">{{ _('Nessuna scena.') }}</span></div>{% endfor %}</div></details>
 <details class="grp casa-s" data-k="casa-rooms-{{ loop.index }}"><summary>{{ icon('house', 15) }}{{ _('Stanze e accessori') }} <span class="tag">{{ h.n_acc }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary>
 {% for r in h.rooms %}<div class="list" style="margin-bottom:.6rem"><div class="li"><b>{{ r.name }}</b> <span class="mut">{{ r.accessories|length }}</span></div>

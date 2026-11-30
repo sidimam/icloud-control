@@ -95,9 +95,14 @@ Il server manda (topic = bundle id dell'app):
                     "events": [{"type": "characteristic" | "calendar" | "significant_time" | "location" | "presence" | "duration" | "other",
                                 "accessory": "<uuid o null>", "characteristic": "Contact Sensor State", "value": 1, "text": "<descrizione>"}],
                     "end_events": [], "conditions": "<predicato come testo o null>", "execute_once": false,
-                    "scenes": ["<uuid scena>"]}]}]}
+                    "scenes": ["<uuid scena>"],
+                    "actions": [{"accessory": "<uuid>", "service": "Faretti", "characteristic": "Power State", "target": true}]}]}]}
 ```
 iCloud Control conserva le fotografie in `/app/state/bridge/casa/` (gzip), una ogni volta che qualcosa cambia, al massimo 400.
+`scenes` = scene della casa che l'automazione esegue; `actions` (app ≥ 1.0.0 (4)) = azioni proprie dell'automazione (insieme
+«trigger owned» delle automazioni fatte in Casa, che non è fra le scene). Un'azione che non è una scrittura di caratteristica
+arriva con `characteristic` = `Comando rapido` o `Altra azione`. La pagina «Casa» traduce valori ed eventi in parole
+(«spegne», «apre», «pressione singola su …», «al tramonto + 45 min») e raggruppa le automazioni per tipo.
 
 ## Controllo di completezza
 

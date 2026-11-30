@@ -479,9 +479,133 @@ def casa_load(sid):
 
 HA_ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 
+# ---- Casa in parole (3.34.x): HomeKit manda nomi di caratteristiche localizzati (italiano sul telefono di casa) e valori grezzi
+# (0/1, true/false). Qui diventano verbi e frasi; si riconoscono sia i nomi italiani sia quelli inglesi.
+_POWER = {"stato alimentazione", "power state", "on", "acceso"}
+_ACTIVE = {"attivo/a", "attivo", "active"}
+_TPOS = {"posizione finale", "target position"}
+_TTEMP = {"temperatura finale", "target temperature"}
+_BRIGHT = {"luminosità", "brightness"}
+_LOCK = {"stato finale serratura", "stato blocco finale", "stato di destinazione del meccanismo di blocco", "lock target state"}
+_SPEED = {"velocità di rotazione", "rotation speed"}
+_MUTE = {"muto", "mute", "disattiva audio"}
+_HC = {"stato finale riscaldamento/raffreddamento", "stato riscaldamento raffreddamento finale", "target heating cooling state"}
+_SWITCH = {"evento interruttore programmabile", "programmable switch event"}
+_CONTACT = {"stato sensore di contatto", "contact sensor state"}
+_MOTION = {"movimento rilevato", "motion detected"}
+_OCCUP = {"presenza rilevata", "occupazione rilevata", "occupancy detected"}
+_LEAK = {"perdita rilevata", "leak detected"}
+_PRESS = {0: "pressione singola", 1: "doppia pressione", 2: "pressione lunga"}
+_DAYS = {"Mon": "lun", "Tue": "mar", "Wed": "mer", "Thu": "gio", "Fri": "ven", "Sat": "sab", "Sun": "dom"}
+
+
+def _on(v):
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes")
+    return bool(v)
+
+
+def _num(v):
+    try:
+        f = float(v)
+        return str(int(f)) if f == int(f) else str(round(f, 1)).replace(".", ",")
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def action_verb(char, v):
+    """Verbo di un'azione di scena o automazione: «spegne», «apre», «imposta 22 °C»…"""
+    c = (char or "").strip().lower()
+    if c == "comando rapido":
+        return "esegue un comando rapido"
+    if c == "altra azione":
+        return "fa un'altra azione"
+    if c in _POWER or c in _ACTIVE:
+        return "accende" if _on(v) else "spegne"
+    if c in _TPOS:
+        n = _num(v)
+        return "apre" if n == "100" else "chiude" if n == "0" else f"porta al {n}%"
+    if c in _TTEMP:
+        return f"imposta {_num(v)} °C"
+    if c in _BRIGHT:
+        return f"luminosità {_num(v)}%"
+    if c in _LOCK:
+        return "chiude a chiave" if _on(v) else "apre la serratura"
+    if c in _SPEED:
+        return f"velocità {_num(v)}%"
+    if c in _MUTE:
+        return "silenzia" if _on(v) else "riattiva l'audio"
+    if c in _HC:
+        return {"0": "spegne il clima", "1": "riscalda", "2": "raffredda", "3": "clima automatico"}.get(_num(v), f"{char} → {v}")
+    return f"{char} → {v}"
+
+
+def event_text(e, acc_name):
+    """Frase dell'evento che fa scattare un'automazione."""
+    c = (e.get("characteristic") or "").strip().lower()
+    dev = acc_name(e.get("accessory")) if e.get("accessory") else ""
+    v = e.get("value")
+    if c in _SWITCH:
+        try:
+            s = f"{_PRESS.get(int(float(v)), 'pressione')} su {dev}"
+            return s[:1].upper() + s[1:]
+        except (TypeError, ValueError):
+            return f"Pressione su {dev}"
+    if c in _POWER or c in _ACTIVE:
+        return f"{dev} si accende" if _on(v) else f"{dev} si spegne"
+    if c in _CONTACT:
+        return f"{dev} si apre" if _on(v) else f"{dev} si chiude"
+    if c in _MOTION or c in _OCCUP:
+        return f"{dev} rileva qualcuno" if _on(v) else f"{dev} non rileva più nessuno"
+    if c in _LEAK:
+        return f"{dev} rileva acqua" if _on(v) else f"{dev} torna asciutto"
+    txt = (e.get("text") or "").strip()
+    if e.get("type") == "significant_time" and txt:
+        return ("All'" if txt.startswith("alba") else "Al ") + txt
+    if e.get("type") == "calendar" and txt:
+        return txt[:1].upper() + txt[1:]
+    if txt:
+        return txt[:1].upper() + txt[1:]
+    return f"{dev}: {e.get('characteristic')} = {v}" if dev else (e.get("type") or "evento")
+
+
+def _days(rec):
+    if not rec or rec in ("ogni giorno", "every day"):
+        return ""
+    parts = [x.strip() for x in str(rec).split(",")]
+    if parts == ["Mon", "Tue", "Wed", "Thu", "Fri"]:
+        return "dal lunedì al venerdì"
+    if sorted(parts) == ["Sat", "Sun"]:
+        return "sabato e domenica"
+    return ", ".join(_DAYS.get(x, x) for x in parts)
+
+
+def _summary(actions):
+    """«spegne 16 dispositivi, accende Faretti TV»: per verbo, i nomi se sono pochi, altrimenti il numero."""
+    by = {}
+    for a in actions:
+        by.setdefault(a["verb"], []).append(a["name"])
+    out = []
+    for verb, names in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        names = [n for n in dict.fromkeys(names) if n]
+        if not names:
+            out.append(verb)
+        elif len(names) <= 3:
+            out.append(f"{verb} " + (", ".join(names[:-1]) + " e " + names[-1] if len(names) > 1 else names[0]))
+        else:
+            out.append(f"{verb} {len(names)} dispositivi")
+    return "; ".join(out)
+
+
+def _by_room(actions):
+    rooms = {}
+    for a in actions:
+        rooms.setdefault(a["room"], []).append(f"{a['verb']} {a['name']}".strip())
+    return [{"room": r, "items": sorted(set(v))} for r, v in sorted(rooms.items())]
+
 
 def casa_view(snap):
-    """Struttura per la pagina: per casa, stanze con accessori, scene e automazioni con i nomi al posto degli identificativi."""
+    """Struttura per la pagina: per casa, stanze con accessori, scene e automazioni in parole (quando → cosa fa)."""
     homes = []
     for h in snap.get("homes") or []:
         rooms = {r["id"]: r["name"] for r in h.get("rooms") or []}
@@ -492,6 +616,15 @@ def casa_view(snap):
         def acc_name(i):
             return (acc.get(i) or {}).get("name") or "?"
 
+        def act_list(raw):
+            out = []
+            for x in raw or []:
+                a = acc.get(x.get("accessory")) or {}
+                name = x.get("service") or a.get("name") or ""
+                out.append({"verb": action_verb(x.get("characteristic"), x.get("target")), "name": name,
+                            "room": rooms.get(a.get("room"), "Stanza predefinita") if a else "Altro"})
+            return out
+
         by_room = {}
         for a in acc.values():
             serial = a.get("serial") or ""
@@ -500,34 +633,66 @@ def casa_view(snap):
             state = []
             for s in a.get("services") or []:
                 for c in s.get("characteristics") or []:
-                    if c.get("value") is not None and c.get("name") in ("Power State", "On", "Current Temperature", "Contact Sensor State",
-                                                                         "Current Position", "Lock Current State", "Active", "Leak Detected",
-                                                                         "Current Relative Humidity", "Battery Level", "Brightness"):
-                        state.append(f"{c['name']}: {c['value']}")
+                    n, v = (c.get("name") or "").lower(), c.get("value")
+                    if v is None:
+                        continue
+                    if n in _POWER:
+                        state.append("acceso" if _on(v) else "spento")
+                    elif n in ("temperatura attuale", "current temperature"):
+                        state.append(f"{_num(v)} °C")
+                    elif n in _CONTACT:
+                        state.append("aperto" if _on(v) else "chiuso")
+                    elif n in ("livello batteria", "battery level"):
+                        state.append(f"batteria {_num(v)}%")
+                    elif n in ("posizione attuale", "current position"):
+                        state.append(f"aperto al {_num(v)}%")
+                    elif n in ("umidità relativa attuale", "current relative humidity"):
+                        state.append(f"umidità {_num(v)}%")
             by_room.setdefault(rooms.get(a.get("room"), "Stanza predefinita"), []).append(
-                {**a, "origin": origin, "entity": serial if HA_ENTITY.match(serial) else "", "state": ", ".join(state[:3])})
+                {**a, "origin": origin, "entity": serial if HA_ENTITY.match(serial) else "", "state": ", ".join(dict.fromkeys(state[:3]))})
         room_list = [{"name": n, "accessories": sorted(v, key=lambda x: x["name"].lower())} for n, v in sorted(by_room.items())]
-        sc = [{**s, "lines": [f"{acc_name(x.get('accessory'))} · {x.get('characteristic')} → {x.get('target')}" for x in s.get("actions") or []]}
-              for s in sorted(scenes.values(), key=lambda x: x["name"].lower())]
-        au = []
-        for t in sorted(h.get("automations") or [], key=lambda x: x["name"].lower()):
-            ev = []
-            for e in (t.get("events") or []):
-                if e.get("text"):
-                    ev.append(e["text"])
-                elif e.get("accessory"):
-                    ev.append(f"{acc_name(e['accessory'])} · {e.get('characteristic')} = {e.get('value')}")
-                else:
-                    ev.append(e.get("type") or "?")
+
+        sc = []
+        for s in sorted(scenes.values(), key=lambda x: x["name"].lower()):
+            al = act_list(s.get("actions"))
+            sc.append({**s, "summary": _summary(al) or "nessuna azione", "by_room": _by_room(al), "n": len(al)})
+
+        groups = {"Pulsanti": [], "Orari e sole": [], "Sensori e dispositivi": [], "Altro": []}
+        for t in h.get("automations") or []:
+            evs = t.get("events") or []
+            when = [event_text(e, acc_name) for e in evs]
             if t.get("kind") == "timer":
-                ev.append(f"alle {_fmt_iso(t.get('fire_date'))}" + (f", {t['recurrence']}" if t.get("recurrence") else ""))
-            actions = []
+                when.append(f"Alle {_fmt_iso(t.get('fire_date'))[-5:]}" + (f", {t['recurrence']}" if t.get("recurrence") else ""))
+            types = {(e.get("characteristic") or "").lower() for e in evs}
+            if types & _SWITCH or (not evs and "pressione" in (t.get("name") or "").lower()):
+                g = "Pulsanti"
+            elif t.get("kind") == "timer" or any(e.get("type") in ("calendar", "significant_time") for e in evs):
+                g = "Orari e sole"
+            elif evs:
+                g = "Sensori e dispositivi"
+            else:
+                g = "Altro"
+            guessed = not evs and t.get("kind") != "timer"
+            # azioni: quelle proprie dell'automazione (app ≥ 1.0.0 (4)) e quelle delle scene che esegue
+            al = act_list(t.get("actions"))
+            used = []
             for sid in t.get("scenes") or []:
                 s = scenes.get(sid)
                 if s:
-                    actions.append({"name": s["name"], "lines": [f"{acc_name(x.get('accessory'))} · {x.get('characteristic')} → {x.get('target')}" for x in s.get("actions") or []]})
-            au.append({**t, "when": ev, "end": [e.get("text") or e.get("type") for e in t.get("end_events") or []], "actions": actions})
-        homes.append({"id": h.get("id"), "name": h.get("name"), "primary": h.get("primary"), "rooms": room_list, "scenes": sc, "automations": au,
+                    used.append(s["name"])
+                    al += act_list(s.get("actions"))
+            what = _summary(al)
+            if used:
+                names = ", ".join("«" + re.sub(r"(?i)^scena\s+", "", u) + "»" for u in used)
+                what = ("scena " if len(used) == 1 else "scene ") + names + (f": {what}" if what else "")
+            groups[g].append({**t, "when": " e ".join(when) if when else f"«{t.get('name')}»", "guessed": guessed,
+                              "days": _days(t.get("recurrence")) if t.get("kind") != "timer" else "",
+                              "what": what, "by_room": _by_room(al), "n": len(al), "unread": not al,
+                              "end": [event_text(e, acc_name) for e in t.get("end_events") or []]})
+        auto = [{"name": g, "items": sorted(v, key=lambda x: (x["when"].lower(), x["name"].lower()))} for g, v in groups.items() if v]
+        homes.append({"id": h.get("id"), "name": h.get("name"), "primary": h.get("primary"), "rooms": room_list, "scenes": sc,
+                      "auto_groups": auto, "n_auto": len(h.get("automations") or []),
+                      "n_unread": sum(1 for g in auto for x in g["items"] if x["unread"]),
                       "zones": [{"name": z["name"], "rooms": [rooms.get(r, "?") for r in z.get("rooms") or []]} for z in h.get("zones") or []],
                       "n_acc": len(acc), "n_ha": sum(1 for r in room_list for a in r["accessories"] if a["origin"] == "Home Assistant")})
     return homes
