@@ -1,8 +1,8 @@
 """Spedizioni (3.32.0): spedizioni in arrivo trovate nella posta della famiglia, seguite e aggiunte agli Ordini di Apple Wallet.
 
 Il codice di `bridge/` (posta → spedizioni, corrieri) e `wallet_orders/` (pacchetti .order firmati, web service Apple, APNs)
-viene dal repository sidimam/wallet-shipment-bridge e si copia qui con il suo `scripts/sync_to_icloud_control.sh`: una
-sola fonte, nessuna modifica fatta a mano in queste due cartelle.
+sta in gui/ e si modifica qui (dal 30/11/2026; prima era una copia di sidimam/wallet-shipment-bridge, ora archiviato).
+Prove in tests/, documenti in docs/wallet/.
 
 - Ogni SHIP_INTERVAL secondi (900): scansione della posta già copiata da iclouddr (candidati dall'indice di ricerca, sola
   lettura), SOLO spedizioni ancora da consegnare (Amazon escluso: lo segue già Wallet; dalla 3.35.2 tranne i pacchi da ritirare, col codice), eventi dalle pagine pubbliche dei

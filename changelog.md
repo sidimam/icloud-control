@@ -5,6 +5,19 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Wallet Shipment Bridge unito in iCloud Control** (Simone: «ma lo shipment bridge non è dentro icloud control? perche hai
+  fatto una repo a parte?» → «unisci»). Finora `gui/bridge/` e `gui/wallet_orders/` erano una copia del repository privato
+  `sidimam/wallet-shipment-bridge` (script di sincronizzazione; due copie, e la 3.34.3 ne aveva annullata una correzione).
+  Ora il codice si modifica qui; dal repository separato arrivano: `tests/test_parsers.py`, `test_sync.py`,
+  `test_wallet_orders.py` (percorsi su `gui/` e `tools/wallet-poc/poc.py`), `tools/wallet-poc/` (`poc.py`, `remote_scan.py`,
+  `show_scan.py`, `config.example.json`), `docs/wallet/` (README, discovery, PoC Wallet, Parcel, ingestion, scheda
+  Spedizioni, architettura, decisioni, piano Unraid e `changelog-bridge.md` con la cronologia), `.gitignore` nuovo (segreti,
+  `data/`, `*.order`, `tools/wallet-poc/config.json`). Tolti i due `FONTE.txt`; aggiornati `README.md`, la docstring di
+  `gui/shipments.py` e i percorsi dei documenti. Storia git NON copiata (questo repository è pubblico); prima di copiarli,
+  controllati i file per dati personali: dati di prova tutti inventati; sostituiti il Team ID Apple (→ `TEAMTEST01`/
+  `TEAMOTHER1` nelle prove, «team di Simone» nei documenti), un numero UPS di esempio vero e un nome di dominio non pubblico.
+  Codice in `gui/` identico a quello del repository separato (7e8e11a): l'immagine non cambia. Prove: `test_parsers` 11 ok,
+  `test_sync` 5 ok, `test_wallet_orders` 18 ok. Il repository privato è archiviato (sola lettura, con un avviso nel README).
 - **3.35.2 in produzione** (codice nel commit `a7d0449`): build Actions ok, container aggiornato, etichetta di revisione
   `a7d0449`, `/healthz` ok.
   - Primo giro: «4 da consegnare, 1 cambiate, email 1». Il pacco Amazon JETech da ritirare è entrato e il `.order` è

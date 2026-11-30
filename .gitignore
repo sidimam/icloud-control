@@ -1,0 +1,15 @@
+# segreti e certificati: mai nel repository (stanno nel kit RestoreMac e nei mount 600 del container)
+secrets/
+*.p12
+*.pem
+*.key
+*.cer
+*.p8
+*.csr
+# dati e pacchetti generati (prove del bridge Wallet, tools/wallet-poc)
+data/
+*.order
+tools/wallet-poc/config.json
+__pycache__/
+*.pyc
+.DS_Store

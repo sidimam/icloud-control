@@ -1,0 +1,26 @@
+{
+ "_nota": "Copiare in tools/wallet-poc/config.json (ignorato da git). Percorsi relativi a questa cartella. Nessun segreto qui dentro: solo percorsi di file 600 nel kit RestoreMac (escluso dal mirror sul NAS, ha la sua copia protetta).",
+ "orderTypeIdentifier": "order.com.sdimambro.spedizioni",
+ "merchantIdentifier": "merchant.com.sdimambro.spedizioni",
+ "teamId": "TEAMTEST01",
+ "webServiceURL": "https://<nome-casuale>.trycloudflare.com/",
+ "publicBaseURL": "https://<nome-casuale>.trycloudflare.com/",
+ "managementBaseURL": "https://icloud.manieridimambro.it/spedizioni/",
+ "db": "../data/poc.db",
+ "download_secret_file": "../data/download.key",
+ "download_ttl": 900,
+ "testTracking": "TEST0000000001",
+ "testShop": "Negozio di prova",
+ "signer": {
+  "cert": "/Users/sdimambro/Claude/RestoreMac/wallet-orders/order-type-id.pem",
+  "key": "/Users/sdimambro/Claude/RestoreMac/wallet-orders/order-type-id.key",
+  "wwdr": "/Users/sdimambro/Claude/RestoreMac/wallet-orders/AppleWWDRCA.pem"
+ },
+ "apns": {
+  "auth": "cert",
+  "environment": "production",
+  "cert": "/Users/sdimambro/Claude/RestoreMac/wallet-orders/order-type-id.pem",
+  "key": "/Users/sdimambro/Claude/RestoreMac/wallet-orders/order-type-id.key",
+  "payload": "{}"
+ }
+}

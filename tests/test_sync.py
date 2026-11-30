@@ -1,0 +1,113 @@
+"""Prove dell'adattatore GLS (pagina sintetica con la stessa struttura di quella pubblica, dati inventati) e del ciclo di
+sincronizzazione: solo spedizioni da consegnare, nessun aggiornamento a vuoto, stato dal corriere, cadenza, errori.
+python3 tests/test_sync.py -v"""
+import os, sys, tempfile, time, unittest
+
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gui")   # bridge/ e wallet_orders/ stanno in gui/
+sys.path.insert(0, ROOT)
+from bridge import adapters, sync  # noqa: E402
+from wallet_orders.store import Store  # noqa: E402
+
+ROW = """<tr><td>{d}</td><td>{p}</td><td>{s}</td><td>{n}</td></tr>"""
+
+
+def page(rows):
+    return ("<html><table><tr><td><b>Sede Mittente:</b></td><td><span>ZZ &ndash; Finta</span></td></tr>"
+            "<tr><td><b>Sede Destinatario:</b></td><td><span>Q1 &ndash; Deposito Finto</span></td><td><b>Destinatario:</b></td>"
+            "<td colspan=\"3\"><span>Citt&agrave; Finta &ndash; XX</span></td></tr></table>"
+            "<table id=\"esitoSpedizioneRS\" width=\"100%\"><tr><td><b>Data e Ora</b></td><td><b>Luogo</b></td><td><b>Stato</b></td><td><b>Note</b></td></tr>"
+            + "".join(ROW.format(**r) for r in rows) + "</table></html>")
+
+
+ROWS = [
+    {"d": "02/12/2026 07:57", "p": "Deposito Finto", "s": "Consegna prevista nel corso della giornata odierna.", "n": ""},
+    {"d": "01/12/2026 07:24", "p": "Deposito Finto", "s": "Arrivata nella Sede GLS locale.", "n": ""},
+    {"d": "30/11/2026 19:57", "p": "Hub Finto", "s": "Partita dalla sede mittente. In transito.", "n": ""},
+    {"d": "30/11/2026 ", "p": "Hub Finto", "s": "La spedizione e' stata creata dal mittente, attendiamo che ci venga affidata.", "n": ""},
+]
+
+
+class TestGLS(unittest.TestCase):
+    def test_url_validation(self):
+        self.assertIn("locpartenza=ZZ&numsped=12345678", adapters.gls_url("ZZ 12345678"))
+        for bad in ("ZZ", "ZZ12345678&x=1", "../etc", "ZZ 1234567890123"):
+            with self.assertRaises(ValueError):
+                adapters.gls_url(bad)
+
+    def test_parse(self):
+        r = adapters.parse_gls(page(ROWS))
+        self.assertEqual(r["dest"], "Città Finta, XX")
+        self.assertEqual(r["depot_dest"], "Q1, Deposito Finto")
+        self.assertEqual([e["status"] for e in r["events"]], ["out_for_delivery", "in_transit", "in_transit", "label_created"])
+        self.assertEqual(r["events"][0]["t"], "2026-12-02T07:57+01:00")
+        self.assertFalse(r["events"][3]["time_known"])
+        self.assertEqual(adapters.gls_status("La spedizione e' stata consegnata."), "delivered")
+        self.assertEqual(adapters.gls_status("Spedizione in giacenza presso il GLS Point"), "available_for_pickup")
+        self.assertEqual(adapters.parse_gls("<html>niente</html>")["events"], [])
+
+    def test_redirect_to_other_host_refused(self):
+        h = adapters._SameHost("www.gls-italy.com")
+        with self.assertRaises(Exception):
+            h.redirect_request(None, None, 302, "", {}, "https://evil.example/x")
+
+
+def shipment(tr, st, last, carrier="glsit", direction="in"):
+    return {"person": "Mario", "carrier": carrier, "carrier_name": "GLS", "tracking": tr, "tracking_display": tr, "status": st,
+            "direction": direction, "last_update": last, "events": [], "shop": "Negozio finto"}
+
+
+class TestSync(unittest.TestCase):
+    def setUp(self):
+        self.st = Store(os.path.join(tempfile.mkdtemp(), "s.db"))
+
+    def test_import_only_pending_and_no_empty_updates(self):
+        now = time.time()
+        res = {"shipments": [shipment("ZZ11111111", "in_transit", now), shipment("ZZ22222222", "delivered", now),
+                             shipment("ZZ33333333", "in_transit", now, direction="out")]}
+        n, skipped, changed = sync.import_scan(self.st, res)
+        self.assertEqual((n, skipped, len(changed)), (1, 2, 1))
+        n, skipped, changed = sync.import_scan(self.st, res)   # stessa scansione: niente di nuovo, niente push
+        self.assertEqual((n, changed), (1, []))
+
+    def test_carrier_updates_status_with_cadence_and_errors(self):
+        now = time.time()
+        sync.import_scan(self.st, {"shipments": [shipment("ZZ12345678", "in_transit", now - 86400 * 3)]})
+        calls = []
+        get = lambda url, host: calls.append((url, host)) or page(ROWS)
+        changed = sync.refresh_carriers(self.st, now=now, get=get)
+        self.assertEqual(len(changed), 1)
+        s = self.st.shipments()[0]
+        self.assertEqual((s["status"], s["status_text"]), ("out_for_delivery", "Consegna prevista nel corso della giornata odierna."))
+        self.assertEqual(len(self.st.events(s["id"])), 4)
+        self.assertEqual(calls[0][1], "www.gls-italy.com")
+        # subito dopo: la cadenza evita un secondo controllo
+        self.assertEqual(sync.refresh_carriers(self.st, now=now + 60, get=get), [])
+        self.assertEqual(len(calls), 1)
+        # una scansione delle email più vecchia non riporta indietro lo stato del corriere
+        sync.import_scan(self.st, {"shipments": [shipment("ZZ12345678", "in_transit", now - 86400 * 3)]})
+        self.assertEqual(self.st.shipments()[0]["status"], "out_for_delivery")
+        # pagina che non risponde: nessun cambio, errore annotato
+        def boom(url, host): raise OSError("rete giù")
+        self.assertEqual(sync.refresh_carriers(self.st, now=now + 7200, get=boom), [])
+        self.assertIn("OSError", self.st.shipments()[0]["carrier_error"])
+        # consegnata dal corriere → stato finale, poi non si controlla più
+        done = [{"d": "02/12/2026 11:00", "p": "Città Finta", "s": "La spedizione e' stata consegnata.", "n": ""}] + ROWS
+        self.assertEqual(len(sync.refresh_carriers(self.st, now=now + 9000, get=lambda u, h: page(done))), 1)
+        self.assertEqual(self.st.shipments()[0]["status"], "delivered")
+        self.assertEqual(sync.refresh_carriers(self.st, now=now + 99999, get=lambda u, h: page(done)), [])
+        # una settimana in vista: l'ordine resta «aperto» con la spedizione consegnata, poi diventa «completato» (una volta)
+        from wallet_orders import model
+        CFG = {"orderTypeIdentifier": "order.x", "merchantIdentifier": "m", "managementBaseURL": "https://x.invalid/"}
+        o = model.build_order(self.st.order(self.st.shipments()[0]["order_identifier"]), CFG)
+        self.assertEqual((o["status"], o["fulfillments"][0]["status"]), ("open", "delivered"))
+        self.assertTrue(model.recently_delivered(self.st.shipments()[0]))
+        self.assertEqual(sync.close_delivered(self.st, now=time.time() + 3 * 86400), [])
+        self.assertEqual(len(sync.close_delivered(self.st, now=time.time() + 12 * 86400)), 1)   # consegna finta del 02/12
+        self.assertEqual(sync.close_delivered(self.st, now=time.time() + 13 * 86400), [])
+        o = model.build_order(self.st.order(self.st.shipments()[0]["order_identifier"]), CFG)
+        self.assertEqual(o["status"], "completed")
+        self.assertFalse(model.recently_delivered(self.st.shipments()[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

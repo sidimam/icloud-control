@@ -125,8 +125,10 @@ arrivano con codice di ritiro e codice a barre Code 128, come nell'email. Le spe
 - **Dove stanno i dati:** certificato e chiave in `/app/wallet-orders` (appdata, 600), mai nell'immagine. Database in
   `/app/state/shipments.db`, configurazione nella sezione `shipments` di `/app/state/settings.json` (oppure le variabili
   `WALLET_ORDER_TYPE_ID`, `WALLET_MERCHANT_ID`, `WALLET_TEAM_ID`, `WALLET_URL`, `SHIP_EMAIL`, `SHIP_DAYS`, `SHIP_INTERVAL`).
-- **Da dove viene il codice:** `gui/bridge/` e `gui/wallet_orders/` sono una copia del repository privato
-  `sidimam/wallet-shipment-bridge` (script `scripts/sync_to_icloud_control.sh`): non si modificano qui.
+- **Codice e documenti:** `gui/bridge/` e `gui/wallet_orders/` (dal 30/11/2026 si modificano qui: il repository privato
+  `sidimam/wallet-shipment-bridge` è stato unito e archiviato), prove in `tests/` (`python3 tests/test_wallet_orders.py`,
+  `test_parsers.py`, `test_sync.py`), script della fase di prova in `tools/wallet-poc/`, documenti di progetto in
+  [`docs/wallet/`](docs/wallet/README.md).
 
 ### Colonna delle persone, Riepilogo unico, Profilo e amministrazione, Pulizia e Cestino (3.24–3.25)
 
