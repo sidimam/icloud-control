@@ -5,6 +5,37 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.1: pagine più veloci + nome della spedizione con doppio clic** (Simone: «icloud control … è estremamente lento a
+  cambiare pagina a caricare i dati ecc... verifica come puoi rendere il tutto piu veloce»; sulla card delle Spedizioni:
+  etichetta modificabile col doppio clic, corriere subito dopo il tracking, riquadro «Rinomina» da eliminare).
+  - **Misura prima** (produzione, seconda apertura): Riepilogo 2,8 s, Foto 3,6 s, Contatti 4,3 s (3,6 MB), Account 3,0 s,
+    Cerca 2,2 s, Posta 1,9 s, Note 1,0 s; le altre schede sotto 0,4 s. Profilo con cProfile e tempi di ogni query
+    (script in un container usa e getta con una copia dello stato).
+  - **Cause:** (1) `_()` chiedeva la lingua al profilo e `accounts.load()` rileggeva `profiles.json` dal disco a ogni testo
+    (Contatti: 14.243 letture = 4 s; Note 3.355); (2) query aggregate su 340.000 righe ripetute a ogni pagina, alcune più
+    volte (`shared_albums` 0,5 s, fino a 3 volte in Foto; la query del Riepilogo 1,8 s); (3) `SI.connect()` rifaceva schema
+    e migrazioni a ogni connessione (~30 ms); (4) Account: 4 `docker inspect` per container, `docker exec pgrep` e
+    `docker logs --since 72h` (~250 ms) per persona; (5) `/app` montato da `/mnt/user/appdata` (FUSE shfs): lo stesso codice
+    su una copia in `/mnt/cache` va già 2–3 volte più veloce.
+  - **Correzioni:** `gui/accounts.py` legge il file una volta e solo se cambia (inode, mtime, dimensione), `peek()` in sola
+    lettura per lingua e tema (`gui/ui.py`), `get()`/`load()` restituiscono copie; `gui/search_index.py`: schema una volta
+    per processo, indici `items_kap(kind, account, person, date)`, `items_ext(kind, ext)`,
+    `items_mailf(kind, person, account, json_extract(extra,'$.folder'))` (1,6 s a crearli sulla copia), cache `agg()` dei
+    conteggi con `agg_loop` (ricalcolo in background ogni 5 min finché usati da meno di un'ora), `agg_stale()` dopo ogni
+    giro dell'indice, `agg_clear()` dopo ogni POST della GUI; `gui/app.py`: le query aggregate di Riepilogo, Foto, Posta,
+    Cerca e del selettore degli account passano da `SI.agg`, `inspect()` tenuto 3 s (svuotato da ogni
+    `docker start/stop/restart/…`), `d_auth_running` 10 s, `drive_log_lines` legge solo le righe nuove (`--since <ultima
+    lettura>`, tiene 72 ore).
+  - **Spedizioni** (`gui/templates/shipments.html`, `gui/i18n_en.py`): doppio clic sul titolo → campo sul posto (Invio o
+    uscita salva con la stessa azione `rename`, Esc annulla, vuoto = nome predefinito), corriere accanto al tracking,
+    riquadro «Rinomina» tolto.
+  - **Prova** (container usa e getta `icc-prova` su `/mnt/cache`, con una chiave di sessione propria): seconda apertura
+    Riepilogo 15 ms, Foto 15 ms, Posta 34 ms, Note 42 ms, Contatti 315 ms, Cerca 57 ms, Account 146 ms (prima apertura con
+    cache vuota: Riepilogo 1,7 s, Foto 1,4 s). Testo delle pagine Riepilogo (tutti e Simone), Foto, Posta, Cerca e Account
+    confrontato con la produzione: identico salvo «min fa», due formati con lo stesso numero in ordine diverso e la
+    dimensione di un log. Nel browser: doppio clic → «Scarpe Sofia» salvato nel titolo e nell'elenco; Esc annulla.
+  - **Template Unraid** (`unraid/my-icloud-control.xml` e quello del NAS): consiglio di montare `/app` da
+    `/mnt/cache/appdata/icloud-control`; sul NAS la share appdata è «solo cache», quindi stessi file.
 - **Meteo con Apple WeatherKit attivo** (Simone: «Sì, creala tu»). Nel portale Apple: Services ID
   `com.sdimambro.icloudcontrol.weather` («iCloud Control Meteo») e chiave «iCloud Control WeatherKit» (Key ID `F2NLMD9NL5`,
   servizio WeatherKit). Il `.p8` sta nel kit RestoreMac (`wallet-orders/`, mai in git) e nel container in

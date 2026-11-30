@@ -89,6 +89,7 @@ EN = {
     'Rilevata': 'Detected',
     'Ieri': 'Yesterday',
     'Nome aggiornato': 'Name updated',
+    'Doppio clic per rinominare': 'Double-click to rename',
     "Segnata come consegnata: esce dall'elenco e Wallet riceve l'ultimo stato": 'Marked as delivered: it leaves the list and Wallet gets the last state',
     "Spedizione tolta dall'elenco": 'Shipment removed from the list',
     'Aggiornamento avviato: ricarica la pagina fra qualche secondo': 'Refresh started: reload the page in a few seconds',

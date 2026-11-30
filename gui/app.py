@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """iCloud Control (ex icloud-dispatcher) GUI: utenti = container iCloud (foto: boredazfcuk/icloudpd; iCloud Drive: mandarons/icloud-drive), chat Telegram, cosa scaricare, rinnovo 2FA."""
-import json, os, re, secrets, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
+import copy, json, os, re, secrets, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
@@ -228,12 +228,17 @@ def page_ctx():
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
+_DOCKER_CHANGE = re.compile(r"\bdocker (start|stop|restart|kill|rm|create|run|update|rename|compose)\b")
 def sh(cmd, timeout=60):
+    if _DOCKER_CHANGE.search(cmd): _INSPECT.clear()   # 3.35.1: dopo un avvio/arresto la pagina deve vedere lo stato nuovo
     r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout); return r.returncode, r.stdout.strip(), r.stderr.strip()
 def dexec(c, cmd, timeout=60): return sh(f"docker exec {c} sh -c {json.dumps(cmd)}", timeout)
-def inspect(c):
-    rc, out, _ = sh(f"docker inspect {c}");
-    return json.loads(out)[0] if rc == 0 and out else None
+_INSPECT = {}   # 3.35.1: la stessa pagina chiedeva fino a 4 volte lo stesso container (20 ms a volta): risposta tenuta 3 s
+def inspect(c, fresh=False):
+    hit = _INSPECT.get(c)
+    if hit and not fresh and time.time() - hit[0] < 3: return copy.deepcopy(hit[1])
+    rc, out, _ = sh(f"docker inspect {c}"); v = json.loads(out)[0] if rc == 0 and out else None
+    _INSPECT[c] = (time.time(), v); return copy.deepcopy(v)
 def env_of(info): return dict(e.split("=", 1) for e in info["Config"]["Env"] if "=" in e)
 def mounts(info): return {m["Destination"]: m["Source"] for m in info.get("Mounts", [])}
 def conf_path(info):
@@ -396,9 +401,13 @@ def drive_days(local_config):
                 exp = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
                 return str(int((exp - datetime.datetime.utcnow()).total_seconds() // 86400))
     return ""
-def d_auth_running(c): return dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0   # [i]: altrimenti pgrep trova anche la shell di sh -c (sempre «in corso», fino alla 3.32)
+_AUTH = {}
+def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la shell di sh -c (sempre «in corso», fino alla 3.32)
+    hit = _AUTH.get(c)   # 3.35.1: tenuto 10 s (un docker exec costa 50 ms per persona a ogni pagina)
+    if hit and not fresh and time.time() - hit[0] < 10: return hit[1]
+    v = dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0; _AUTH[c] = (time.time(), v); return v
 def d_start_auth(c, apple):
-    dexec(c, f"rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
+    _AUTH.pop(c, None); dexec(c, f"rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
 def d_send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' > /tmp/2fa.fifo")
 
 # ---- log e giri di sincronizzazione
@@ -425,10 +434,18 @@ def last_activity(c):
 DRIVE_PAT = "|".join(re.escape(x) for _, a, b in CYCLES for x in (a, b)) + "|Downloading|completed|2FA|Retrying login"
 _log_cache = {}
 def drive_log_lines(c):
-    hit = _log_cache.get(c)
-    if hit and time.time() - hit[0] < 15: return hit[1]
-    rc, out, _ = sh(f"docker logs --since 72h {c} 2>&1 | grep -E {json.dumps(DRIVE_PAT)}", 60)
-    lines = ANSI.sub("", out).splitlines(); _log_cache[c] = (time.time(), lines); return lines
+    hit = _log_cache.get(c); now = time.time()
+    if hit and now - hit[0] < 15: return hit[1]
+    # 3.35.1: dopo la prima lettura (72 ore, ~250 ms) si chiedono a Docker solo le righe nuove dall'ultima volta
+    inc = bool(hit and now - hit[0] < 3600)
+    rc, out, _ = sh(f"docker logs --since {int(hit[0]) - 2 if inc else '72h'} {c} 2>&1 | grep -E {json.dumps(DRIVE_PAT)}", 60)
+    new = ANSI.sub("", out).splitlines()
+    if inc and rc == 0:
+        recent = set(hit[1][-300:]); lines = hit[1] + [l for l in new if l not in recent]
+        cut = datetime.datetime.now() - datetime.timedelta(hours=72)
+        lines = [l for l in lines if (log_ts(l) or cut) >= cut]
+    else: lines = new
+    _log_cache[c] = (now, lines); return lines
 def sync_cycles(c, interval):
     """Per ogni giro (Drive, Foto): in corso da quando, fine e durata dell'ultimo completo, e se sembra bloccato
     (in corso da più del doppio dell'ultimo giro completo, minimo un'ora)."""
@@ -1062,7 +1079,7 @@ def idx_loop():
     time.sleep(60)
     while True:
         t = time.time()
-        try: SI.run(idx_sources(), log=lambda x: print(x, flush=True)); print(f"indice: giro completato in {time.time() - t:.0f} s", flush=True)
+        try: SI.run(idx_sources(), log=lambda x: print(x, flush=True)); print(f"indice: giro completato in {time.time() - t:.0f} s", flush=True); SI.agg_stale()
         except Exception as e: print(f"indice: {e}", flush=True)
         time.sleep(IDX_INTERVAL)
 # ---- elementi condivisi (3.11): li segnala il modulo PIM di iclouddr ≥ 0.2.6 in pim-status.json («condivisi»)
@@ -1245,9 +1262,8 @@ def allowed_persons():
     own = _own_icloud(); return [c[own].get("label", own)] if own in c else []
 PERSONAL_ALBUMS = {"Personale", "Archivio"}   # Archivio = foto non iCloud della persona (3.19.3); gli altri album di foto (es. Famiglia) sono librerie condivise, visibili a tutta la famiglia
 def shared_albums():
-    con = SI.connect()
-    try: return [r["account"] for r in con.execute("select distinct account from items where kind='photo' and account is not null order by account") if r["account"] not in PERSONAL_ALBUMS]
-    finally: con.close()
+    # 3.35.1: dalla cache dei conteggi (SI.agg), come le altre query aggregate delle pagine: prima ~0,5 s e più volte per pagina
+    return [r["account"] for r in SI.agg("select distinct account from items where kind='photo' and account is not null order by account") if r["account"] not in PERSONAL_ALBUMS]
 def _item(rid):
     con = SI.connect()
     try: r = con.execute("select * from items where id=?", (rid,)).fetchone()
@@ -1289,9 +1305,9 @@ def search():
             rows = con.execute(sql, [fq] + args).fetchall()
         else:
             rows = con.execute(f"select i.*, '' snip from items i where {' and '.join(where)} order by {order or 'i.date desc'} limit 300", args).fetchall()
-        counts = {r["kind"]: r["n"] for r in con.execute(f"select kind, count(*) n from items where person in ({','.join('?' * len(sel_persons))}) group by kind", sel_persons)}
-        exts = [r["ext"] for r in con.execute("select ext, count(*) n from items where kind='file' and ext!='' group by ext order by n desc limit 25")]
-        accts = [r["account"] for r in con.execute("select distinct account from items where account is not null order by account")]
+        counts = {r["kind"]: r["n"] for r in SI.agg(f"select kind, count(*) n from items where person in ({','.join('?' * len(sel_persons))}) group by kind", sel_persons)}
+        exts = [r["ext"] for r in SI.agg("select ext, count(*) n from items where kind='file' and ext!='' group by ext order by n desc limit 25")]
+        accts = [r["account"] for r in SI.agg("select distinct account from items where account is not null order by account")]
     except sqlite3.OperationalError as e:
         flash(_("Ricerca non valida: {a0}", a0=str(e))); counts, exts, accts = {}, [], []
     finally: con.close()
@@ -1608,9 +1624,7 @@ def acct_scope(base_where, base_args):
     """Account (persona, account, schede) dentro l'ambito della pagina e filtro SQL per quello scelto.
     acct = «Persona/Account» oppure «Persona/» (tutti gli account di quella persona); un valore fuori ambito si ignora."""
     acct = request.args.get("acct", ""); p, _sep, a = acct.partition("/")
-    con = SI.connect()
-    try: accts = [dict(r) for r in con.execute(f"select person, account, count(*) n from items where {' and '.join(base_where)} group by person, account order by person, account", base_args)]
-    finally: con.close()
+    accts = [dict(r) for r in SI.agg(f"select person, account, count(*) n from items where {' and '.join(base_where)} group by person, account order by person, account", base_args)]
     w, wa = [], []
     if acct and any(x["person"] == p and (not a or x["account"] == a) for x in accts):
         w.append("person=?"); wa.append(p)
@@ -1644,10 +1658,10 @@ def photos():
     con = SI.connect()
     try:
         rows = [{**dict(r), "x": json.loads(r["extra"] or "{}")} for r in con.execute(f"select * from items where {' and '.join(where + fw)} order by {forder} limit ? offset ?", args + fa + order_args + [per + 1, page * per])]
-        exts = [r["ext"] for r in con.execute("select ext, count(*) n from items where kind='photo' and ext != '' group by ext order by n desc")]
+        exts = [r["ext"] for r in SI.agg("select ext, count(*) n from items where kind='photo' and ext != '' group by ext order by n desc")]
         scope_w, scope_a = _photo_scope(a)[3], _photo_scope(a)[4]   # album e anni disponibili nell'ambito scelto
-        albums = con.execute(f"select person, account, count(*) n from items where {' and '.join(scope_w)} group by person, account order by person, account", scope_a).fetchall()
-        years = [r["y"] for r in con.execute(f"select distinct strftime('%Y', date, 'unixepoch') y from items where {' and '.join(scope_w)} order by y desc", scope_a) if r["y"]]
+        albums = SI.agg(f"select person, account, count(*) n from items where {' and '.join(scope_w)} group by person, account order by person, account", scope_a)
+        years = [r["y"] for r in SI.agg(f"select distinct strftime('%Y', date, 'unixepoch') y from items where {' and '.join(scope_w)} order by y desc", scope_a) if r["y"]]
     finally: con.close()
     more = len(rows) > per; rows = rows[:per]
     for r in rows: r["media"] = "video" if r["ext"] in VID_EXT else ("audio" if r["ext"] in AUD_EXT else "image")
@@ -2157,7 +2171,7 @@ def mail():
     con = SI.connect()
     try:
         A, aw, aa = acct_scope([f"kind='mail' and person in ({','.join('?' * len(sel))})"], list(sel))
-        tree = con.execute(f"select person, account, json_extract(extra,'$.folder') folder, count(*) n from items where " + " and ".join([f"kind='mail' and person in ({','.join('?' * len(sel))})"] + aw) + " group by person, account, folder order by person, account, folder", list(sel) + aa).fetchall()
+        tree = SI.agg(f"select person, account, json_extract(extra,'$.folder') folder, count(*) n from items where " + " and ".join([f"kind='mail' and person in ({','.join('?' * len(sel))})"] + aw) + " group by person, account, folder order by person, account, folder", list(sel) + aa)
         where, args = [f"kind='mail' and person in ({','.join('?' * len(sel))})"] + aw, list(sel) + aa
         if acct: where.append("account=?"); args.append(acct)
         if folder: where.append("json_extract(extra,'$.folder')=?"); args.append(folder)
@@ -2337,20 +2351,20 @@ def home():
     con = SI.connect()
     try:
         if sel and shared:
-            own_libs = [r[0] for r in con.execute(f"select distinct account from items where kind='photo' and person=? and account in ({','.join('?' * len(shared))})", [sel] + shared)]
+            own_libs = [r[0] for r in SI.agg(f"select distinct account from items where kind='photo' and person=? and account in ({','.join('?' * len(shared))})", [sel] + shared)]
     finally: con.close()
     if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati e le librerie del suo account
     con = SI.connect()
     try:
         # 3.34.0: «account in (null)» con l'elenco vuoto dà NULL e non falso: nella vista di una persona toglieva TUTTE le foto (Foto = 0)
         ph = ",".join("?" * len(persons)) or "null"; sh_ = ",".join("?" * len(shared)) or "''"; ex_ = ",".join("?" * len(excl)) or "''"
-        rows = con.execute(f"""select who, kind, sum(n) n, sum(s) s from (
+        rows = SI.agg(f"""select who, kind, sum(n) n, sum(s) s from (
               select case when kind='photo' and coalesce(account in ({sh_}), 0) then account else person end who, kind, count(*) n, max(coalesce(size,0)) s
               from items where (person in ({ph}) and not (kind='photo' and coalesce(account in ({ex_}), 0))) or (kind='photo' and coalesce(account in ({sh_}), 0))
               group by 1, 2, case when kind in ('reminder','event') and instr(path,'#') > 0 then substr(path, 1, instr(path,'#') - 1) else id end)
-            group by 1, 2""", shared + persons + excl + shared).fetchall()
+            group by 1, 2""", shared + persons + excl + shared)
         runs = [dict(r) for r in con.execute("select * from runs order by source")]
-        ev = {r["cid"]: (r["n"], r["s"]) for r in con.execute("""select cid, sum(n) n, sum(s) s from (select json_extract(extra,'$.cal_id') cid, count(*) n, max(coalesce(size,0)) s
+        ev = {r["cid"]: (r["n"], r["s"]) for r in SI.agg("""select cid, sum(n) n, sum(s) s from (select json_extract(extra,'$.cal_id') cid, count(*) n, max(coalesce(size,0)) s
             from items where kind='event' group by cid, substr(path, 1, instr(path,'#') - 1)) group by cid""")}
     finally: con.close()
     # eventi: ogni calendario condiviso una volta sola (di Famiglia o del primo che lo vede), come nella scheda Calendario
@@ -2601,6 +2615,11 @@ def shipment_scan():
     flash(_("Controllo della posta avviato: ricarica la pagina fra qualche secondo")); return redirect(url_for("shipments", person=request.args.get("person", "")))
 @app.route("/healthz")
 def healthz(): return "ok"
+@app.after_request
+def _agg_after_change(resp):
+    # 3.35.1: una modifica fatta dalla GUI (cancellare, spostare, sistemare…) rende vecchi i conteggi in memoria (SI.agg)
+    if request.method == "POST" and session.get("user") and not request.path.startswith("/api/"): SI.agg_clear()
+    return resp
 # ---- procedura guidata di primo avvio (3.33.0): solo su un'installazione nuova e non configurata, vedi setup_wizard.py
 import setup_wizard
 setup_wizard.init(app, globals(), os.path.join(APP_DIR, "state", "setup_code"))
@@ -2611,6 +2630,7 @@ if __name__ == "__main__":
     setup_wizard.announce()   # installazione nuova: codice della procedura guidata nel log
     threading.Thread(target=ah_loop, daemon=True).start()   # controlli (se AUTOHEAL) e invio degli avvisi accodati di notte
     threading.Thread(target=idx_loop, daemon=True).start()  # indice di ricerca
+    threading.Thread(target=SI.agg_loop, daemon=True).start()  # 3.35.1: conteggi delle pagine rinfrescati in background
     threading.Thread(target=geo_loop, daemon=True).start()  # coordinate e data di scatto delle foto
     if THUMB_WARM: threading.Thread(target=thumb_warm_loop, daemon=True).start()   # miniature preparate in anticipo
     threading.Thread(target=disk_loop, daemon=True).start()  # spazio su disco per persona e tipo (ogni 6 ore)

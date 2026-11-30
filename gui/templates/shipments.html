@@ -28,7 +28,8 @@
 <div class="row"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi') }}</button></div></form></details>
 </div>
 {% if cur %}<div class="list sh-d">
-<div class="sh-h"><h2>{{ cur.name }}</h2>
+<div class="sh-h"><h2 id="shName" title="{{ _('Doppio clic per rinominare') }}" ondblclick="shRename(this)">{{ cur.name }}</h2>
+<form id="shRen" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" hidden><input type="hidden" name="action" value="rename"><input type="hidden" name="name"></form>
 <div class="sh-trk"><span class="sh-num">{{ cur.tracking_display or cur.tracking }}</span><span class="mut">{{ cur.carrier_name }}</span></div>
 <div class="row" style="margin-top:.4rem"><span class="tag" style="color:{{ cur.color }}">{{ _(cur.label) }}</span>
 {% if cur.eta_text %}<span class="tag">{{ _('Consegna prevista') }}: {{ cur.eta_text }}</span>{% endif %}
@@ -48,7 +49,6 @@
 <form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}"><input type="hidden" name="action" value="delivered"><button class="small" type="submit">{{ icon('check', 14) }}{{ _('Consegnata') }}</button></form>
 <form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" data-q="{{ _("Togliere la spedizione dall'elenco? Non verrà più proposta.") }}" onsubmit="return confirm(this.dataset.q)"><input type="hidden" name="action" value="hide"><button class="small" type="submit">{{ icon('trash', 14) }}{{ _('Togli') }}</button></form>
 </div>
-<details style="margin-top:.6rem"><summary class="mut">{{ _('Rinomina') }}</summary><form method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" class="row" style="margin-top:.4rem"><input type="hidden" name="action" value="rename"><input name="name" value="{{ cur.user_name or '' }}" maxlength="80" placeholder="{{ cur.shop_name or cur.carrier_name }}" style="flex:1"><button class="small">{{ _('Salva') }}</button></form></details>
 </div>
 <div class="sh-tl">{% for e in tl %}{% if loop.index == 4 %}<details class="sh-more"><summary>{{ _('Vedi la cronologia completa') }} ({{ tl|length }})</summary>{% endif %}
 <div class="sh-e"><div class="sh-w">{{ when(e.t) }}</div>{% if e.place %}<div class="mut">{{ e.place }}</div>{% endif %}<div>{{ e.text }}</div><div class="mut sh-src">{{ e.source }}</div></div>
@@ -67,7 +67,8 @@
 .sh-d{padding-bottom:.4rem}
 .sh-h{padding:16px 16px 12px;border-bottom:1px solid var(--sep)}
 .sh-h h2{font-size:26px;margin:0 0 .3rem;letter-spacing:-.01em}
-.sh-trk{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;flex-wrap:wrap}
+.sh-trk{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+.sh-h h2{cursor:text}.sh-h h2 input{font:inherit;letter-spacing:inherit;width:100%;margin:0;padding:0 .2rem;box-sizing:border-box}
 .sh-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--acc);font-size:17px;overflow-wrap:anywhere}
 .sh-tl{padding:0 16px}
 .sh-e{padding:12px 0;border-bottom:1px solid var(--sep);display:grid;gap:.15rem}
@@ -83,6 +84,21 @@
 a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);color:var(--fg);border-radius:8px;padding:.32rem .65rem;font-size:13px}
 </style>
 {% if cur %}<script>
+// 3.35.1: il nome si cambia sul posto (doppio clic sul titolo; Invio o uscita dal campo salva, Esc annulla), al posto di «Rinomina»
+function shRename(h){
+  if (h.querySelector("input")) return;
+  var old = h.textContent, cur = {{ (cur.user_name or '')|tojson }}, i = document.createElement("input"), done = false;
+  i.value = cur || old; i.maxLength = 80; i.placeholder = {{ (cur.shop_name or cur.carrier_name or '')|tojson }};
+  h.textContent = ""; h.appendChild(i); i.focus(); i.select();
+  function fin(save){
+    if (done) return; done = true;
+    var v = i.value.trim();
+    if (save && v !== old && v !== cur){ var f = document.getElementById("shRen"); f.elements["name"].value = v; h.textContent = v || old; f.submit(); }
+    else h.textContent = old;
+  }
+  i.addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); fin(true); } else if (e.key === "Escape"){ fin(false); } });
+  i.addEventListener("blur", function(){ fin(true); });
+}
 // Percorso in mappa: luoghi degli eventi del corriere in ordine di tempo, poi punto di ritiro o destinazione; niente luoghi = niente mappa.
 // 3.34.3: Apple Mappe (MapKit JS) se c'è la chiave, come nelle app di tracking; altrimenti OpenStreetMap in grigio chiaro.
 var SH_MAPKIT = {{ 'true' if mapkit else 'false' }};

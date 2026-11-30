@@ -95,8 +95,9 @@ perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vend
   - mappa OpenStreetMap con il percorso fra i luoghi degli eventi e la destinazione o il punto di ritiro.
 - **Filtri e persone:** filtri comuni, più corriere e stato, con la colonna delle persone: l'amministratore vede tutti,
   un utente solo sé.
-- **Azioni:** pagina pubblica del corriere, Aggiungi a Wallet, Aggiorna, Consegnata, Togli, Rinomina, Aggiungi a mano,
-  Controlla ora.
+- **Azioni:** pagina pubblica del corriere, Aggiungi a Wallet, Aggiorna, Consegnata, Togli, Aggiungi a mano, Controlla ora.
+  Il nome si cambia con un **doppio clic sul titolo** (Invio o uscita dal campo salva, Esc annulla; dalla 3.35.1, prima era
+  un riquadro «Rinomina»); il corriere sta subito dopo il numero di tracking.
 - **Corrieri:** parser deterministici per GLS, BRT, Poste, InPost, UPS e DHL, anche con email inoltrate da Vinted o dai
   negozi. Per GLS ci sono anche gli eventi veri della **pagina pubblica di tracking** (la stessa di «Monitora»): un
   controllo ogni 30–60 minuti, senza login né API private.
@@ -523,6 +524,22 @@ restano in «Il mio profilo» → Amministrazione → Installazione; «Primo acc
   il primo avvio genera `config.yaml`; primo accesso con `docker exec -it iclouddr-<nome> accesso-apple`.
 - Script facoltativo `unraid/icloud_2fa_autostart.sh` (User Scripts, ogni giorno): avvisa prima della scadenza della
   sessione e avvia da solo la riautenticazione; legge `ICLOUD_CONTROL_CONFIG`, `TELEGRAM_ENV` e `ICLOUD_2FA_CHAT`.
+
+### Velocità delle pagine (3.35.1)
+
+- **Conteggi in memoria** (`SI.agg` in `gui/search_index.py`): le query aggregate delle pagine (librerie di foto, anni,
+  tipi di file, cartelle della posta, account, numeri del Riepilogo e di Cerca) restano in memoria e un filo in background
+  le ricalcola ogni 5 minuti finché qualcuno le usa; dopo un giro dell'indice si ricalcolano subito, dopo una modifica fatta
+  dalla GUI (POST) si buttano. Nuovi indici `items_kap`, `items_ext`, `items_mailf` per le stesse query; schema e
+  migrazioni una volta per processo invece che a ogni connessione.
+- **Profili** (`gui/accounts.py`): `profiles.json` si rilegge solo quando cambia. Prima lingua e tema lo rileggevano a ogni
+  testo tradotto, cioè migliaia di volte per pagina (Contatti: 14.000 letture, 4 s).
+- **Docker**: `docker inspect` tenuto 3 s (la pagina Account lo chiedeva fino a 4 volte per container), il controllo del
+  rinnovo 2FA 10 s, i log di sincronizzazione letti per differenza (solo le righe nuove dopo la prima lettura di 72 ore).
+- **Su Unraid** monta `/app` da **`/mnt/cache/appdata/icloud-control`** (se la share appdata sta solo sulla cache) e non da
+  `/mnt/user/…`: SQLite attraverso il livello FUSE di `/mnt/user` (shfs) è 2–3 volte più lento.
+- Misure in produzione (pagina già aperta una volta): Riepilogo da 2,8 s a ~0,1 s, Foto da 3,6 s, Contatti da 4,3 s,
+  Account da 3 s, Cerca da 2,2 s, Posta da 1,9 s, Note da 1 s; dettagli nel changelog.
 
 ## Sicurezza
 

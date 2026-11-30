@@ -20,10 +20,26 @@ KINDS = ("file", "photo", "note", "reminder", "mail", "event", "contact")
 MAX_BODY = 20000
 
 
+_READY = set()   # 3.35.1: schema, indici e migrazioni una volta per processo (prima a ogni connessione: ~30 ms ciascuna)
+
+
 def connect():
-    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    if DB not in _READY:
+        os.makedirs(os.path.dirname(DB), exist_ok=True)
     c = sqlite3.connect(DB, timeout=30)
     c.row_factory = sqlite3.Row
+    if DB in _READY:
+        return c
+    with _lock_schema:
+        if DB not in _READY:
+            _schema(c); _READY.add(DB)
+    return c
+
+
+_lock_schema = threading.Lock()
+
+
+def _schema(c):
     c.execute("pragma journal_mode=wal")
     c.executescript("""
     create table if not exists items(id integer primary key, kind text, person text, account text, path text unique,
@@ -49,7 +65,59 @@ def connect():
         c.execute("delete from fts where rowid in (select id from items where kind='contact')")
         c.execute("delete from items where kind='contact'")
         c.execute("pragma user_version = 3"); c.commit()
-    return c
+    # 3.35.1: indici che coprono i conteggi delle pagine (librerie di foto, anni, tipi di file, cartelle della posta):
+    # le query leggono solo l'indice invece delle 340.000 righe con il loro JSON (da ~0,5 s a pochi ms ciascuna)
+    c.execute("create index if not exists items_kap on items(kind, account, person, date)")
+    c.execute("create index if not exists items_ext on items(kind, ext)")
+    c.execute("create index if not exists items_mailf on items(kind, person, account, json_extract(extra, '$.folder'))")
+    c.commit()
+
+
+# ---- conteggi delle pagine (3.35.1): risultati delle query aggregate tenuti in memoria e rinfrescati in background.
+# La pagina riceve sempre subito l'ultimo risultato (al più AGG_TTL secondi vecchio); agg_loop li ricalcola prima che scadano,
+# finché qualcuno li usa (un'ora). agg_stale() dopo un giro dell'indice, agg_clear() dopo una modifica fatta dalla GUI.
+AGG_TTL = 300
+_AGG = {}   # (sql, args) -> [calcolato, usato, righe]
+
+
+def _agg_run(sql, args):
+    c = connect()
+    try:
+        return c.execute(sql, args).fetchall()
+    finally:
+        c.close()
+
+
+def agg(sql, args=()):
+    k = (sql, tuple(args)); now = time.time(); e = _AGG.get(k)
+    if e and now - e[0] < AGG_TTL * 3:
+        e[1] = now
+        return e[2]
+    rows = _agg_run(sql, k[1]); _AGG[k] = [time.time(), now, rows]
+    return rows
+
+
+def agg_stale():
+    for e in list(_AGG.values()):
+        e[0] = min(e[0], time.time() - AGG_TTL)
+
+
+def agg_clear():
+    _AGG.clear()
+
+
+def agg_loop():
+    while True:
+        time.sleep(20)
+        now = time.time()
+        for k, e in list(_AGG.items()):
+            if now - e[1] > 3600:
+                _AGG.pop(k, None)
+            elif now - e[0] >= AGG_TTL:
+                try:
+                    _AGG[k] = [time.time(), e[1], _agg_run(*k)]
+                except Exception as ex:
+                    print(f"conteggi: {ex}", flush=True)
 
 
 def _strip_html(s):

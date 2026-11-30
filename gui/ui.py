@@ -15,7 +15,7 @@ THEMES = ("system", "light", "dark")
 
 def _profile():
     n = session.get("user")
-    return accounts.get(n) if n else None
+    return accounts.peek(n) if n else None
 
 
 def current_lang():

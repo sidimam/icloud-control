@@ -11,7 +11,7 @@ creati i profili di GUI_PROFILES (vuota = nessuno) senza password: entrano solo 
 Dalla 3.33.0 un'installazione nuova crea la password dell'admin nella procedura guidata (setup_wizard.py).
 GUI_RESET_PASSWORD reimposta la password dell'admin e gli spegne il 2FA (password o telefono persi).
 """
-import io, json, os, secrets, time
+import copy, io, json, os, secrets, time
 import pyotp, qrcode, qrcode.image.svg
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -28,13 +28,32 @@ def _blank(role="admin"):
     return {"role": role, "pw": "", "totp": "", "totp_on": False, "recovery": [], "telegram": "", "created": time.time(), "last_login": 0}
 
 
-def load():
+_CACHE = {"k": None, "d": {}}   # 3.35.1: file letto una volta e riletto solo se cambia (prima: centinaia di letture per pagina)
+
+
+def _read():
     try:
-        d = json.load(open(FILE))
-    except (FileNotFoundError, ValueError):
-        d = {}
+        st = os.stat(FILE); k = (st.st_ino, st.st_mtime_ns, st.st_size)
+    except FileNotFoundError:
+        return {}
+    if _CACHE["k"] != k:
+        try:
+            d = json.load(open(FILE))
+        except (FileNotFoundError, ValueError):
+            d = {}
+        _CACHE.update(k=k, d=d)
+    return _CACHE["d"]
+
+
+def load():
+    d = copy.deepcopy(_read())
     d.setdefault("profiles", {})
     return d
+
+
+def peek(name):
+    """Profilo in sola lettura (non modificarlo): per lingua e tema, chiesti a ogni testo della pagina."""
+    return (_read().get("profiles") or {}).get(name)
 
 
 def save(d):
@@ -71,11 +90,12 @@ def profiles():
 
 
 def get(name):
-    return profiles().get(name)
+    p = peek(name)
+    return copy.deepcopy(p) if p is not None else None
 
 
 def any_password():
-    return any(p.get("pw") for p in profiles().values())
+    return any(p.get("pw") for p in (_read().get("profiles") or {}).values())
 
 
 def check_password(name, pw):
@@ -122,7 +142,7 @@ def admins():
 
 
 def is_admin(name):
-    p = get(name)
+    p = peek(name)
     return bool(p and p.get("role") == "admin")
 
 
