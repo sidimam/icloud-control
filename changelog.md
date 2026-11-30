@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.2 in produzione** (codice nel commit `a7d0449`): build Actions ok, container aggiornato, etichetta di revisione
+  `a7d0449`, `/healthz` ok.
+  - Primo giro: «4 da consegnare, 1 cambiate, email 1». Il pacco Amazon JETech da ritirare è entrato e il `.order` è
+    stato mandato a Simone.
+  - Ordine Wallet costruito e validato: ritiro «PuntoPoste TABACCHERIA…», `barcode` code128 «K2PBY2», note con termine e
+    orari.
+  - Pagina Spedizioni (client di prova nel container, da amministratore): codice a barre, codice K2PBY2, punto e «Ritiro
+    entro 14/12».
+  - L'SVG di `/shipments/4/qr`, rasterizzato, è letto da libzbar come CODE128 «K2PBY2».
 - **3.35.2: Amazon, pacchi da ritirare con codice e codice a barre** (Simone: «poi avevo detto che amazon non va monitorato ma
   invece ci sono delle spedizioni che hanno bisogno di un QR code o pin per essere ritirate e wallet non lo presenta»).
   - **Bridge 0.6.0 (`7e8e11a`)**, copiato con `sync_to_icloud_control.sh` in `gui/bridge` e `gui/wallet_orders`:
