@@ -1,6 +1,9 @@
 """Traduzioni inglesi della GUI: chiave = testo italiano usato nel codice e nei template (vedi ui.py)."""
 EN = {
     # Spedizioni (3.32.0)
+    'Facoltativo': 'Optional', 'Mappe Apple nella scheda': 'Apple Maps in the tab',
+    "Per mostrare le spedizioni su Apple Mappe al posto di OpenStreetMap: nel portale Apple → Identifiers → + → «Maps IDs», poi Keys → + → spunta «MapKit JS», scegli il Maps ID e scarica il file .p8 (si scarica una volta sola). Qui servono il Key ID della chiave e il file .p8; il Team ID è quello del passo 1. iCloud Control firma da sé un gettone di 30 minuti per ogni pagina, la chiave resta nel container.": "To show shipments on Apple Maps instead of OpenStreetMap: in the Apple portal → Identifiers → + → “Maps IDs”, then Keys → + → tick “MapKit JS”, choose the Maps ID and download the .p8 file (it downloads only once). Here you need the key's Key ID and the .p8 file; the Team ID is the one of step 1. iCloud Control signs a 30-minute token for each page by itself, the key stays in the container.",
+    'Chiave MapKit JS salvata: la scheda Spedizioni usa Apple Mappe': 'MapKit JS key saved: the Shipments tab uses Apple Maps',
     'QR per il ritiro': 'Pickup QR code',
     'Codice di ritiro': 'Pickup code',
     'Mostra il QR o comunica il codice al punto di ritiro.': 'Show the QR code or tell the code at the pickup point.',

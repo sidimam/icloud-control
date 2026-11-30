@@ -2285,15 +2285,8 @@ def home():
     persons = allowed_persons(); shared = shared_albums()
     sel = request.args.get("person", "")
     if sel not in persons: sel = ""
-    # 3.34.2: nella vista di una persona contano anche le librerie condivise che scarica il SUO account (Famiglia per Simone:
-    # le foto hanno person=Simone, account=Famiglia), su richiesta di Simone; nella vista unica restano una voce a parte.
-    excl = [] if sel else shared; own_libs = []
-    con = SI.connect()
-    try:
-        if sel and shared:
-            own_libs = [r[0] for r in con.execute(f"select distinct account from items where kind='photo' and person=? and account in ({','.join('?' * len(shared))})", [sel] + shared)]
-    finally: con.close()
-    if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati e le librerie del suo account
+    excl = shared   # librerie condivise (es. Famiglia): mai contate come foto della persona
+    if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati, le librerie condivise stanno nella vista unica
     con = SI.connect()
     try:
         # 3.34.0: «account in (null)» con l'elenco vuoto dà NULL e non falso: nella vista di una persona toglieva TUTTE le foto (Foto = 0)
@@ -2321,8 +2314,6 @@ def home():
         if r["who"] in cnt: cnt[r["who"]][r["kind"]] = r["n"]; idx_size[r["who"]][r["kind"]] = r["s"]
     dk = disk_load(); dd = dk.get("data") or {}
     size = {w: (dd.get(w) if dd.get(w) else idx_size[w]) for w in who_order}
-    if sel and own_libs and dd.get(sel):   # spazio su disco delle librerie del suo account (disk.json le tiene a parte)
-        sz = dict(size[sel]); sz["photo"] = sz.get("photo", 0) + sum((dd.get(a) or {}).get("photo", 0) for a in own_libs); size[sel] = sz
     slot = {w: i + 1 for i, w in enumerate(persons)}
     for i, a in enumerate(shared): slot[a] = 6 + i if 6 + i <= 8 else 8
     kinds = [k for k in KIND_SLOT if any(cnt[w].get(k) for w in who_order)]
@@ -2438,7 +2429,7 @@ def shipments():
                    date=lambda r: r.get("last_update") or r["updated_at"], default="date")
     cur = next((r for r in rows if str(r["id"]) == request.args.get("s", "")), rows[0] if rows else None)
     return render_template("shipments.html", rows=rows, cur=cur, tl=SH.timeline(cur) if cur else [], persons=persons, person=person,
-                           carriers=carriers, statuses=SH.STATUS_LABEL, st=SH.status(), can_sign=SH.ready(), when=_ship_when,
+                           carriers=carriers, statuses=SH.STATUS_LABEL, st=SH.status(), can_sign=SH.ready(), when=_ship_when, mapkit=SH.mapkit_ready(),
                            all_carriers=sorted(((c, v["name"]) for c, v in BC.CARRIERS.items()), key=lambda x: x[1]), fmt_ts=lambda t: _fmt_date(t))
 @app.route("/shipments/<int:sid>/wallet")
 def shipment_wallet(sid):
@@ -2448,6 +2439,13 @@ def shipment_wallet(sid):
     name = re.sub(r"[^A-Za-z0-9-]", "", f"{s['carrier_name']}-{s.get('tracking_display') or s['tracking']}") + ".order"
     from flask import Response
     return Response(pkg, mimetype="application/vnd.apple.finance.order", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+@app.route("/api/mapkit-token")
+def api_mapkit_token():
+    """3.34.3: gettone MapKit JS (30 minuti, solo per l'origine della pagina) per Apple Mappe nella scheda Spedizioni."""
+    if not SH.mapkit_ready(): abort(404)
+    origin = (request.headers.get("X-Forwarded-Proto") or request.scheme) + "://" + request.host
+    from flask import Response
+    return Response(SH.mapkit_token(origin), mimetype="text/plain", headers={"Cache-Control": "no-store"})
 @app.route("/shipments/<int:sid>/qr")
 def shipment_qr(sid):
     """3.32.3: QR di ritiro (generato dal testo o immagine originale dell'email)."""
@@ -2516,6 +2514,9 @@ def shipments_setup():
                 u = request.form.get("public_url", "").strip()
                 if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?/?", u): flash(_("Serve un indirizzo https:// senza percorso, es. https://icloud.example.com/"))
                 else: SH.save_conf(public_url=u); flash(_("Indirizzo pubblico salvato"))
+            elif a == "mapkit":
+                f = request.files.get("p8")
+                SH.save_mapkit_key(f.read(4097) if f else b"", request.form.get("mapkit_key_id", "").strip().upper()); flash(_("Chiave MapKit JS salvata: la scheda Spedizioni usa Apple Mappe"))
             elif a == "opts":
                 SH.save_conf(email=request.form.get("email") == "on", days=max(7, min(90, int(request.form.get("days") or 30))),
                              interval=max(300, min(86400, int(request.form.get("interval") or 900)))); flash(_("Impostazioni salvate"))

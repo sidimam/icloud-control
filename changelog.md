@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.3: **Apple Mappe (MapKit JS) nella scheda Spedizioni** (richiesta: «usa queste mappe», screenshot di Apple Mappe come in
+  Parcel).
+  - **Con chiave:** stile standard senza punti di interesse, percorso tratteggiato marrone, segnaposto, chiaro o scuro
+    secondo il sistema. Gettone JWT ES256 firmato nel container con `openssl` (30 minuti, legato all'origine della pagina)
+    alla rotta `/api/mapkit-token`, con login.
+  - **Senza chiave:** resta OpenStreetMap in grigio.
+  - **Procedura guidata «Configura Wallet»:** nuovo passo facoltativo «Mappe Apple», con Key ID e file `.p8` (in
+    `/app/wallet-orders/mapkit.p8`, permessi 600).
+  - **Prove** nel container di produzione, in una cartella temporanea: chiave EC finta, `.p8` sbagliato rifiutato,
+    intestazione e contenuto del gettone giusti, firma ES256 verificata con la chiave pubblica, template compilati.
+  - **Manca:** Maps ID e chiave MapKit JS nel portale Apple.
 - **3.34.2: nel Riepilogo di una persona le Foto contano anche le librerie condivise del suo account** (segnalazione di
   Simone: «in foto appaiono solo le foto della libreria di Simone, ma l'account di simone scarica anche quelle di famiglia»;
   `gui/app.py` `home()`, README). La 3.34.0 escludeva sempre Famiglia dalla vista della persona. Ora, con una persona scelta,

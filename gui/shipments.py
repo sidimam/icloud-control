@@ -29,10 +29,12 @@ KIT = os.environ.get("WALLET_DIR", os.path.join(APP_DIR, "wallet-orders"))
 ROOT = os.environ.get("SHIP_ROOT", "/documents")
 CERT, KEY, WWDR = (os.path.join(KIT, f) for f in ("order-type-id.pem", "order-type-id.key", "AppleWWDRCA.pem"))
 CSR = os.path.join(KIT, "order-type-id.csr")
+MAPKIT_KEY = os.path.join(KIT, "mapkit.p8")   # 3.34.3: chiave MapKit JS (Apple Mappe nella scheda), facoltativa
 
 # Nessun valore di una casa precisa nel codice (3.32.0): chi installa iCloud Control mette i suoi identificativi Apple e il
 # suo indirizzo pubblico dalla procedura guidata della scheda (settings.json, sezione "shipments") o con le variabili.
-DEFAULTS = {"order_type_id": "", "merchant_id": "", "team_id": "", "public_url": "", "email": True, "days": 30, "interval": 900}
+DEFAULTS = {"order_type_id": "", "merchant_id": "", "team_id": "", "public_url": "", "email": True, "days": 30, "interval": 900,
+            "mapkit_key_id": ""}
 ENV = {"order_type_id": "WALLET_ORDER_TYPE_ID", "merchant_id": "WALLET_MERCHANT_ID", "team_id": "WALLET_TEAM_ID",
        "public_url": "WALLET_URL", "email": "SHIP_EMAIL", "days": "SHIP_DAYS", "interval": "SHIP_INTERVAL"}
 
@@ -337,6 +339,7 @@ def wizard():
         except Exception as e:
             cert = {"problems": [f"certificato illeggibile ({type(e).__name__})"]}
     steps["ok"] = all(steps[k] for k in ("ids", "key", "cert", "wwdr", "url")) and not cert.get("problems")
+    steps["maps"] = mapkit_ready()
     return {"conf": c, "steps": steps, "cert": cert}
 
 
@@ -418,3 +421,34 @@ def qr_image(s):
         return None
     from bridge import mailparse
     return mailparse.image_part(p, img.get("name", ""), img.get("cid", ""))
+
+
+# ---- Apple Mappe (MapKit JS) nella scheda (3.34.3): facoltativo, senza chiave resta OpenStreetMap
+def mapkit_ready():
+    c = conf()
+    return bool(c["mapkit_key_id"] and c["team_id"] and os.path.exists(MAPKIT_KEY))
+
+
+def mapkit_token(origin, ttl=1800):
+    """Gettone JWT ES256 per MapKit JS, firmato con la chiave .p8 dentro il container; vale 30 minuti e solo per l'origine
+    della pagina (https://icloud.example.com). La chiave non esce mai."""
+    import subprocess
+    from wallet_orders.apns import _b64, _der2raw
+    c = conf(); now = int(time.time())
+    h = _b64(json.dumps({"alg": "ES256", "kid": c["mapkit_key_id"], "typ": "JWT"}).encode())
+    p = _b64(json.dumps({"iss": c["team_id"], "iat": now, "exp": now + ttl, "origin": origin}).encode())
+    si = h + b"." + p
+    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", MAPKIT_KEY], input=si, capture_output=True, check=True).stdout
+    return (si + b"." + _b64(_der2raw(sig))).decode()
+
+
+def save_mapkit_key(data, key_id):
+    if b"BEGIN PRIVATE KEY" not in data or len(data) > 4096:
+        raise RuntimeError("serve il file .p8 della chiave MapKit JS scaricato dal portale Apple")
+    if not re.fullmatch(r"[A-Z0-9]{10}", key_id or ""):
+        raise RuntimeError("il Key ID è di 10 caratteri (lettere maiuscole e numeri)")
+    os.makedirs(KIT, mode=0o700, exist_ok=True)
+    with open(MAPKIT_KEY + ".tmp", "wb") as f:
+        f.write(data)
+    os.chmod(MAPKIT_KEY + ".tmp", 0o600); os.replace(MAPKIT_KEY + ".tmp", MAPKIT_KEY)
+    save_conf(mapkit_key_id=key_id)

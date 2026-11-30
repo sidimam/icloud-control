@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endblock %}{% block body %}
+{% extends "base.html" %}{% block head %}{% if not mapkit %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endif %}{% endblock %}{% block body %}
 {# Spedizioni (3.32.0): elenco a sinistra e dettaglio a destra, come un'app di tracking (logica ricavata da Parcel, codice nostro).
    Solo spedizioni ancora da consegnare; Amazon escluso (lo segue già Wallet). #}
 <h1 class="title">{{ _('Spedizioni') }} {{ info(_("Spedizioni in arrivo trovate nella posta copiata da iclouddr (ultimi 30 giorni), più quelle aggiunte a mano. Gli stati vengono dalle email e, per GLS, dalla pagina pubblica di tracking del corriere. Le spedizioni consegnate escono dall'elenco; Amazon non c'è perché Wallet lo segue già da solo.")) }}</h1>
@@ -82,24 +82,38 @@
 .sh-tiles{filter:grayscale(1) contrast(.75) brightness(1.12)}
 a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);color:var(--fg);border-radius:8px;padding:.32rem .65rem;font-size:13px}
 </style>
-{% if cur %}<script src="/static/vendor/leaflet.js"></script>
-<script>
-// Mappa del percorso: luoghi degli eventi del corriere (in ordine di tempo) e punto di ritiro o destinazione; niente luoghi = niente mappa
-fetch("/api/shipments/{{ cur.id }}/route").then(function(r){ return r.json(); }).then(function(d){
-  if (!d.points || !d.points.length) return;
+{% if cur %}<script>
+// Percorso in mappa: luoghi degli eventi del corriere in ordine di tempo, poi punto di ritiro o destinazione; niente luoghi = niente mappa.
+// 3.34.3: Apple Mappe (MapKit JS) se c'è la chiave, come nelle app di tracking; altrimenti OpenStreetMap in grigio chiaro.
+var SH_MAPKIT = {{ 'true' if mapkit else 'false' }};
+function shDraw(pts){
   var el = document.getElementById("smap"); el.hidden = false;
-  // mappa semplice e leggera: riquadri OpenStreetMap (nessuna chiave) resi grigio chiaro con un filtro, niente zoom con la
-  // rotella né pulsanti, zoom massimo 13 (3.32.4: CARTO ora chiede una chiave API)
+  if (SH_MAPKIT && window.mapkit) {
+    var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+    var map = new mapkit.Map("smap", {showsZoomControl: false, showsMapTypeControl: false, showsCompass: mapkit.FeatureVisibility.Adaptive,
+      colorScheme: dark ? mapkit.Map.ColorSchemes.Dark : mapkit.Map.ColorSchemes.Light,
+      pointOfInterestFilter: mapkit.PointOfInterestFilter.excludingAllCategories, isScrollEnabled: true});
+    var cs = pts.map(function(p){ return new mapkit.Coordinate(p.lat, p.lon); }), items = [];
+    if (cs.length > 1) items.push(new mapkit.PolylineOverlay(cs, {style: new mapkit.Style({lineWidth: 3, strokeColor: "#b0634a", lineDash: [8, 8]})}));
+    pts.forEach(function(p, i){ var last = i === pts.length - 1;
+      items.push(new mapkit.MarkerAnnotation(cs[i], {title: p.label, color: last && p.kind !== "event" ? "#34c759" : "#b0634a", glyphText: last ? "●" : ""})); });
+    map.showItems(items, {animate: false, padding: new mapkit.Padding(40, 40, 40, 40)});
+    return;
+  }
   var map = L.map("smap", {scrollWheelZoom: false, zoomControl: false, maxZoom: 13, minZoom: 4});
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 13, attribution: "© OpenStreetMap", className: "sh-tiles"}).addTo(map);
-  var ll = d.points.map(function(p){ return [p.lat, p.lon]; });
-  d.points.forEach(function(p, i){
-    var last = i === d.points.length - 1;
-    L.circleMarker([p.lat, p.lon], {radius: last ? 8 : 6, weight: 2, color: last && p.kind !== "event" ? "#34c759" : "#ff9500", fillOpacity: .85})
-      .bindPopup(p.label).addTo(map);
-  });
+  var ll = pts.map(function(p){ return [p.lat, p.lon]; });
+  pts.forEach(function(p, i){ var last = i === pts.length - 1;
+    L.circleMarker([p.lat, p.lon], {radius: last ? 8 : 6, weight: 2, color: last && p.kind !== "event" ? "#34c759" : "#ff9500", fillOpacity: .85}).bindPopup(p.label).addTo(map); });
   if (ll.length > 1) { L.polyline(ll, {dashArray: "6 6", weight: 2, color: "#ff9500"}).addTo(map); map.fitBounds(ll, {padding: [30, 30], maxZoom: 12}); }
   else map.setView(ll[0], 12);
-}).catch(function(){});
-</script>{% endif %}
+}
+function shRoute(){ fetch("/api/shipments/{{ cur.id }}/route").then(function(r){ return r.json(); }).then(function(d){ if (d.points && d.points.length) shDraw(d.points); }).catch(function(){}); }
+window.shMapkitReady = function(){
+  mapkit.init({authorizationCallback: function(done){ fetch("/api/mapkit-token").then(function(r){ return r.text(); }).then(done); }, language: "{{ cur_lang() }}"});
+  shRoute();
+};
+</script>
+{% if mapkit %}<script src="https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js" crossorigin async data-callback="shMapkitReady" data-libraries="map,annotations,overlays"></script>
+{% else %}<script src="/static/vendor/leaflet.js"></script><script>shRoute();</script>{% endif %}{% endif %}
 {% endblock %}

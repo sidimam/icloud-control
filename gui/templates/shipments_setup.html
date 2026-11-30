@@ -53,6 +53,12 @@
 <label><span class="f">{{ _('Controllo ogni (secondi)') }}</span><input type="number" name="interval" min="300" max="86400" value="{{ c.interval }}"></label>
 <div class="row" style="align-self:end"><button class="small">{{ _('Salva') }}</button></div></form></div></details>
 
+<details class="grp"><summary>{{ _('Facoltativo') }} · {{ _('Mappe Apple nella scheda') }} {{ st(s.maps) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('Per mostrare le spedizioni su Apple Mappe al posto di OpenStreetMap: nel portale Apple → Identifiers → + → «Maps IDs», poi Keys → + → spunta «MapKit JS», scegli il Maps ID e scarica il file .p8 (si scarica una volta sola). Qui servono il Key ID della chiave e il file .p8; il Team ID è quello del passo 1. iCloud Control firma da sé un gettone di 30 minuti per ogni pagina, la chiave resta nel container.') }}</p>
+<form method="post" enctype="multipart/form-data" class="row"><input type="hidden" name="action" value="mapkit"><input name="mapkit_key_id" value="{{ c.mapkit_key_id }}" placeholder="Key ID" maxlength="10" style="max-width:9rem"><input type="file" name="p8" accept=".p8" style="flex:1"><button class="small">{{ icon('map', 14) }}{{ _('Salva') }}</button></form>
+</div></details>
+
 <details class="grp"><summary>6 · {{ _('Prova sull\'iPhone') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" style="padding:12px 16px"><p class="mut" style="margin:0">{{ _('Apri la scheda Spedizioni sull\'iPhone, scegli una spedizione e tocca «Aggiungi a Wallet» (oppure apri l\'email con l\'allegato). L\'ordine va in Wallet → Ordini; quando l\'iPhone si registra la scheda mostra «In Wallet (registrata dal dispositivo)» e da lì gli aggiornamenti arrivano da soli.') }}</p></div></details>
 <p class="note"><a href="/shipments">← {{ _('Spedizioni') }}</a></p>
