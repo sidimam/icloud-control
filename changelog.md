@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.7: il web service Wallet legge anche i corpi senza Content-Length (bridge 0.5.1, `392f38a`).
+  - **Cosa si è visto:** dopo ogni push APNs Wallet chiama `POST /v1/log` per segnalare un errore, ma attraverso il tunnel
+    Cloudflare il corpo arriva a blocchi («chunked») e andava perso. La tabella `wallet_logs` restava vuota.
+  - **Prova:** da Internet un corpo normale veniva salvato, uno chunked no.
+  - **Effetto:** adesso salviamo i messaggi di Wallet, che servono a capire perché non scarica gli ordini GLS consegnati.
+  - **Rischio evitato:** con lo stesso difetto una registrazione con il pushToken a blocchi sarebbe stata rifiutata (400).
+  - **File:** `gui/wallet_orders/webservice.py` e le FONTE.txt.
 - 3.34.6: **spedizioni consegnate in vista per una settimana** (richiesta: «le spedizioni consegnate… dovrebbero restare almeno
   1 settimana»).
   - **Wallet:** l'ordine resta «aperto», con la spedizione «Consegnato», per 7 giorni, poi diventa «completato» con un

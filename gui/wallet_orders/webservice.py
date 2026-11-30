@@ -140,7 +140,16 @@ class WebService:
             n = 0
         if n > MAX_BODY:
             raise ValueError("corpo troppo grande")
-        return env["wsgi.input"].read(n) if n else b""
+        if n:
+            return env["wsgi.input"].read(n)
+        # 0.5.1: senza Content-Length (corpo «chunked», come arriva da Wallet attraverso il tunnel Cloudflare) il server
+        # WSGI ha già tolto i blocchi e segnala la fine con wsgi.input_terminated: si legge fino a MAX_BODY.
+        if env.get("wsgi.input_terminated"):
+            raw = env["wsgi.input"].read(MAX_BODY + 1)
+            if len(raw) > MAX_BODY:
+                raise ValueError("corpo troppo grande")
+            return raw
+        return b""
 
     def _package(self, o):
         # package_updated = updatedAt della versione dell'ordine dentro il pacchetto (non l'ora di costruzione:
