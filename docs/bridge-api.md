@@ -59,8 +59,15 @@ sorgente; i calendari di lavoro restano sul telefono.)
 
 Ammesse sulle persone di `persons`.
 
-- `POST /persons/<name>/auth` → avvia il rinnovo della sessione Apple: Apple manda il codice ai dispositivi dell'Apple ID.
-  `{"ok": true, "message": "..."}`
+- `POST /persons/<name>/auth` → avvia il rinnovo della sessione Apple. Risposta dopo 3–30 s: `{"ok": true, "message": "..."}`.
+  Se la sessione è ancora valida Apple non manda alcun codice e `message` dice «ancora valido fino al …» (3.35.3); un secondo
+  `auth` entro 2 minuti forza un accesso nuovo in `/config/session_new` e Apple manda il codice (3.35.4); la sessione attuale
+  resta in uso fino al codice accettato. `ok: false` = accesso rifiutato (`message` dice perché).
+- `POST /persons/<name>/password` `{"password": "…"}` → la persona ha cambiato la password dell'Apple ID (3.35.5). La password
+  va nel portachiavi del container via stdin e non viene registrata; segue un accesso forzato. Risposta dopo 3–30 s:
+  `{"ok": bool, "state": "code" | "valid" | "error" | "running", "message": "..."}` (`code` = password accettata, Apple manda
+  il codice: poi `code`; `valid` = aggiornata senza codice; `error` = rifiutata, resta quella di prima, anche «Troppi
+  tentativi» dopo 5 in 10 minuti; `running` = Apple non ha ancora risposto). Solo per persone iclouddr.
 - `POST /persons/<name>/code` `{"code": "123456"}` → consegna il codice. Risposta dopo al massimo ~25 s:
   `{"ok": true, "state": "renewed" | "delivered" | "pending" | "no_auth" | "bad_code", "message": "..."}`
   (`renewed` = sessione rinnovata e container riavviato; `no_auth` = prima serve `auth`).

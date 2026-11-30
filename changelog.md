@@ -5,6 +5,9 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **docs/bridge-api.md**: aggiunti `POST /persons/<name>/password` (3.35.5) e il comportamento di `auth` con sessione valida e
+  secondo tocco (3.35.3–3.35.4). Solo documentazione. L'app iPhone lo usa dalla build 9 (`icloud-control-ios` a69cf52, su
+  TestFlight dalle 21:15).
 - **3.35.5: campo per la password dell'Apple ID cambiata** (Simone: «oltre a rinnova codice, ci dovrebbe essere un campo sia in
   icloud-control che sull'app iphone ios nel caso in cui un utente cambi la password di icloud»). `d_set_password()` in
   `gui/app.py`: copia il portachiavi del container (`/config/python_keyring/keyring_pass.cfg` → `.prev`), scrive la password
