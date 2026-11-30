@@ -1164,4 +1164,6 @@ EN = {
     "Brasile": "Brazil",
     "Australia": "Australia",
     "Giappone": "Japan",
+    "Sessione scaduta: accedi di nuovo": "Session expired: sign in again",
+    "Senza: esci dopo un'ora senza usarla": "Otherwise you are signed out after an hour of inactivity",
 }

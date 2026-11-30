@@ -4,7 +4,7 @@
 <form method="post" action="/login"><input type="hidden" name="next" value="{{next}}">
 <div class="list"><div class="li col"><label class="f" for="u">{{ _('Profilo') }}</label><input id="u" name="user" autocomplete="username" autocapitalize="none" autofocus required></div>
 <div class="li col"><label class="f" for="p">{{ _('Password') }}</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
-<div class="li"><label class="k" for="rem">{{ _('Ricordami per 30 giorni') }}</label><span class="v"><input id="rem" class="sw" type="checkbox" name="remember" checked></span></div></div>
+<div class="li"><label class="k" for="rem">{{ _('Ricordami per 30 giorni') }}<br><span class="mut">{{ _("Senza: esci dopo un'ora senza usarla") }}</span></label><span class="v"><input id="rem" class="sw" type="checkbox" name="remember"></span></div></div>
 <div class="row" style="margin-top:1rem"><button style="width:100%;justify-content:center">{{ _('Entra') }}</button></div></form>
 <p style="text-align:center;margin-top:1rem"><a href="/recover">{{ _('Password dimenticata o telefono perso?') }}</a></p>
 <details class="grp" data-k="login-prefs" style="margin-top:2rem"><summary>{{ icon('theme', 15) }}{{ _('Aspetto e lingua') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">{% include "prefs.html" %}</div></details>

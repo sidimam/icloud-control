@@ -45,6 +45,24 @@ def _throttled():
     now = time.time(); r = FAILS[_ip()] = [t for t in FAILS.get(_ip(), []) if now - t < 600]; return len(r) >= 10
 def _fail(): FAILS.setdefault(_ip(), []).append(time.time()); time.sleep(1)
 def _safe_next(n): return n if n and n.startswith("/") and not n.startswith("//") else "/"
+# 3.34.0: scadenza della sessione controllata dal server. Prima il cookie firmato valeva per sempre: con «Ricordami» Flask
+# lo rinnovava a ogni pagina (30 giorni dall'ultima visita, quindi mai, usandola spesso) e senza «Ricordami» il browser
+# che riapre le schede lo teneva. Ora: senza «Ricordami» si esce dopo SESSION_IDLE di inattività; con «Ricordami»
+# SESSION_REMEMBER dopo l'accesso, anche se la si usa ogni giorno. Le sessioni di prima (senza orario) vanno rifatte.
+SESSION_IDLE = datetime.timedelta(hours=1)
+SESSION_REMEMBER = datetime.timedelta(days=30)
+@app.before_request
+def session_expiry():
+    if not session.get("user"): return None
+    now = time.time(); t0 = session.get("login_ts", 0); seen = session.get("seen_ts", 0)
+    if session.permanent: dead = now - t0 > SESSION_REMEMBER.total_seconds()
+    else: dead = not t0 or now - seen > SESSION_IDLE.total_seconds()
+    if dead:
+        session.clear()
+        if request.endpoint not in ("static", "healthz", "svc_summary"): flash(_("Sessione scaduta: accedi di nuovo"))
+        return None
+    if now - seen > 60: session["seen_ts"] = now   # niente cookie nuovo a ogni richiesta
+    return None
 @app.before_request
 def require_login():
     if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static") or not accounts.any_password(): return None
@@ -72,7 +90,8 @@ def _own_icloud():
     """Utente iCloud del profilo: quello il cui container è iclouddr-<profilo>."""
     return _icloud_of(me()) if me() else ""
 def _complete_login(name, remember):
-    session.clear(); session["user"] = name; session.permanent = remember; FAILS.pop(_ip(), None); accounts.update(name, last_login=time.time())
+    session.clear(); session["user"] = name; session.permanent = remember; session["login_ts"] = session["seen_ts"] = time.time()
+    FAILS.pop(_ip(), None); accounts.update(name, last_login=time.time())
 @app.route("/login", methods=["GET", "POST"])
 def login():
     nxt = _safe_next(request.values.get("next", "/"))
@@ -2266,15 +2285,17 @@ def home():
     persons = allowed_persons(); shared = shared_albums()
     sel = request.args.get("person", "")
     if sel not in persons: sel = ""
+    excl = shared   # librerie condivise (es. Famiglia): mai contate come foto della persona
     if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati, le librerie condivise stanno nella vista unica
     con = SI.connect()
     try:
-        ph = ",".join("?" * len(persons)) or "null"; sh_ = ",".join("?" * len(shared)) or "null"
+        # 3.34.0: «account in (null)» con l'elenco vuoto dà NULL e non falso: nella vista di una persona toglieva TUTTE le foto (Foto = 0)
+        ph = ",".join("?" * len(persons)) or "null"; sh_ = ",".join("?" * len(shared)) or "''"; ex_ = ",".join("?" * len(excl)) or "''"
         rows = con.execute(f"""select who, kind, sum(n) n, sum(s) s from (
-              select case when kind='photo' and account in ({sh_}) then account else person end who, kind, count(*) n, max(coalesce(size,0)) s
-              from items where (person in ({ph}) and not (kind='photo' and account in ({sh_}))) or (kind='photo' and account in ({sh_}))
+              select case when kind='photo' and coalesce(account in ({sh_}), 0) then account else person end who, kind, count(*) n, max(coalesce(size,0)) s
+              from items where (person in ({ph}) and not (kind='photo' and coalesce(account in ({ex_}), 0))) or (kind='photo' and coalesce(account in ({sh_}), 0))
               group by 1, 2, case when kind in ('reminder','event') and instr(path,'#') > 0 then substr(path, 1, instr(path,'#') - 1) else id end)
-            group by 1, 2""", shared + persons + shared + shared).fetchall()
+            group by 1, 2""", shared + persons + excl + shared).fetchall()
         runs = [dict(r) for r in con.execute("select * from runs order by source")]
         ev = {r["cid"]: (r["n"], r["s"]) for r in con.execute("""select cid, sum(n) n, sum(s) s from (select json_extract(extra,'$.cal_id') cid, count(*) n, max(coalesce(size,0)) s
             from items where kind='event' group by cid, substr(path, 1, instr(path,'#') - 1)) group by cid""")}

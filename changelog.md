@@ -5,6 +5,22 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.34.0: Foto nel Riepilogo di una persona e scadenza della sessione** (segnalati da Simone: «quando seleziono un utente
+  le foto dice = 0» e «la sessione utente non scade mai»; `gui/app.py`, `gui/templates/login.html`, `gui/i18n_en.py`, README).
+  - **Foto = 0 nella vista di una persona:** con una persona scelta l'elenco delle librerie condivise è vuoto e la query usava
+    `account in (null)`, che in SQL vale NULL e non falso: `not (kind='photo' and NULL)` scartava tutte le foto. Ora
+    `coalesce(account in (…), 0)` e le librerie condivise (Famiglia) restano sempre fuori dalla vista della persona, come
+    voleva la 3.24. Provato su una copia dell'indice: Simone 3.561 (Personale + Archivio), Daniela 3.556, Maria 30.399,
+    Sofia 32.124; vista unica 189.664 (con le 120.024 di Famiglia), come prima.
+  - **Sessione che non scadeva:** il cookie firmato di Flask non ha un orario nel server; con «Ricordami» (spuntato di base)
+    veniva rinnovato a ogni pagina per altri 30 giorni, senza il browser lo teneva riaprendo le schede. Ora
+    `session_expiry` (prima di `require_login`) controlla `login_ts`/`seen_ts` scritti da `_complete_login`: senza
+    «Ricordami» si esce dopo 1 ora di inattività (`SESSION_IDLE`), con «Ricordami» 30 giorni dopo l'accesso
+    (`SESSION_REMEMBER`), anche usandola ogni giorno; poi «Sessione scaduta: accedi di nuovo». «Ricordami» non è più
+    spuntato di base. Le sessioni aperte prima della 3.34.0 non hanno l'orario: tutti rientrano una volta.
+    Provato con il client di test in un container usa e getta (copia dello stato in `/mnt/cache/appdata/icc-prova-app`):
+    sessione vecchia → login; senza Ricordami attiva 10 min fa → resta, ferma da 2 h → login; Ricordami 29 giorni → resta,
+    31 giorni → login; `_complete_login` scrive gli orari; `/healthz` senza accesso → 200.
 - **Scheda iPhone: frasi di Siri uguali a quelle dell'app** (`gui/templates/devices.html`, rimasto fuori dalla 3.33.0 perché
   modificato dopo il suo commit). Le frasi della sezione «Comandi Rapidi e Siri» ora sono quelle vere dell'`AppShortcutsProvider`
   dell'app iPhone (`icloud-control-ios`): «Rinnova l'accesso Apple con iCloud Control», «Sincronizza iCloud Control», «Fotografa
