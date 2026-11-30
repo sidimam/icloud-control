@@ -27,6 +27,8 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     foto in 6 gruppi, sull'Italia 23. Meteo con il client di test: senza chiave Open-Meteo come prima; con WeatherKit
     simulato testi, icone, umidità, alba/tramonto locali e attribuzione; WeatherKit in errore → Open-Meteo; sezione in
     Amministrazione presente, Key ID non valido → messaggio.
+  - **In produzione** (`130ced4`, tag v3.35.0, `update_container`): /photos con Apple Mappe, Riepilogo con Open-Meteo
+    (WeatherKit non configurato), sezione «Meteo del Riepilogo» in Amministrazione, `/healthz` 200, nessun errore nel log.
 - 3.34.9: web service Wallet (bridge 0.5.3).
   - **Cornice chunked:** il corpo chunked che arriva dal tunnel perde la cornice dei blocchi.
   - **Verifica periodica:** `{"logs": []}` non scrive più righe nel log.
