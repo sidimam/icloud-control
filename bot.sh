@@ -45,7 +45,7 @@ p_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' >> /tmp/icloudpd/expect_inp
 p_days(){ docker exec "$1" cat /config/DAYS_REMAINING 2>/dev/null | tr -dc '0-9-'; }
 p_ok(){ local ck; ck=$(p_cookie "$1"); [ -n "$ck" ] && docker exec "$1" grep -q "X-APPLE-WEBAUTH-USER" "/config/$ck" 2>/dev/null; }
 # ---- iclouddrive (mandarons): la password è nel keyring del container (primo login manuale con "y" a "Save password in keyring?")
-d_running(){ docker exec "$1" sh -c 'pgrep -f "icloud --username" >/dev/null' 2>/dev/null; }
+d_running(){ docker exec "$1" sh -c 'pgrep -f "[i]cloud --username" >/dev/null' 2>/dev/null; }
 d_start(){ # $1 container $2 apple id — il codice arriva da una FIFO tenuta aperta in lettura/scrittura (fd 3) così icloud non si blocca
   docker exec "$1" sh -c "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username=$2 --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=\$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &"; }
 d_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' > /tmp/2fa.fifo"; }

@@ -173,6 +173,18 @@ function poll(){fetch("/setup/apple/status?u={{ pname|urlencode }}",{credentials
 <p class="mut" style="margin:.3rem 0">{{ _('La scheda Spedizioni funziona subito. Per aggiungere le spedizioni agli Ordini di Apple Wallet servono un account Apple Developer, i tuoi certificati e l\'indirizzo pubblico: c\'è una procedura guidata a parte.') }}</p>
 <a class="btn small" href="/shipments/setup">{{ icon('send', 14) }}{{ _('Apri la procedura Wallet') }}</a></div>
 
+{% elif step == 'iphone' %}
+<h1 class="title">{{ _('App iPhone (facoltativa)') }}</h1>
+<p class="mut">{{ _('L\'app «iCloud Control» per iPhone fa rinnovare l\'accesso Apple da Siri, Comandi Rapidi e widget, manda qui la fotografia di Apple Casa (scheda «Casa») e confronta Foto, Contatti, Calendari e Promemoria del telefono con la copia del NAS. Si può collegare anche dopo, dalla scheda «iPhone».') }}</p>
+<div class="list" style="padding:12px 16px">{% if iphone_qr %}<div class="row" style="align-items:flex-start;gap:1rem;flex-wrap:wrap"><div style="background:#fff;border-radius:12px;padding:8px;width:200px;max-width:100%">{{ iphone_qr.svg|safe }}</div>
+<span>{{ _('Inquadra il codice con la fotocamera dell\'iPhone, oppure nell\'app scrivi') }}<br><code>{{ iphone_qr.server }}</code><br>{{ _('e il codice') }} <b style="font-size:1.3em;letter-spacing:.08em">{{ iphone_qr.code }}</b><br><span class="mut">{{ _('Vale {a0} minuti e una volta sola.', a0=iphone_qr.minutes) }}</span></span></div>
+{% else %}<form method="post" class="inline"><input type="hidden" name="action" value="link"><button class="small">{{ icon('phone', 14) }}{{ _('Mostra il codice di collegamento') }}</button></form>{% endif %}</div>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Orologio') }}</b> {% if clock.offset_ms is not none %}<span class="tag {{ 'ok' if clock.ok else 'bad' }}">{{ clock.offset_ms }} ms</span>{% else %}<span class="tag warn">{{ _('non verificato') }}</span>{% endif %}
+<p class="mut" style="margin:.3rem 0 0">{{ _('Scarto di Unraid da {a0}. Per 2FA, token e notifiche di Apple l\'ora deve essere giusta: in Unraid, Settings → Date and Time, usa i server NTP time.apple.com e time.euro.apple.com. I container prendono l\'ora da Unraid.', a0=clock.server) }}</p></div>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Notifiche sull\'iPhone') }}</b> {% if apns_ready %}<span class="tag ok">{{ _('attive') }}</span>{% endif %}
+<p class="mut" style="margin:.3rem 0 0">{{ _('Facoltative: con una chiave APNs (.p8) del tuo account Apple Developer l\'iPhone riceve l\'avviso quando l\'accesso Apple sta per scadere. Si carica nella scheda «iPhone».') }}</p></div>
+<form method="post"><div class="wz-act"><button>{{ _('Continua') }}</button>{{ skip() }}</div></form>
+
 {% elif step == 'done' %}
 <h1 class="title">{{ _('Riepilogo') }}</h1>
 {% macro ck(ok, text, href) %}<a class="li" href="{{ href }}"><span class="{{ 'wz-ok' if ok else 'wz-no' }}">{{ icon('check' if ok else 'warn', 16) }}</span><span class="k">{{ text }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>{% endmacro %}

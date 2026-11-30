@@ -1,0 +1,134 @@
+# API dell'app iPhone «iCloud Control» (bridge) — v1
+
+Contratto fra l'app iPhone (repo `icloud-control-ios`) e iCloud Control (`gui/devices.py`). Nasce dalla valutazione
+[`apple-kits-valutazione.md`](apple-kits-valutazione.md): stato e 2FA, scheda «Casa» (fotografia di Apple Casa), controllo di
+completezza di Foto, Contatti, Calendari e Promemoria contro la copia del NAS, ripristino selettivo dal telefono, notifiche.
+
+## Indirizzi e autenticazione
+
+- Base: `<server>/api/bridge/v1`, dove `<server>` è l'indirizzo di iCloud Control (in casa `http://<ip-nas>:8787`, da fuori l'indirizzo
+  pubblico). Questo percorso è servito da un'app Flask separata montata prima della GUI: **niente login della GUI né procedura
+  guidata**; si autentica solo con il token del dispositivo. `/v1/*` (senza `/api/bridge`) è di Wallet: mai usarlo qui.
+- Ogni richiesta tranne `POST /enroll`: `Authorization: Bearer <token>`. Il token (43 caratteri base64url) lo dà `/enroll`; sul
+  server c'è solo il suo SHA-256. Revoca dalla pagina «Dispositivi» di iCloud Control o con `DELETE /device`.
+- Dietro Cloudflare Access l'app aggiunge, se configurati, `CF-Access-Client-Id` e `CF-Access-Client-Secret` (service token).
+- JSON UTF-8. Corpo grande (inventari, fotografie di Casa): l'app può comprimerlo con `NSData.compressed(using: .zlib)` (DEFLATE
+  grezzo, RFC 1951) e mandare `X-Body-Encoding: deflate-raw`. Limite 64 MB dopo la decompressione.
+- Errori: stato HTTP 4xx/5xx con `{"error": "<testo italiano>", "code": "<codice>"}`. Codici: `unauthorized` (401, token mancante o
+  revocato: l'app torna al collegamento), `bad_code` (401), `forbidden` (403), `not_found` (404), `bad_request` (400),
+  `too_large` (413), `busy` (409).
+- Tempi in secondi Unix (UTC, numeri anche decimali).
+
+## Collegamento del telefono
+
+Da «Dispositivi» (o dal passo «App iPhone» della procedura guidata) iCloud Control mostra un QR e un codice `ABCD-EFGH` valido
+15 minuti, legato al profilo. Il QR contiene:
+
+```
+icloudcontrol://enroll?server=<indirizzo codificato>&code=ABCD-EFGH[&lan=<indirizzo in casa codificato>]
+```
+
+`POST /enroll`
+```json
+{"code": "ABCD-EFGH", "name": "iPhone di Simone", "model": "iPhone18,2", "system": "iOS 27.2", "app_version": "1.0 (1)"}
+```
+→ `200 {"token": "...", "device_id": "d_8f3a...", "profile": "sdimambro", "admin": true}`; codice sbagliato o scaduto → `401 bad_code`.
+Il codice vale una volta sola; 10 tentativi sbagliati in 10 minuti per IP → `429`.
+
+## Profilo e stato
+
+`GET /me` → `{"profile", "admin", "device_id", "person": "<nome utente iCloud del profilo o null>", "persons": [{"name", "label"}]}`
+(`persons` = quelle che il profilo può vedere: tutte per un amministratore, altrimenti solo la propria).
+
+`GET /status` →
+```json
+{"time": 1764500000.0,
+ "clock": {"offset_ms": 0.4, "server": "time.apple.com", "checked": 1764499900.0, "ok": true},
+ "persons": [{"name": "simone", "label": "Simone", "container": "iclouddr-sdimambro", "kind": "iclouddrive",
+              "exists": true, "running": true, "days": 57, "auth_running": false, "stalled": false,
+              "activity": "3 min fa",
+              "cycles": [{"kind": "Drive", "running_min": null, "last_end": "18 min fa"}],
+              "pim": {"ok": true, "when": "2 h fa", "error": null},
+              "errors": ["Gmail · posta: ..."]}]}
+```
+`days` = giorni alla scadenza della sessione Apple (null se non si sa). `clock` = scarto dell'orologio del NAS da `time.apple.com`.
+
+## Azioni (anche da Siri e Comandi Rapidi)
+
+Ammesse sulle persone di `persons`.
+
+- `POST /persons/<name>/auth` → avvia il rinnovo della sessione Apple: Apple manda il codice ai dispositivi dell'Apple ID.
+  `{"ok": true, "message": "..."}`
+- `POST /persons/<name>/code` `{"code": "123456"}` → consegna il codice. Risposta dopo al massimo ~25 s:
+  `{"ok": true, "state": "renewed" | "delivered" | "pending" | "no_auth" | "bad_code", "message": "..."}`
+  (`renewed` = sessione rinnovata e container riavviato; `no_auth` = prima serve `auth`).
+- `POST /persons/<name>/sync` `{"restart": false}` → note, promemoria, posta, calendari e contatti ripartono subito; con
+  `restart: true` anche Drive e Foto (riavvio del container). `{"ok": true, "message": "..."}`
+
+## Notifiche
+
+`POST /push` `{"token": "<hex APNs>", "environment": "sandbox" | "production"}` → `{"ok": true}`.
+Il server manda (topic = bundle id dell'app):
+- avvisi: `{"aps": {"alert": {"title", "body"}, "sound": "default"}, "kind": "2fa" | "error" | "info", "person": "<nome>"}`;
+- aggiornamento silenzioso: `{"aps": {"content-available": 1}, "kind": "refresh"}` (`apns-push-type: background`, priorità 5):
+  l'app rilegge `/status` e aggiorna il widget. iOS può non consegnarlo.
+
+## Fotografia di Apple Casa
+
+`POST /casa/snapshot` →  `{"ok": true, "id": "20261130T101500-d_8f3a", "changed": true}` (`changed: false` se uguale all'ultima).
+```json
+{"schema": 1, "taken": 1764500000.0,
+ "homes": [{"id": "<uuid>", "name": "Casa", "primary": true,
+   "rooms": [{"id": "<uuid>", "name": "Salone"}],
+   "zones": [{"id": "<uuid>", "name": "Zona notte", "rooms": ["<uuid stanza>"]}],
+   "accessories": [{"id": "<uuid>", "name": "Presa Salone Lucine", "room": "<uuid stanza>", "category": "Presa",
+                    "manufacturer": "Home Assistant", "model": "Switch", "firmware": "2026.11.3", "serial": "switch.0x54ef…",
+                    "reachable": true, "bridged": true, "bridge": "<uuid accessorio bridge o null>",
+                    "services": [{"name": "Presa", "type": "<uuid HAP>", "type_name": "Outlet", "primary": true,
+                                  "characteristics": [{"type": "<uuid>", "name": "Power State", "value": true}]}]}],
+   "scenes": [{"id": "<uuid>", "name": "Buonanotte", "type": "HMActionSetTypeSleep",
+               "actions": [{"accessory": "<uuid>", "service": "Presa", "characteristic": "Power State", "target": false}]}],
+   "automations": [{"id": "<uuid>", "name": "Luci al tramonto", "enabled": true, "kind": "event" | "timer",
+                    "fire_date": null, "recurrence": "ogni giorno",
+                    "events": [{"type": "characteristic" | "calendar" | "significant_time" | "location" | "presence" | "duration" | "other",
+                                "accessory": "<uuid o null>", "characteristic": "Contact Sensor State", "value": 1, "text": "<descrizione>"}],
+                    "end_events": [], "conditions": "<predicato come testo o null>", "execute_once": false,
+                    "scenes": ["<uuid scena>"]}]}]}
+```
+iCloud Control conserva le fotografie in `/app/state/bridge/casa/` (gzip), una ogni volta che qualcosa cambia, al massimo 400.
+
+## Controllo di completezza
+
+`POST /inventory/<kind>`, `kind` = `photos` | `contacts` | `events` | `reminders`. Vale sempre e solo per la **persona del profilo**
+(anche per un amministratore). Corpo `{"schema": 1, "taken": <ts>, "complete": true, "items": [...]}` → `{"ok": true, "received": n}`.
+
+| kind | elementi |
+|---|---|
+| photos | `{"id": "<localIdentifier>", "name": "IMG_1234.HEIC", "created": <ts>, "type": "image"\|"video"\|"audio", "subtypes": ["live", "screenshot", "hdr", "panorama", "depth", "burst"], "w": 4032, "h": 3024, "favorite": false, "hidden": false, "edited": false, "resources": ["photo", "pairedVideo", "fullSizePhoto", "adjustmentData"], "shared_library": false}` |
+| contacts | `{"id", "container", "container_type": "local"\|"cardDAV"\|"unassigned", "name", "org", "emails": [], "phones": []}` (gli account Exchange non si mandano) |
+| events | `{"id", "uid": "<calendarItemExternalIdentifier>", "calendar", "source", "source_type": "caldav"\|"local"\|"subscribed"\|"birthdays", "title", "start", "end", "all_day"}` — finestra da 2 anni fa a 1 anno avanti |
+| reminders | `{"id", "uid", "list", "title", "completed", "due": <ts o null>}` |
+
+`GET /compare/<kind>` →
+```json
+{"kind": "contacts", "taken": 1764500000.0, "device_count": 412, "nas_count": 420,
+ "missing_on_nas":    [{"id": "<id del telefono>", "title": "…", "detail": "…", "date": null}],
+ "missing_on_device": [{"ref": "c_1f2e…", "title": "…", "detail": "…", "date": null, "restorable": true}],
+ "note": "<come è stato fatto il confronto>"}
+```
+Al più 500 voci per elenco (`"truncated": true` se sono di più). Le foto non si ripristinano dal telefono (`restorable: false`).
+
+## Ripristino selettivo
+
+Il telefono scrive, il server non scrive mai verso Apple. Per ogni `ref` scelto dalla persona:
+- `GET /restore/contact?ref=…` → `{"vcard": "BEGIN:VCARD…END:VCARD", "account": "iCloud"}`
+- `GET /restore/event?ref=…` → `{"title", "start", "end", "all_day", "tz", "location", "notes", "url", "calendar", "rrule"}`
+- `GET /restore/reminder?ref=…` → `{"title", "notes", "list", "due", "priority", "flagged", "completed"}`
+
+L'app mostra l'anteprima, chiede conferma, salva (contatto nel contenitore predefinito o in quello con lo stesso nome
+dell'account, evento nel calendario con lo stesso nome o in quello predefinito) e poi riferisce:
+`POST /restore/done` `{"kind": "contact", "ok": ["c_1f2e…"], "failed": [{"ref": "…", "error": "…"}]}` → `{"ok": true}` (registro).
+
+## Dispositivo
+
+`DELETE /device` → `{"ok": true}`: il token smette di valere subito.

@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% block body %}
+{# Casa (3.33.0): fotografia di Apple Casa mandata dall'app iPhone «iCloud Control» (HomeKit, solo lettura). Le automazioni di casa
+   stanno in Apple Casa e Casa non ha un'esportazione: questa è la loro copia, con le differenze fra una fotografia e l'altra. #}
+<h1 class="title">{{ _('Casa') }} {{ info(_("Fotografia di Apple Casa: stanze, accessori, scene e automazioni, letti dall'app iPhone «iCloud Control» con il permesso di chi la usa. Solo lettura: i comandi restano a Home Assistant e all'app Casa. Una fotografia nuova si conserva solo quando cambia la configurazione (non gli stati); le ultime 400 restano qui.")) }}</h1>
+<div class="toolbar"><span class="mut">{% if cur %}{{ _('Fotografia del') }} {{ fmt(cur.taken) }} · {{ cur.device }}{% if cur.seen and cur.seen - cur.received > 60 %} · {{ _('ancora uguale il') }} {{ fmt(cur.seen) }}{% endif %}{% else %}{{ _('Nessuna fotografia ancora') }}{% endif %}</span>
+<span class="row">{% if cur %}<a class="btn small" href="/casa/{{ cur.id }}.json">{{ icon('doc', 14) }}{{ _('Esporta JSON') }}</a>{% endif %}<a class="btn small" href="/devices">{{ icon('phone', 14) }}{{ _('App iPhone') }}</a></span></div>
+{% if not cur %}
+<div class="list"><div class="li"><span class="k">{{ _("Apri l'app «iCloud Control» su un iPhone di casa, scheda «Casa», e tocca «Fai una fotografia». Se l'iPhone non è ancora collegato, collegalo dalla pagina App iPhone.") }}</span></div></div>
+{% else %}
+<form method="get" class="row" style="margin:0 0 .8rem;gap:.6rem;flex-wrap:wrap">
+<label style="flex:1;min-width:200px"><span class="mut">{{ _('Fotografia') }}</span><select name="id" onchange="this.form.submit()">{% for x in idx %}<option value="{{ x.id }}" {% if x.id == cur.id %}selected{% endif %}>{{ fmt(x.taken) }} · {{ x.counts.accessories }} {{ _('accessori') }}, {{ x.counts.automations }} {{ _('automazioni') }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:200px"><span class="mut">{{ _('Confronta con') }}</span><select name="vs" onchange="this.form.submit()"><option value="">{{ _('nessuna') }}</option>{% for x in idx if x.id != cur.id %}<option value="{{ x.id }}" {% if x.id == vs %}selected{% endif %}>{{ fmt(x.taken) }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:200px"><span class="mut">{{ _('Cerca') }}</span><input type="search" id="casa-q" placeholder="{{ _('accessorio, stanza, automazione…') }}" autocomplete="off"></label>
+</form>
+{% if vs %}<details class="grp" data-k="casa-diff" open><summary>{{ icon('list', 15) }}{{ _('Differenze') }} <span class="tag">{{ diff|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% for d in diff %}<div class="li"><span class="k"><span class="tag {{ 'ok' if d.change == 'aggiunto' else ('bad' if d.change == 'tolto' else 'warn') }}">{{ _(d.change) }}</span> {{ _(d.what) }} <b>{{ d.name }}</b>{% if homes|length > 1 %} · {{ d.home }}{% endif %}{% if d.detail %}<br><span class="mut">{{ d.detail }}</span>{% endif %}</span></div>
+{% else %}<div class="li"><span class="mut">{{ _('Nessuna differenza di configurazione fra le due fotografie.') }}</span></div>{% endfor %}</div></details>{% endif %}
+{% for h in homes %}
+{% if homes|length > 1 %}<h2 class="title" style="font-size:20px;margin-top:1.2rem">{{ h.name }}{% if h.primary %} <span class="tag">{{ _('principale') }}</span>{% endif %}</h2>{% endif %}
+<p class="mut">{{ h.rooms|length }} {{ _('stanze') }} · {{ h.n_acc }} {{ _('accessori') }} ({{ h.n_ha }} {{ _('da Home Assistant') }}) · {{ h.scenes|length }} {{ _('scene') }} · {{ h.automations|length }} {{ _('automazioni') }}</p>
+<details class="grp casa-s" data-k="casa-auto-{{ loop.index }}" open><summary>{{ icon('bolt', 15) }}{{ _('Automazioni') }} <span class="tag">{{ h.automations|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% for a in h.automations %}<div class="li casa-i" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0"><b>{{ a.name }}</b> {% if not a.enabled %}<span class="tag warn">{{ _('disattivata') }}</span>{% endif %}{% if a.execute_once %}<span class="tag">{{ _('una volta sola') }}</span>{% endif %}
+<br><span class="mut">{{ _('Quando') }}:</span> {{ a.when|join('; ') or '—' }}
+{% if a.conditions %}<br><span class="mut">{{ _('Condizioni') }}:</span> <code style="white-space:normal">{{ a.conditions }}</code>{% endif %}
+{% if a.end %}<br><span class="mut">{{ _('Fine') }}:</span> {{ a.end|join('; ') }}{% endif %}
+{% for s in a.actions %}<br><span class="mut">{{ _('Esegue') }}:</span> <b>{{ s.name }}</b>{% for l in s.lines %}<br><span class="mut">&nbsp;&nbsp;•</span> {{ l }}{% endfor %}{% else %}<br><span class="mut">{{ _('Nessuna azione leggibile') }}</span>{% endfor %}</span></div>
+{% else %}<div class="li"><span class="mut">{{ _('Nessuna automazione.') }}</span></div>{% endfor %}</div></details>
+<details class="grp casa-s" data-k="casa-scene-{{ loop.index }}"><summary>{{ icon('play', 15) }}{{ _('Scene') }} <span class="tag">{{ h.scenes|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% for s in h.scenes %}<div class="li casa-i" style="align-items:flex-start"><span class="k"><b>{{ s.name }}</b>{% for l in s.lines %}<br><span class="mut">•</span> {{ l }}{% else %}<br><span class="mut">{{ _('nessuna azione') }}</span>{% endfor %}</span></div>
+{% else %}<div class="li"><span class="mut">{{ _('Nessuna scena.') }}</span></div>{% endfor %}</div></details>
+<details class="grp casa-s" data-k="casa-rooms-{{ loop.index }}"><summary>{{ icon('house', 15) }}{{ _('Stanze e accessori') }} <span class="tag">{{ h.n_acc }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary>
+{% for r in h.rooms %}<div class="list" style="margin-bottom:.6rem"><div class="li"><b>{{ r.name }}</b> <span class="mut">{{ r.accessories|length }}</span></div>
+{% for a in r.accessories %}<div class="li casa-i" data-room="{{ r.name }}"><span class="k" style="flex:1;min-width:0">{{ a.name }} {% if not a.reachable %}<span class="tag warn">{{ _('non raggiungibile') }}</span>{% endif %}
+<br><span class="mut">{{ a.category }}{% if a.manufacturer %} · {{ a.manufacturer }}{% endif %}{% if a.model %} {{ a.model }}{% endif %} · {{ a.origin }}{% if a.entity %} · <code>{{ a.entity }}</code>{% endif %}{% if a.state %} · {{ a.state }}{% endif %}</span></span></div>{% endfor %}</div>
+{% endfor %}</details>
+{% if h.zones %}<details class="grp casa-s" data-k="casa-zones-{{ loop.index }}"><summary>{{ icon('map', 15) }}{{ _('Zone') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% for z in h.zones %}<div class="li"><span class="k"><b>{{ z.name }}</b><br><span class="mut">{{ z.rooms|join(', ') }}</span></span></div>{% endfor %}</div></details>{% endif %}
+{% endfor %}
+<script>(function(){   // ricerca nella pagina: nasconde le righe che non contengono il testo e apre i gruppi con risultati
+  var q = document.getElementById("casa-q"); if (!q) return;
+  q.addEventListener("input", function(){
+    var t = q.value.trim().toLowerCase();
+    document.querySelectorAll(".casa-i").forEach(function(li){ li.style.display = !t || (li.textContent + " " + (li.dataset.room || "")).toLowerCase().indexOf(t) >= 0 ? "" : "none"; });
+    if (t) document.querySelectorAll("details.casa-s").forEach(function(d){ d.open = !!d.querySelector('.casa-i:not([style*="none"])'); });
+  });
+})();</script>
+{% endif %}
+{% endblock %}

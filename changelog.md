@@ -7,6 +7,42 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
 ## 2026-11-30
 - Copia di `bridge/` da wallet-shipment-bridge 0.4.1 (fuso orario dalla variabile `TZ`): solo codice copiato, nessun
   rilascio a parte (andrà con la prossima versione).
+- 3.33.0: **installabile da zero da chiunque, con procedura guidata di primo avvio** (richiesta di Simone: «se qualcuno
+  vuole implementare la mia soluzione icloud-control + iclouddr deve avere la possibilità di farlo con le sue credenziali,
+  certificati, tunnel ecc… magari introduci un walkthrough nei containers o wizard che spiega passo passo cosa occorre…
+  le destinazioni finali su Unraid devono essere scelte durante il wizard che le passa quindi al iclouddr»).
+  - **Procedura guidata** (`gui/setup_wizard.py`, `templates/setup.html`): solo su installazione nuova e non configurata
+    (nessuna password, nessun utente, mai conclusa), mai dopo un aggiornamento. Codice di installazione nel log, poi:
+    amministratore, luogo (Open-Meteo, festività Apple per paese), Telegram facoltativo (`getMe`, chat da `getUpdates`,
+    token in `state/telegram.json` 600), cartelle (`config.json` → `destinations`), persona e container iclouddr, primo
+    accesso Apple dal browser (password nel portachiavi del container via stdin, codice dalla FIFO), posta e calendari,
+    indirizzo pubblico e tunnel con il collegamento a `/shipments/setup` (logica Wallet non toccata), riepilogo. Menu
+    nascosto durante la procedura; dopo, pagine in Amministrazione → Installazione e «Primo accesso Apple» nella scheda
+    della persona.
+  - **Niente valori di casa:** percorsi dai mount veri (`self_mounts` via `docker inspect`, `host_to_local`,
+    `_local_to_host`, `reachable`, `local_root`, `person_paths`, `mkdirs_owned` che dà 99:100 anche alle cartelle
+    intermedie); profili predefiniti vuoti; `config.example.json` vuoto; meteo, festività e Immich senza valori di Roma
+    (`settings.json` → `site`); `TZ` predefinito UTC; nomi tolti da esempi, commenti e traduzioni; `SH.ROOT` delle
+    Spedizioni dalla cartella dei documenti. `iclouddr_config.py` = `make_config.py` di iclouddr 0.2.14 (`--ignore`,
+    niente `Home`/`Documents/Claude` di serie). Nuova creazione persona `create_drive()` riusata da «Nuovo utente» e dalla
+    procedura, con immagine predefinita iclouddr 0.2.14.
+  - **Template Unraid vuoto** `unraid/my-icloud-control.xml` (mount unico `/mnt/user`, Telegram facoltativo, nessun
+    segreto); `icloud_2fa_autostart.sh` con percorsi e chat in variabili; `bot.sh` legge `state/telegram.json` e aspetta
+    se non c'è un token.
+  - **Corretto** (c'era già prima): `pgrep -f "icloud --username"` dentro `sh -c` trovava la shell stessa, quindi
+    «autenticazione in corso» risultava sempre vera (GUI e bot); ora `[i]cloud --username`.
+  - **Incidente:** una versione intermedia di questo lavoro è finita nel commit `7a55768` (3.32.1) della sessione
+    Spedizioni ed è andata in produzione alle 09:59: produzione sana (indice, bot, spedizioni), solo meteo e festività
+    mancanti, rimessi in `settings.json` → `site` dalla sessione Spedizioni.
+  - **Prove:** sul Mac (container locale, appdata vuoto, italiano e inglese, rifiuti, ruoli, aggiornamento di
+    un'installazione esistente) e su Unraid in container di prova poi tolti (`icloud-control-test` porta 8788, appdata
+    vuoto, iclouddr 0.2.14 di prova, Apple ID finti): elenco completo in `docs/installazione-da-zero.md`. Non provati un
+    accesso Apple riuscito e un bot Telegram vero.
+  - File: `gui/app.py`, `gui/setup_wizard.py`, `gui/templates/setup.html`, `gui/templates/{base,new,_admin_sections,_person_manage,_user_card,account_form}.html`,
+    `gui/accounts.py`, `gui/config.example.json`, `gui/iclouddr_config.py`, `gui/i18n_en.py`, `gui/search_index.py`,
+    `bot.sh`, `Dockerfile`, `unraid/my-icloud-control.xml`, `unraid/icloud_2fa_autostart.sh`, `README.md`,
+    `docs/installazione-da-zero.md`.
+- 3.33.0 (stessa versione, sessione «Apple Kits»): **App iPhone «iCloud Control», scheda «Casa» e orologio di Apple** (richieste di Simone: «facciamo tutti e 5 i punti ed integrali nella parte anche di wizard», «icloud-control e iclouddr devono essere sincronizzati ntp di apple», «aggiungi anche eventuali TAB per comandi rapidi», «una fotografia di Apple Casa… in un tab dentro icloud-control»). Nuovo `gui/devices.py`: API `/api/bridge/v1` (app Flask separata davanti alla GUI, fuori dal login; token per dispositivo, solo SHA-256 in /app/state/bridge/devices.json; contratto in `docs/bridge-api.md`) per collegamento con QR monouso, stato dei container, rinnovo 2FA (auth/code), sincronizza ora, push APNs (chiave token del team, curl HTTP/2), fotografia di Apple Casa, inventari di Foto/Contatti/Calendari/Promemoria con confronto contro l'indice del NAS e dati per il ripristino selettivo (che fa il telefono); registro senza contenuti. Schede «Casa» (`/casa`: stanze, accessori con entità HA, scene, automazioni, differenze fra fotografie, ricerca, esportazione JSON) e «iPhone» (`/devices`: collega, dispositivi, Comandi Rapidi e Siri, controllo di completezza, orologio, chiave APNs); passo «App iPhone» nella procedura guidata; avviso sul telefono quando una sessione Apple scade fra ≤3 giorni; controllo dell'ora: scarto del NAS da time.apple.com (SNTP) e dei container iclouddr (Unraid ora usa time.apple.com/time.euro.apple.com, RepoCasa `6779032`). Provato in un container usa e getta dall'immagine attuale con la `gui` nuova e copia dello stato (40 prove ok: collegamento e codice monouso, permessi admin/utente, stato dei 4 container veri 77/77/70/70 giorni, orologio 0,4–3 ms, fotografie di Casa con deflate-raw e differenze, confronto con elementi finti trovati solo quelli, vCard/evento/promemoria per il ripristino, revoca, registro senza contenuti); chiave APNs del team accettata per `com.sdimambro.icloudcontrol` in sandbox e produzione (BadDeviceToken su token finto). File: `gui/devices.py`, `gui/templates/casa.html`, `gui/templates/devices.html`, `gui/ui.py`, `gui/app.py`, `gui/templates/base.html`, `gui/setup_wizard.py`, `gui/templates/setup.html`, `docs/bridge-api.md`, `docs/apple-kits-valutazione.md`, `README.md`.
 - 3.32.3: **codici e QR di ritiro** (richiesta: «a volte le spedizioni mandano anche un QR code o un Codice per il ritiro,
   integralo in wallet e icloud-control»).
   - **Scheda:** riquadro «Codice di ritiro» con il PIN in grande e il QR, generato dal testo per BRT (libreria `qrcode`)

@@ -169,7 +169,8 @@ table.t td a{color:var(--acc)}
 </style></head><body>
 <header class="bar"><div class="bar-in">
 <a class="brand" href="/"><img src="/static/icon.png" alt="">iCloud Control</a>
-<nav class="tabs" aria-label="{{ _('Menu') }}">{% if me or request.endpoint not in ("login", "login_2fa", "recover") %}
+<nav class="tabs" aria-label="{{ _('Menu') }}">{% if setup_active %}{% if me %}<span class="who">{{ me }}</span><form class="inline" method="post" action="/logout"><button type="submit" title="{{ _('Esci') }}">{{ icon('logout') }}{{ _('Esci') }}</button></form>{% endif %}
+{% elif me or request.endpoint not in ("login", "login_2fa", "recover") %}
 <a href="{{ tab('/') }}" class="{{ 'on' if request.endpoint in ('home', 'index', 'u_logs') }}">{{ icon('chart') }}{{ _('Riepilogo') }}</a>
 <a href="{{ tab('/files') }}" class="{{ 'on' if request.endpoint == 'files' }}">{{ icon('folder') }}{{ _('Files') }}</a>
 <a href="{{ tab('/mail') }}" class="{{ 'on' if request.endpoint == 'mail' }}">{{ icon('send') }}{{ _('Posta') }}</a>
@@ -179,6 +180,8 @@ table.t td a{color:var(--acc)}
 <a href="{{ tab('/reminders') }}" class="{{ 'on' if request.endpoint == 'reminders' }}">{{ icon('check') }}{{ _('Promemoria') }}</a>
 <a href="{{ tab('/notes') }}" class="{{ 'on' if request.endpoint == 'notes' }}">{{ icon('doc') }}{{ _('Note') }}</a>
 <a href="{{ tab('/photos') }}" class="{{ 'on' if request.endpoint == 'photos' }}">{{ icon('photo') }}{{ _('Foto') }}</a>
+<a href="/casa" class="{{ 'on' if request.endpoint in ('casa', 'casa_json') }}">{{ icon('house') }}{{ _('Casa') }}</a>
+<a href="/devices" class="{{ 'on' if request.endpoint == 'devices_page' }}" title="{{ _('App iPhone') }}">{{ icon('phone') }}{{ _('iPhone') }}</a>
 <a href="{{ tab('/search') }}" class="{{ 'on' if request.endpoint in ('search','item') }}" title="{{ _('Cerca') }}" aria-label="{{ _('Cerca') }}">{{ icon('search') }}</a>
 <a href="#" data-cleanup="trash" title="{{ _('Cestino') }}" aria-label="{{ _('Cestino') }}">{{ icon('trash') }}</a>
 {% if me_admin or not me %}<a href="/new" class="{{ 'on' if request.endpoint == 'new' }}">{{ icon('plus') }}{{ _('Nuovo utente') }}</a>{% endif %}

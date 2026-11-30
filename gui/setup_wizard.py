@@ -25,11 +25,11 @@ class _A:
 
 A = _A()
 STEPS = [("welcome", "Benvenuto"), ("admin", "Amministratore"), ("place", "Luogo"), ("telegram", "Telegram"), ("folders", "Cartelle"),
-         ("person", "Persona"), ("apple", "Accesso Apple"), ("accounts", "Posta e calendari"), ("public", "Indirizzo pubblico"), ("done", "Riepilogo")]
+         ("person", "Persona"), ("apple", "Accesso Apple"), ("accounts", "Posta e calendari"), ("public", "Indirizzo pubblico"), ("iphone", "App iPhone"), ("done", "Riepilogo")]
 KEYS = [k for k, _l in STEPS]
 PUBLIC = ("setup", "setup_step", "static", "healthz", "prefs", "svc_summary", "login", "login_2fa", "recover")
 # pagine che la procedura usa o apre durante i passi (aggiunta degli account, profilo per il 2FA, procedura Wallet)
-ALLOWED = PUBLIC + ("account", "logout", "u_acc_add", "u_sync", "shipments_setup", "shipments_csr")
+ALLOWED = PUBLIC + ("account", "logout", "u_acc_add", "u_sync", "shipments_setup", "shipments_csr", "devices_page")
 STAY = {"place", "telegram", "folders", "public"}   # fuori dalla procedura, salvare queste pagine non porta al passo dopo
 HOLIDAYS = [("", "Nessuno"), ("it_it", "Italia"), ("ch_it", "Svizzera (italiano)"), ("ch_de", "Svizzera (tedesco)"), ("ch_fr", "Svizzera (francese)"),
             ("de_de", "Germania"), ("at_de", "Austria"), ("fr_fr", "Francia"), ("be_fr", "Belgio (francese)"), ("be_nl", "Belgio (olandese)"),
@@ -111,7 +111,7 @@ def _go(step):
 
 # ---- passi: dati per la pagina
 def _mount_rows():
-    return [{"host": h, "local": l} for h, l in A.self_mounts() if not l.startswith(("/app", "/templates"))]
+    return [{"host": h, "local": l} for h, l in A.data_mounts()]
 
 
 def _shares():
@@ -157,7 +157,11 @@ def _auth_log(cont):
         st = "code"
     elif A.d_auth_running(cont):
         st = "running"
-    lines = [l for l in out.splitlines() if l.strip() and "password" not in l.lower()][-6:]
+    if st == "error" and "EXIT=" not in out:
+        # dopo un rifiuto icloud cancella la password dal portachiavi e ne chiede un'altra, restando appeso: si chiude
+        A.dexec(cont, 'pkill -f "[i]cloud --username" 2>/dev/null; rm -f /tmp/2fa.fifo; echo EXIT=1 >> /tmp/2fa.log')
+    noise = re.compile(r"GetPassWarning|fallback_getpass|may be echoed|Enter iCloud password|^EXIT=")
+    lines = [l.strip() for l in out.splitlines() if l.strip() and not noise.search(l)][-6:]
     return st, lines
 
 
@@ -188,7 +192,19 @@ def _ctx(step):
                 dest_saved=bool(c.get("destinations")), mu=A.reachable("/mnt/user"), preview=A.person_paths("Persona", "persona", d),
                 persons=persons, pname=n, pu=u, days=days, running=running, image=os.environ.get("ICLOUDDR_IMAGE", ""),
                 accs=A.acc_load(u) if u else [], pl=(u or {}).get("label", ""), pdir=A.person_paths((u or {}).get("label", ""), "x", d)["person"] if u else "",
-                public_url=A._settings().get("site", {}).get("public_url", ""), wallet=_wallet_ok(), places=session.get("setup_places", []))
+                public_url=A._settings().get("site", {}).get("public_url", ""), wallet=_wallet_ok(), places=session.get("setup_places", []),
+                **_iphone_ctx(step))
+
+
+def _iphone_ctx(step):
+    """Passo «App iPhone»: QR monouso per il profilo che fa la procedura e scarto dell'orologio da time.apple.com."""
+    if step != "iphone":
+        return {}
+    import devices as D
+    me = A.me() or A.accounts.ADMIN
+    pub = A._settings().get("site", {}).get("public_url", "")
+    qr = D.enroll_qr(me, pub or None) if request.args.get("qr") else None
+    return {"iphone_qr": qr, "clock": D.clock_check(), "apns_ready": D.apns_conf()["ready"]}
 
 
 def _wallet_ok():
@@ -302,18 +318,14 @@ def _post(step):
             if not v.startswith("/") or ".." in v.split("/"):
                 flash(A._("Servono percorsi assoluti, per esempio /mnt/user/documents")); return _go("folders")
             if not A.reachable(v):
-                flash(A._("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=v, a1=", ".join(h for h, _l in A.self_mounts()) or "—")); return _go("folders")
+                flash(A._("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=v, a1=", ".join(h for h, _l in A.data_mounts()) or "—")); return _go("folders")
             loc = A.host_to_local(v)
             if not os.path.isdir(loc):
                 if f.get("create") != "on":
                     flash(A._("{a0} non esiste: spunta «Crea le cartelle che mancano» o creala prima", a0=v)); return _go("folders")
-                os.makedirs(loc, exist_ok=True)
-                try:
-                    os.chown(loc, 99, 100)
-                except OSError:
-                    pass
+                A.mkdirs_owned(loc)
             d[k] = v
-        c = A.cfg(); c["destinations"] = d; A.save(c); flash(A._("Cartelle salvate")); return _go("person")
+        c = A.cfg(); c["destinations"] = d; A.save(c); A._ship_root(); flash(A._("Cartelle salvate")); return _go("person")
     if step == "person":
         label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "", f.get("label", "")).strip(" .")
         base = re.sub(r"[^a-z0-9]", "", label.lower().translate(str.maketrans("àáâäèéêëìíîïòóôöùúûüçñ", "aaaaeeeeiiiioooouuuucn")))
@@ -348,6 +360,7 @@ def _post(step):
             r = subprocess.run(["docker", "exec", "-i", cont, "su-exec", "abc", "python3", "-c", py, u["apple_id"]], input=pw + "\n", capture_output=True, text=True, timeout=60)
             if r.returncode != 0:
                 flash(A._("Non riesco a salvare la password nel container: {a0}", a0=(r.stderr or r.stdout)[-200:])); return _go("apple")
+            A.dexec(cont, 'pkill -f "[i]cloud --username" 2>/dev/null; true')   # un tentativo precedente rimasto appeso
             A.d_start_auth(cont, u["apple_id"])
             flash(A._("Accesso avviato: Apple manda il codice a 6 cifre ai dispositivi dell'Apple ID")); return redirect(url_for("setup_step", step="apple", u=n))
         if act == "code":
@@ -370,7 +383,11 @@ def _post(step):
         v = f.get("public_url", "").strip()
         if v and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?/?", v):
             flash(A._("Serve un indirizzo https:// senza percorso, es. https://icloud.example.com/")); return _go("public")
-        A._save_site(public_url=(v.rstrip("/") + "/") if v else ""); return _go("done")
+        A._save_site(public_url=(v.rstrip("/") + "/") if v else ""); return _go("iphone")
+    if step == "iphone":   # 3.33.0: app iPhone facoltativa (QR di collegamento, orologio di Apple); il resto sta nella scheda «iPhone»
+        if act == "link":
+            return redirect(url_for("setup_step", step="iphone", qr=1))
+        return _go("done")
     if step == "done":
         if act == "finish":
             save_state(done=time.time(), step="done"); session.pop("setup_ok", None)
@@ -384,6 +401,13 @@ def init(app, g, code_file):
     """Registra pagine e controllo d'ingresso; g = globals() di app.py (funzioni condivise)."""
     global CODE_FILE
     _G.update(g if isinstance(g, dict) else vars(g)); CODE_FILE = code_file
+
+    @app.context_processor
+    def setup_ctx():   # durante la procedura il menu delle schede non serve (porterebbe comunque qui)
+        try:
+            return {"setup_active": active() and request.endpoint not in ("login", "login_2fa", "recover")}
+        except Exception:
+            return {"setup_active": False}
 
     @app.before_request
     def setup_gate():

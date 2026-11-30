@@ -7,6 +7,19 @@
 > Data: 30/11/2026. Stato di ogni voce: **verificato** = letto nella documentazione Apple ufficiale oggi; **da provare** = va confermato
 > su un dispositivo vero; **da decidere** = serve una risposta di Simone (§7).
 
+## Decisioni di Simone (30/11/2026)
+
+- **Si fanno tutti e cinque i punti del §0** («ok facciamo tutti e 5 i punti ed integrali nella parte anche di wizard»): scheda
+  «Casa», rinnovo 2FA da Siri/Comandi Rapidi/widget, controllo di completezza, ripristino selettivo, notifiche. Implementati nella
+  **3.33.0** di iCloud Control (`gui/devices.py`, schede «Casa» e «iPhone», passo «App iPhone» della procedura guidata; API in
+  [`bridge-api.md`](bridge-api.md)) e nell'app `icloud-control-ios`. Comandi Rapidi anche come scheda dell'app e sezione della
+  scheda «iPhone» («aggiungi anche eventuali TAB per comandi rapidi»).
+- **Ora da Apple**: Unraid (e quindi iCloud Control e gli iclouddr) si sincronizza con `time.apple.com`/`time.euro.apple.com`;
+  iCloud Control mostra lo scarto.
+- Risposte trovate nel frattempo: la chiave APNs token di Wellness Gateway è **di team** e vale in sandbox e produzione anche per
+  `com.sdimambro.icloudcontrol` (prova del 30/11: Apple risponde `BadDeviceToken` a un token finto, cioè chiave e topic accettati;
+  domanda 9). Versione minima dell'app: iOS 18 (domanda 3, provvisoria). Salute (HealthKit) resta fuori finché Simone non sceglie.
+
 ## 0. In breve
 
 - Unraid non può eseguire i framework Apple: per HealthKit, HomeKit, PhotoKit, Contacts, EventKit e gli altri serve un'**app iOS**

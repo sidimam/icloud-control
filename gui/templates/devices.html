@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block body %}
+{# App iPhone (3.33.0): collegamento dei telefoni, Comandi Rapidi e Siri, controllo di completezza, orologio, notifiche. #}
+<h1 class="title">{{ _('App iPhone') }} {{ info(_("L'app «iCloud Control» per iPhone legge sul telefono, con il tuo permesso, ciò che il NAS non può vedere (Apple Casa, l'elenco di Foto, Contatti, Calendari e Promemoria) e lo confronta con la copia di iclouddr. Ti fa anche rinnovare l'accesso Apple da Siri e dal widget. Il NAS non scrive mai verso Apple: i ripristini li fa il telefono, dopo la tua conferma.")) }}</h1>
+
+<details class="grp" data-k="dev-link" open><summary>{{ icon('plus', 15) }}{{ _('Collega un iPhone') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% if qr %}<div class="li" style="align-items:flex-start;gap:1rem;flex-wrap:wrap"><div style="background:#fff;border-radius:12px;padding:8px;width:200px;max-width:100%">{{ qr.svg|safe }}</div>
+<span class="k" style="flex:1;min-width:220px">{{ _('Inquadra il codice con la fotocamera dell\'iPhone (con l\'app installata) oppure scrivi nell\'app:') }}<br>
+<span class="mut">{{ _('Indirizzo') }}</span> <code>{{ qr.server }}</code>{% if qr.lan %} <span class="mut">({{ _('in casa') }} <code>{{ qr.lan }}</code>)</span>{% endif %}<br><span class="mut">{{ _('Codice') }}</span> <b style="font-size:1.3em;letter-spacing:.08em">{{ qr.code }}</b><br>
+<span class="mut">{{ _('Vale {a0} minuti e una volta sola; il telefono resta legato al tuo profilo finché non lo scolleghi.', a0=qr.minutes) }}</span></span></div>
+{% else %}<div class="li"><span class="k" style="white-space:normal;flex:1;min-width:0">{{ _('Genera un codice monouso per collegare l\'app al tuo profilo.') }}</span><form method="post" class="inline"><input type="hidden" name="act" value="link"><button class="small">{{ icon('phone', 14) }}{{ _('Mostra il codice') }}</button></form></div>{% endif %}
+</div></details>
+
+<details class="grp" data-k="dev-list" open><summary>{{ icon('phone', 15) }}{{ _('Dispositivi collegati') }} <span class="tag">{{ devs|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+{% for d in devs %}<div class="li"><span class="k" style="flex:1;min-width:0"><b>{{ d.name or d.id }}</b>{% if admin %} · {{ d.profile }}{% endif %}
+<br><span class="mut">{{ d.model }} · {{ d.system }} · app {{ d.app_version }} · {{ _('collegato il') }} {{ fmt(d.created) }} · {{ _('ultimo contatto') }} {{ fmt(d.last_seen) }}{% if d.push %} · {{ _('notifiche') }} {{ d.push_env }}{% else %} · {{ _('notifiche spente') }}{% endif %}</span></span>
+<form method="post" class="inline" onsubmit="return confirm({{ _('Scollegare questo dispositivo? Dovrà essere collegato di nuovo.')|tojson }})"><input type="hidden" name="act" value="revoke"><input type="hidden" name="id" value="{{ d.id }}"><button class="small">{{ icon('trash', 14) }}{{ _('Scollega') }}</button></form></div>
+{% else %}<div class="li"><span class="mut">{{ _('Nessun iPhone collegato.') }}</span></div>{% endfor %}</div></details>
+
+<details class="grp" data-k="dev-shortcuts" open><summary>{{ icon('bolt', 15) }}{{ _('Comandi Rapidi e Siri') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+<div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Le azioni compaiono da sole nell\'app Comandi e in Siri appena l\'app è installata e collegata: non serve creare niente. Si possono usare anche nelle automazioni personali di Comandi, nel Centro di Controllo e con il tasto Azione.') }}</span></div>
+{% for name, phrase, what in [
+  (_('Invia codice'), _('«Invia il codice a iCloud Control»'), _('Consegna il codice a 6 cifre di Apple per il rinnovo dell\'accesso; con più persone chiede quale. Il codice va dettato o incollato: iOS non lascia leggere i codici delle notifiche.')),
+  (_('Rinnova accesso Apple'), _('«Rinnova l\'accesso con iCloud Control»'), _('Avvia il rinnovo della sessione Apple: Apple manda il codice ai dispositivi dell\'Apple ID.')),
+  (_('Stato'), _('«Stato di iCloud Control»'), _('Dice quanti giorni mancano al rinnovo per ogni persona ed eventuali errori.')),
+  (_('Sincronizza ora'), _('«Sincronizza con iCloud Control»'), _('Fa ripartire subito note, promemoria, posta, calendari e contatti (e, a scelta, Drive e Foto).')),
+  (_('Fotografia di Casa'), _('«Fotografa la casa con iCloud Control»'), _('Apre l\'app e manda la fotografia di Apple Casa a questa pagina (HomeKit funziona solo con l\'app aperta).')),
+  (_('Controlla'), _('«Controlla le foto con iCloud Control»'), _('Confronta Foto, Contatti, Calendari o Promemoria del telefono con la copia del NAS e dice cosa manca.'))] %}
+<div class="li"><span class="k" style="flex:1;min-width:0"><b>{{ name }}</b> <span class="mut">{{ phrase }}</span><br><span class="mut">{{ what }}</span></span></div>{% endfor %}
+<div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Widget: tieni premuto sulla schermata Home o sulla schermata di blocco → Modifica → Aggiungi widget → iCloud Control. Mostra i giorni al rinnovo più vicino e se ci sono errori.') }}</span></div>
+</div></details>
+
+{% if own %}<details class="grp" data-k="dev-check" open><summary>{{ icon('check', 15) }}{{ _('Controllo di completezza') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+<div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Confronto fra l\'ultimo elenco mandato dal tuo iPhone (scheda «Controllo» dell\'app) e la copia sul NAS. Vale solo per i tuoi dati. Il ripristino si fa dall\'app.') }}</span></div>
+{% for k, label in kinds %}{% set c = cmp.get(k) %}<div class="li" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0"><b>{{ label }}</b>
+{% if c %}<br><span class="mut">{{ _('Telefono') }} {{ c.device_count }} · NAS {{ c.nas_count }} · {{ _('elenco del') }} {{ fmt(c.taken) }} ({{ c.device }}){% if not c.complete %} · {{ _('accesso parziale') }}{% endif %}</span>
+<br>{% if c.counts.missing_on_nas %}<span class="tag warn">{{ c.counts.missing_on_nas }} {{ _('mancano sul NAS') }}</span>{% else %}<span class="tag ok">{{ _('tutto sul NAS') }}</span>{% endif %}
+{% if c.counts.missing_on_device %} <span class="tag">{{ c.counts.missing_on_device }} {{ _('solo sul NAS') }}</span>{% endif %}
+{% if c.counts.live_without_video %} <span class="tag warn">{{ c.counts.live_without_video }} {{ _('Live Photo senza video') }}</span>{% endif %}
+{% if c.missing_on_nas %}<details style="margin-top:.4rem"><summary class="mut">{{ _('Mancano sul NAS') }}</summary>{% for x in c.missing_on_nas[:200] %}<div class="mut">{{ x.title }}{% if x.date %} · {{ fmt(x.date) }}{% endif %}{% if x.detail %} · {{ x.detail }}{% endif %}</div>{% endfor %}</details>{% endif %}
+{% if c.missing_on_device %}<details style="margin-top:.4rem"><summary class="mut">{{ _('Solo sul NAS (non più sul telefono)') }}</summary>{% for x in c.missing_on_device[:200] %}<div class="mut">{{ x.title }}{% if x.date %} · {{ fmt(x.date) }}{% endif %}{% if x.detail %} · {{ x.detail }}{% endif %}</div>{% endfor %}</details>{% endif %}
+<br><span class="mut" style="font-size:.9em">{{ c.note }}</span>
+{% else %}<br><span class="mut">{{ _('Nessun elenco ancora: nell\'app, scheda «Controllo».') }}</span>{% endif %}</span></div>{% endfor %}
+</div></details>{% endif %}
+
+<details class="grp" data-k="dev-clock"><summary>{{ icon('clock', 15) }}{{ _('Orologio') }} {% if clock.offset_ms is not none %}<span class="tag {{ 'ok' if clock.ok else 'bad' }}">{{ clock.offset_ms }} ms</span>{% else %}<span class="tag warn">{{ _('non verificato') }}</span>{% endif %}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+<div class="li"><span class="k" style="flex:1">{{ _('Scarto del NAS da') }} <code>{{ clock.server }}</code>: {% if clock.offset_ms is not none %}<b>{{ clock.offset_ms }} ms</b> ({{ _('andata e ritorno') }} {{ clock.delay_ms }} ms, stratum {{ clock.stratum }}){% else %}{{ clock.error or _('nessuna risposta') }}{% endif %}
+<br><span class="mut">{{ _('Il NAS si sincronizza con i server NTP di Apple; iCloud Control e i container iclouddr usano l\'orologio del NAS. Un orologio sbagliato fa fallire 2FA, token di Apple e notifiche. Controllato il') }} {{ fmt(clock.checked) }}.</span></span>
+<form method="post" class="inline"><input type="hidden" name="act" value="clock"><button class="small">{{ icon('restart', 14) }}{{ _('Ricontrolla') }}</button></form></div>
+{% for c in clock.containers %}<div class="li"><span class="k">{{ c.label }} <span class="mut">{{ c.name }}</span></span><span class="tag {{ 'ok' if c.ok else ('bad' if c.ok is sameas false else '') }}">{% if c.diff_ms is not none %}{{ c.diff_ms }} ms{% else %}{{ _('non letto') }}{% endif %}</span></div>{% endfor %}
+</div></details>
+
+{% if admin %}<details class="grp" data-k="dev-apns"><summary>{{ icon('bell', 15) }}{{ _('Notifiche sull\'iPhone') }} {% if apns.ready %}<span class="tag ok">{{ _('attive') }}</span>{% else %}<span class="tag warn">{{ _('da configurare') }}</span>{% endif %}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<form method="post" enctype="multipart/form-data" class="list" style="padding:12px 16px;display:grid;gap:.6rem"><input type="hidden" name="act" value="apns">
+<span class="mut">{{ _('Chiave APNs (.p8) del team Apple Developer, da «Certificates, IDs & Profiles» → Keys. Resta solo nel container (600), mai nell\'immagine. Serve agli avvisi di rinnovo e all\'aggiornamento del widget.') }}</span>
+<label><span class="f">Key ID</span><input name="key_id" value="{{ apns.key_id }}" maxlength="20" autocomplete="off"></label>
+<label><span class="f">Team ID</span><input name="team_id" value="{{ apns.team_id }}" maxlength="20" autocomplete="off"></label>
+<label><span class="f">{{ _('File .p8') }}</span><input type="file" name="p8" accept=".p8"></label>
+<div class="row"><button class="small">{{ icon('check', 14) }}{{ _('Salva') }}</button></div></form>
+{% if apns.ready %}<form method="post" class="inline" style="margin:.4rem 0 0"><input type="hidden" name="act" value="test"><button class="small">{{ icon('send', 14) }}{{ _('Manda una notifica di prova ai miei dispositivi') }}</button></form>{% endif %}
+</details>{% endif %}
+{% endblock %}

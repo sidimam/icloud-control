@@ -8,6 +8,9 @@ resto della casa. Gestisce due famiglie di container:
 - **📷 foto** — [boredazfcuk/icloudpd](https://github.com/boredazfcuk/docker-icloudpd) (uno per Apple ID, libreria personale o condivisa);
 - **📁 iCloud Drive** — [mandarons/icloud-drive](https://github.com/mandarons/icloud-docker) (uno per Apple ID, solo download).
 
+**Per installarlo da zero** con il tuo Apple ID, le tue cartelle e, se vuoi, il tuo bot e il tuo tunnel: vedi
+[Installazione da zero](#installazione-da-zero-dalla-333). Al primo avvio una procedura guidata fa tutto dal browser.
+
 > Nomi precedenti: *iCloudpd-dispatcher* (fino al 22/10/2026, solo foto), *icloud-dispatcher* (fino al 5/11/2026) e
 > *iCloud Dashboard* (fino al 12/11/2026). GitHub reindirizza i vecchi nomi. Dalla 3.22 il repository è `sidimam/icloud-control`,
 > l'immagine `ghcr.io/sidimam/icloud-control`, il container `icloud-control`, l'appdata `/mnt/user/appdata/icloud-control`.
@@ -27,13 +30,13 @@ al container giusto tramite il socket Docker:
 
 | Messaggio in chat        | Effetto                                                                                  |
 |--------------------------|------------------------------------------------------------------------------------------|
-| `#sofia auth`            | cancella cookie+sessione di `iCloudpd-sofdimambro` e avvia `/opt/authenticate.exp` (password dal portachiavi del container); Apple invia il codice ai dispositivi dell'account |
-| `#sofia 123456`          | scrive il codice in `/tmp/icloudpd/expect_input.txt` del container (expect lo attende 10 minuti) e conferma l'esito |
-| `#drive-sdimambro auth`  | per un container iCloud Drive: lancia `icloud --username … --session-directory=/config/session_data` nel container (password dal keyring, salvato al primo login manuale); Apple invia il codice |
-| `#drive-sdimambro 123456`| scrive il codice nella FIFO `/tmp/2fa.fifo` da cui `icloud` legge; se il login riesce (`EXIT=0` in `/tmp/2fa.log`) il container viene riavviato e riprende a scaricare |
+| `#luca auth`             | cancella cookie+sessione di `iCloudpd-luca` e avvia `/opt/authenticate.exp` (password dal portachiavi del container); Apple invia il codice ai dispositivi dell'account |
+| `#luca 123456`           | scrive il codice in `/tmp/icloudpd/expect_input.txt` del container (expect lo attende 10 minuti) e conferma l'esito |
+| `#luca-drive auth`       | per un container iCloud Drive: lancia `icloud --username … --session-directory=/config/session_data` nel container (password dal keyring, salvato al primo login manuale); Apple invia il codice |
+| `#luca-drive 123456`     | scrive il codice nella FIFO `/tmp/2fa.fifo` da cui `icloud` legge; se il login riesce (`EXIT=0` in `/tmp/2fa.log`) il container viene riavviato e riprende a scaricare |
 | `#stato`                 | giorni rimanenti della sessione Apple di ogni container (foto: `DAYS_REMAINING`; Drive: scadenza reale del cookie di fiducia `X-APPLE-WEBAUTH-HSA-TRUST`, ~90 giorni, che l'app rinnova da sola finché la sessione resta viva) |
-| `#sofia log`             | ultime 8 righe utili del log del container (senza gli errori innocui ripetuti a ogni giro) |
-| `#sofia riavvia` / `ferma` / `avvia` | azioni rapide sul container (`docker restart/stop/start`); il riavvio fa partire subito un giro di sincronizzazione |
+| `#luca log`              | ultime 8 righe utili del log del container (senza gli errori innocui ripetuti a ogni giro) |
+| `#luca riavvia` / `ferma` / `avvia` | azioni rapide sul container (`docker restart/stop/start`); il riavvio fa partire subito un giro di sincronizzazione |
 | `#aiuto`                 | elenco comandi                                                                           |
 
 I container iCloudpd restano con `telegram_polling=false` e usano il bot solo per **inviare**: le loro notifiche operative (avvio, download,
@@ -374,7 +377,7 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 - **Archivio** (dalla 3.19.3): le foto che non vengono da iCloud stanno in `media/photos/<Persona>/Archivio/<cartella>` (es.
   `Simone/Archivio/Scuola`). L'indice le legge come foto personali della persona (album «Archivio», come «Personale»), quindi
   non diventano una libreria condivisa; in Immich la cartella è un secondo percorso della libreria personale della persona.
-- Le nuove persone create da qui usano `ghcr.io/sidimam/iclouddr:0.2.12` (`ICLOUDDR_IMAGE`).
+- Le nuove persone create da qui usano `ghcr.io/sidimam/iclouddr:0.2.14` (`ICLOUDDR_IMAGE`).
 
 ### Foto, mappa, miniature e metadati (dalla 3.9)
 
@@ -451,7 +454,7 @@ Il ruolo si sceglie dalla scheda Amministrazione; il profilo `admin` resta sempr
 
 ### Accesso con profili e 2FA (dalla 3.0)
 
-La GUI ha un profilo **admin** e un profilo per persona (`sdimambro`, `dmanieri`, `sofdimambro`, `mdimambro`), tutti amministratori.
+La GUI ha un profilo **admin** e, se vuoi, un profilo per persona (fino alla 3.32 l'installazione di casa ne creava quattro di serie; dalla 3.33 nessuno).
 Stanno in `/app/state/profiles.json` (permessi 600): hash scrypt della password, segreto TOTP, ultimo accesso.
 
 - **Primo avvio della 3.0**: l'admin conserva la password della 2.x (`/app/state/gui_password` o `GUI_PASSWORD_HASH`); i profili
@@ -474,22 +477,45 @@ Stanno in `/app/state/profiles.json` (permessi 600): hash scrypt della password,
 - Sessione firmata con chiave persistente (`/app/state/gui_secret`), «Ricordami» 30 giorni, cookie `HttpOnly` e `SameSite=Lax`,
   10 tentativi falliti in 10 minuti per IP (password e codice 2FA insieme), `/healthz` libero per i monitor.
 
-## Installazione (Unraid)
+## Installazione da zero (dalla 3.33)
 
-1. Copia `bot.sh` in `/mnt/user/appdata/icloudpd-dispatcher/bot.sh`.
-2. Importa `unraid/my-iCloudpd-dispatcher.xml` in `/boot/config/plugins/dockerMan/templates-user/` e compila
-   `TELEGRAM_TOKEN` e `ALLOWED_CHATS` (chat id separate da virgola: solo da queste chat vengono accettati i comandi).
-3. Immagine pronta: `ghcr.io/sidimam/icloudpd-dispatcher:latest` (amd64/arm64, costruita da GitHub Actions a ogni push su main). Avvia il container con i mount del template:
-   socket Docker, `/app` (config e stato), `/templates` (template Unraid), `/appdata`, `/photos`; porta 8787 per la GUI.
-4. Adatta la mappa nome → container in `bot.sh` (`declare -A C=(...)`) e in `unraid/icloudpd_2fa_autostart.sh`.
-5. Nei container iCloudpd: `notification_type=telegram`, `telegram_token`, `telegram_chat_id`, `telegram_polling=false`,
-   `notification_days=3`. Attenzione: se il container era già inizializzato, i valori vanno cambiati anche in `/config/icloudpd.conf`,
-   perché l'immagine non riscrive quelli esistenti.
+Chiunque può installare iCloud Control e iclouddr con il proprio Apple ID, le proprie cartelle, il proprio bot e il proprio
+tunnel: nel codice e nei template non ci sono più valori di casa. Dettagli, passi e tabella di cosa è diventato
+configurabile: [`docs/installazione-da-zero.md`](docs/installazione-da-zero.md).
+
+1. **Unraid → Docker → Add Container**, template [`unraid/my-icloud-control.xml`](unraid/my-icloud-control.xml)
+   (immagine `ghcr.io/sidimam/icloud-control`). Mount: `/app` (configurazione e stato), `/mnt/user` → `/mnt/user` (le
+   share, per scegliere le destinazioni), socket Docker (per creare i container iclouddr), cartella dei template di
+   Unraid; porta 8787. Nessuna variabile obbligatoria.
+2. Nel **log del container** c'è la riga `PROCEDURA GUIDATA: … codice di installazione: xxxx-xxxx-xxxx`.
+3. Apri **`http://<Unraid>:8787`**: la procedura guidata chiede il codice e poi, un passo per pagina, profilo
+   amministratore, luogo (meteo e festività), bot Telegram (facoltativo), cartelle di documenti, foto e appdata, la prima
+   persona (crea il suo container `iclouddr-<nome>` con quelle cartelle, `config.yaml` e template Unraid), il **primo
+   accesso Apple dal browser** (password nel portachiavi del container e codice a 6 cifre), posta e calendari, indirizzo
+   pubblico e tunnel (facoltativi, con il collegamento alla procedura Wallet) e un riepilogo.
+
+La procedura compare solo su un'installazione nuova e non configurata, mai dopo un aggiornamento. Le pagine dei passi
+restano in «Il mio profilo» → Amministrazione → Installazione; «Primo accesso Apple» sta nella scheda di ogni persona.
+
+- **Cartelle:** iCloud Control legge i propri mount dal socket Docker e traduce da solo i percorsi fra host e container,
+  quindi funzionano sia il mount unico `/mnt/user` del template nuovo sia i mount `/appdata`, `/photos`, `/documents`
+  delle installazioni precedenti. Ogni persona: `<documenti>/<Persona>/iCloud/{iCloud Drive, Note, Promemoria}`,
+  `<documenti>/<Persona>/<account>/{Posta, Calendario, Contatti}`, `<foto>/<Persona>/iCloud/Personale`,
+  `<appdata>/iclouddr-<nome>`.
+- **Telegram:** token e chat scelti nella procedura stanno in `/app/state/telegram.json` (600); `TELEGRAM_TOKEN` e
+  `ALLOWED_CHATS` nel template, se compilate, hanno la precedenza. Senza token il bot aspetta e la GUI funziona lo stesso.
+- **Fuori casa:** non aprire la porta 8787. La procedura spiega Cloudflare Tunnel con un'applicazione Access (o VPN,
+  reverse proxy); Wallet ha la sua procedura in `/shipments/setup`.
+- **iclouddr da solo** (senza iCloud Control): template `unraid/my-iclouddr.xml` del repository iclouddr, con `APPLE_ID`
+  il primo avvio genera `config.yaml`; primo accesso con `docker exec -it iclouddr-<nome> accesso-apple`.
+- Script facoltativo `unraid/icloud_2fa_autostart.sh` (User Scripts, ogni giorno): avvisa prima della scadenza della
+  sessione e avvia da solo la riautenticazione; legge `ICLOUD_CONTROL_CONFIG`, `TELEGRAM_ENV` e `ICLOUD_2FA_CHAT`.
 
 ## Sicurezza
 
-- Il socket Docker dà a iCloud Control il controllo dell'host: il container esegue solo `docker exec` sui nomi mappati, ma va trattato come root.
-- I comandi sono accettati solo dalle chat in `ALLOWED_CHATS`; nessuno stato persistente oltre all'offset Telegram (`state/offset`).
+- Il socket Docker dà a iCloud Control il controllo dell'host (crea e gestisce i container iclouddr): va trattato come root, e la GUI non va pubblicata senza una protezione davanti (Access, VPN).
+- Il primo avvio chiede il codice di installazione scritto nel log, così chi apre per primo la pagina non può prendersi l'installazione.
+- I comandi sono accettati solo dalle chat ammesse (procedura guidata o `ALLOWED_CHATS`).
 - Il codice 2FA transita in chiaro nella chat Telegram: è monouso e vale pochi minuti.
 
 Licenza MIT.
@@ -504,4 +530,43 @@ librerie Immich aprono Foto (Famiglia, condivisa, apre quella). Un servizio spen
 Se l'ultimo giro di un account collegato non è riuscito, la riga del servizio dice «ultimo giro non riuscito: …» con il motivo e
 il gruppo dell'account ha l'etichetta «errore». Con iclouddr ≥ 0.2.13 l'errore è per servizio (`errors` in `pim-status.json`):
 un errore della posta non segna più calendario e contatti.
+
+### App iPhone, scheda «Casa» e orologio di Apple (3.33.0)
+
+L'app **iCloud Control per iPhone** (repo `icloud-control-ios`) collega il telefono di ogni persona a questa GUI e fa ciò che
+il NAS non può fare da solo. Contratto dell'API: [`docs/bridge-api.md`](docs/bridge-api.md); perché e cosa no:
+[`docs/apple-kits-valutazione.md`](docs/apple-kits-valutazione.md).
+
+- **Scheda «iPhone»** (`/devices`): *Collega un iPhone* mostra un QR e un codice `ABCD-EFGH` (15 minuti, una volta sola, legato
+  al profilo); l'app lo apre dalla fotocamera (`icloudcontrol://enroll?...`). Elenco dei dispositivi con ultimo contatto e
+  *Scollega*; *Comandi Rapidi e Siri* (le azioni dell'app); *Controllo di completezza*; *Orologio*; per gli amministratori la
+  chiave APNs (.p8) delle notifiche, con una notifica di prova.
+- **API** `/api/bridge/v1/*`: app Flask separata montata davanti alla GUI (`DispatcherMiddleware`), fuori dal login e dalla
+  procedura guidata; ogni richiesta porta `Authorization: Bearer <token del dispositivo>` (sul server solo lo SHA-256, in
+  `/app/state/bridge/devices.json`, 600). Un amministratore vede e rinnova tutte le persone, un utente solo la sua. Registro
+  senza contenuti in `/app/state/bridge/audit.log`. Fuori casa, dietro Cloudflare Access, l'app manda anche gli header del
+  service token (`CF-Access-Client-Id/Secret`).
+- **Rinnovo 2FA dal telefono, da Siri e dai Comandi Rapidi**: «Rinnova accesso Apple» e «Invia codice» fanno quello che fanno
+  `#nome auth` e `#nome 123456` su Telegram; widget con i giorni al rinnovo più vicino. Ogni 30 minuti, se una sessione scade
+  fra 3 giorni o meno, una notifica (una al giorno) ai telefoni della persona e degli amministratori.
+- **Scheda «Casa»** (`/casa`): fotografia di Apple Casa mandata dall'app (HomeKit, solo lettura): stanze con accessori
+  (produttore, origine — Home Assistant, bridge, diretto —, entità di HA ricavata dal numero di serie, stati principali), scene
+  con le loro azioni, automazioni con quando scattano, condizioni e cosa fanno, zone. Una fotografia nuova si conserva solo
+  quando cambia la configurazione (non gli stati), al massimo 400, in `/app/state/bridge/casa/` (gzip); *Confronta con* mostra
+  accessori, scene, automazioni e stanze aggiunti, tolti o cambiati; ricerca nella pagina; *Esporta JSON*. La vedono tutti i
+  profili: la casa è della famiglia.
+- **Controllo di completezza**: l'app manda l'elenco (non i file) di Foto, Contatti, Calendari o Promemoria della persona del
+  profilo e iCloud Control lo confronta con la copia del NAS (indice di ricerca): cosa manca sul NAS, cosa c'è solo sul NAS, Live
+  Photo senza video. Foto: nome originale e data di scatto (±36 ore o stesso mese), librerie condivise comprese; contatti: nome,
+  email o ultime 9 cifre del telefono; eventi: UID o titolo e ora (da 2 anni fa a 1 anno avanti); promemoria: lista e titolo.
+  Vale sempre e solo per i propri dati, anche per un amministratore.
+- **Ripristino selettivo**: contatti (vCard originale del NAS), eventi e promemoria che sono sul NAS ma non più sul telefono;
+  li scrive l'app dopo l'anteprima e la conferma. Il NAS e iclouddr non scrivono mai verso Apple.
+- **Orologio**: Unraid si sincronizza con `time.apple.com` e `time.euro.apple.com` (dal 30/11/2026); la scheda iPhone e il passo
+  «App iPhone» della procedura guidata mostrano lo scarto del NAS da `time.apple.com` (SNTP) e quello di ogni container iclouddr
+  (stesso orologio del NAS, pochi millisecondi di misura).
+- **Procedura guidata**: nuovo passo facoltativo «App iPhone» dopo «Indirizzo pubblico» (QR, orologio, notifiche).
+- Variabili facoltative: `BRIDGE_BUNDLE_ID` (default `com.sdimambro.icloudcontrol`), `BRIDGE_LAN_URL` (indirizzo in casa da
+  mettere nel QR), `BRIDGE_NTP` (default `time.apple.com`), `BRIDGE_APNS_KEY_ID`, `BRIDGE_TEAM_ID`, `BRIDGE_LOOP=0` (niente
+  controlli periodici). La chiave `.p8` sta in `/app/state/bridge/apns/AuthKey.p8` (600), caricata dalla scheda iPhone.
 

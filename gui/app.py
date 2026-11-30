@@ -245,9 +245,12 @@ def destinations():
         if not d.get(k):
             loc = p.get(k, "/" + k).rstrip("/"); d[k] = next((s for s, t in self_mounts() if t == loc), "")
     return d
+def data_mounts():
+    """I mount dei dati (senza /app e /templates, che non sono destinazioni)."""
+    return [(s, t) for s, t in self_mounts() if t not in ("/app", "/templates") and not t.startswith(("/app/", "/templates/"))]
 def reachable(host):
-    """True se la cartella host è dentro uno dei mount di iCloud Control (e quindi la si può creare e leggere da qui)."""
-    return bool(host) and any(host == s or host.startswith(s + "/") for s, _t in self_mounts())
+    """True se la cartella host è dentro uno dei mount dei dati di iCloud Control (e quindi la si può creare e leggere da qui)."""
+    return bool(host) and any(host == s or host.startswith(s + "/") for s, _t in data_mounts())
 def local_root(kind):
     """Cartella locale (nel container) di documents/photos/appdata; ripiego sui vecchi mount fissi."""
     h = destinations().get(kind, ""); return host_to_local(h) if h and reachable(h) else cfg().get("paths", {}).get(kind, "/" + kind)
@@ -374,7 +377,7 @@ def drive_days(local_config):
                 exp = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
                 return str(int((exp - datetime.datetime.utcnow()).total_seconds() // 86400))
     return ""
-def d_auth_running(c): return dexec(c, 'pgrep -f "icloud --username" >/dev/null')[0] == 0
+def d_auth_running(c): return dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0   # [i]: altrimenti pgrep trova anche la shell di sh -c (sempre «in corso», fino alla 3.32)
 def d_start_auth(c, apple):
     dexec(c, f"rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
 def d_send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' > /tmp/2fa.fifo")
@@ -720,9 +723,18 @@ def u_delete(name):
 def new():
     """Nuovo utente = sempre un container iclouddr (mandarons/icloud-drive: iCloud Drive + foto). I container icloudpd esistenti restano gestibili, ma non se ne creano più."""
     c = cfg()
-    if request.method == "GET": return render_template("new.html", cfg=c)
+    if request.method == "GET": return render_template("new.html", cfg=c, preview=person_paths("@@", "x"))
     f = request.form; name = re.sub(r"[^a-z0-9-]", "", f["name"].lower()); short = re.sub(r"[^A-Za-z0-9]", "", f["short"]) or name
     return new_drive(c, f, name, short)
+def mkdirs_owned(path, uid=99, gid=100):
+    """Crea la cartella e quelle che mancano sopra, dando a uid:gid tutte quelle nuove (anche la cartella della persona,
+    dove iclouddr crea le cartelle degli account) e la cartella finale; le cartelle che c'erano già non si toccano."""
+    new, p = [], path.rstrip("/")
+    while p and not os.path.isdir(p): new.append(p); p = os.path.dirname(p)
+    os.makedirs(path, exist_ok=True)
+    for x in set(new + [path.rstrip("/")]):
+        try: os.chown(x, uid, gid)
+        except OSError: pass
 def person_paths(label, short, d=None):
     """Cartelle host di una persona nuova (struttura 5/11/2026): <documenti>/<Persona>/iCloud/{iCloud Drive, Note, Promemoria…},
     foto in <foto>/<Persona>/iCloud/Personale, configurazione in <appdata>/iclouddr-<nome breve>."""
@@ -781,12 +793,10 @@ def create_drive(c, f, name, short):
     person_host = pp["person"]; pim_host = pp["pim"]
     for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
         if not h.startswith("/") or not reachable(h):
-            return False, _("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=h or "—", a1=", ".join(s for s, _t in self_mounts()) or "—")
+            return False, _("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=h or "—", a1=", ".join(s for s, _t in data_mounts()) or "—")
     appdata = host_to_local(host_appdata)
     for path in [appdata, host_to_local(dest_host), host_to_local(pim_host)] + ([host_to_local(photos_host)] if photos else []):
-        os.makedirs(path, exist_ok=True)
-        try: shutil.chown(path, uid, gid)
-        except (LookupError, OSError): pass
+        mkdirs_owned(path, uid, gid)
     # configurazione unica (iclouddr_config.py = sidimam/iclouddr unraid/make_config.py): uguale per tutti
     import iclouddr_config
     cfg_text = iclouddr_config.make(cont, label, apple, ignore=ignore)
@@ -809,7 +819,7 @@ def create_drive(c, f, name, short):
     c["users"][name] = {"type": "iclouddrive", "container": cont, "label": label, "chat_id": chat, "apple_id": apple}; c.setdefault("aliases", {})[short.lower() + "-drive"] = name; save(c)
     return True, _("{a0} creato. Manca il primo accesso Apple: dalla scheda della persona («Primo accesso Apple») oppure dal terminale di Unraid con docker exec -it {a1} accesso-apple. Poi #{a2} auth e #{a2} 123456 funzionano anche dal bot.", a0=cont, a1=cont, a2=name)
 # ---- riavvio automatico dei giri bloccati (2.5). mandarons/icloud-drive a volte resta appeso su una connessione morta (CLOSE_WAIT)
-# a metà giro: nessuna riga di log, rete e CPU ferme, e non riparte più da solo (Sofia, 3/11/2026: 13:26→17:19 e 17:19→21:38).
+# a metà giro: nessuna riga di log, rete e CPU ferme, e non riparte più da solo (visto il 3/11/2026: 13:26→17:19 e 17:19→21:38).
 # Ogni AUTOHEAL_CHECK_S secondi, per ogni container iclouddr acceso con un giro in corso: se negli ultimi AUTOHEAL_IDLE_MIN minuti
 # ha ricevuto meno di 5 MB e usato meno di 1 s di CPU, oppure il giro dura da più di max(AUTOHEAL_MAX_CYCLE_H, 3 × l'ultimo) senza
 # scaricare (meno di 50 MB negli ultimi AUTOHEAL_IDLE_MIN minuti), il container viene riavviato. Al massimo AUTOHEAL_MAX_RESTARTS riavvii in 6 ore per container, poi un avviso Telegram e basta.
@@ -825,7 +835,7 @@ def ah_log(ev):
     evs = (ah_events() + [ev])[-200:]; os.makedirs(os.path.dirname(AH_FILE), exist_ok=True); json.dump(evs, open(AH_FILE, "w"), ensure_ascii=False, indent=1)
 def ah_counters(c):
     """(byte ricevuti dal container, µs di CPU del solo programma iclouddr src/main.py). Il traffico e la CPU del modulo PIM
-    o un filo di keep-alive non devono far sembrare vivo un giro appeso (Sofia, 5/11/2026: ~1 KB/s con il giro fermo da 2 h)."""
+    o un filo di keep-alive non devono far sembrare vivo un giro appeso (visto il 5/11/2026: ~1 KB/s con il giro fermo da 2 h)."""
     import shlex
     cmd = "cat /proc/net/dev; for p in /proc/[0-9]*; do grep -qs src/main.py $p/cmdline && cat $p/stat; done"
     rc, out, _ = sh(f"docker exec {c} sh -c {shlex.quote(cmd)}", 30)
@@ -855,14 +865,14 @@ def ah_check(name, u, c):
     drx, dcpu = (smp[-1][1] - smp[0][1], (smp[-1][2] - smp[0][2]) / 1e6) if full else (None, None)
     if full and (drx < 0 or dcpu < 0): _ah_samples.pop(ct, None); return   # contatori azzerati: ricomincia a misurare
     # 3.19.4: oltre il limite si riavvia solo se il giro non sta scaricando: l'8/11 il limite di 4 h ha interrotto un giro di
-    # Simone che scaricava gigabyte (la cartella Documents/Claude del nuovo Mac), e il giro dopo ricominciava da capo.
+    # una persona che scaricava gigabyte (una cartella di lavoro appena sincronizzata), e il giro dopo ricominciava da capo.
     if run > long_ and not (full and drx >= 50_000_000): reason = f"giro {cyc[0]['kind']} in corso da {run} min (limite {int(long_)})"
     elif full and run >= AH_IDLE and dcpu < 1 and drx < 5_000_000:
         reason = f"giro {cyc[0]['kind']} fermo: il programma ha usato {dcpu:.1f} s di CPU in {AH_IDLE} min ({drx // 1000} KB ricevuti)"
     # 3.19.4: tolta la regola «lento e quasi fermo» della 3.19.1 (doppio del solito + < 5 s di CPU e < 20 MB in 10 min). Mentre
     # elenca le cartelle iclouddr aspetta Apple a ogni richiesta e usa 2-4 s di CPU ogni 10 min ANCHE quando lavora: lo stack
-    # campionato ogni 15 s l'8/11 mostrava Sofia su una cartella diversa a ogni campione. La regola riavviava giri sani
-    # (Sofia 3-4 volte al giorno, giro normale 53 min) e ogni riavvio rifaceva il giro da zero. Il blocco vero del 6/11 (risposte
+    # campionato ogni 15 s l'8/11 mostrava un container su una cartella diversa a ogni campione. La regola riavviava giri sani
+    # (3-4 volte al giorno, giro normale 53 min) e ogni riavvio rifaceva il giro da zero. Il blocco vero del 6/11 (risposte
     # di Apple a goccia) lo chiude ora iclouddr ≥ 0.2.8 da solo, dopo 300 s.
     if not reason: return
     recent = [e for e in ah_events() if e.get("container") == ct and e.get("action") == "restart" and now - e.get("ts", 0) < 6 * 3600]
@@ -1458,7 +1468,7 @@ def _photo_scope(a):
     return persons, shared, "", [f"kind='photo' and ((person in ({','.join('?' * len(persons))}) and account not in ({sh})) or account in ({sh}))"], persons + shared + shared
 # ---- ricerca intelligente nelle foto (3.15): la fa Immich (CLIP sulle stesse foto, già analizzate), con una chiave API
 # creata dall'utente in Immich e salvata qui in /app/state/immich.json (600). I percorsi di Immich (/external/…) diventano quelli
-# dell'indice (/mnt/user/media/photos/…) con IMMICH_PATH_MAP.
+# dell'indice (cartella host delle foto) con IMMICH_PATH_MAP.
 IMMICH_FILE = os.path.join(APP_DIR, "state", "immich.json")
 IMMICH_MAP = [x.split("=", 1) for x in os.environ.get("IMMICH_PATH_MAP", "").split(",") if "=" in x]   # vuota = /external → cartella delle foto (immich_map)
 def immich_cfg():
@@ -1648,7 +1658,7 @@ def _icloud_present(roots_host):
             if data is None: return None, None
             files, _dirs, w, _alt = data; found = True; when = max(when or 0, w or 0)
             # 3.25.6: realpath una volta sola per la radice, non per ogni file (su /mnt/user ogni realpath è una serie di
-            # lstat via FUSE: con il NAS carico 32.720 file di Sofia chiedevano 145 s)
+            # lstat via FUSE: con il NAS carico 32.720 file di una persona chiedevano 145 s)
             lr = host_to_local(root).rstrip("/"); rr = os.path.realpath(lr)
             for h in files:
                 lp = host_to_local(h)
@@ -1867,7 +1877,7 @@ def family_lists():
     return [(p, l) for p, s in shared_map().items() if p in allowed_persons() for l in s.get("liste", ()) if l.lower() in FAMILY_NAMES]
 def cal_acct(cals):
     """3.27.0: calendari dell'account scelto (acct). Un calendario condiviso conta per ogni persona che lo vede (c["person"] =
-    «Simone, Daniela»); le festività restano solo con «Tutti gli account». Ritorna (calendari, dati per _acctsel.html)."""
+    «Luca, Anna»); le festività restano solo con «Tutti gli account». Ritorna (calendari, dati per _acctsel.html)."""
     def owners(c): return [] if c.get("holiday") else [(m.strip(), c["account"]) for m in c["person"].split(",") if m.strip()]
     cnt = {}
     for c in cals:
@@ -2348,6 +2358,12 @@ def cleanup_dups():
     return {"groups": [g for g in groups.values() if len(g["items"]) > 1][:400]}
 # ---- Spedizioni (3.32.0): posta → spedizioni da consegnare → Ordini di Apple Wallet (vedi shipments.py)
 import shipments as SH
+def _ship_root():
+    """3.33.0: la posta per le spedizioni sta nella cartella dei documenti scelta nella procedura guidata (non più /documents fisso)."""
+    if not os.environ.get("SHIP_ROOT"):
+        try: SH.ROOT = local_root("documents")
+        except Exception as e: print(f"spedizioni: cartella dei documenti non trovata ({e})", flush=True)
+_ship_root()
 from bridge import carriers as BC
 app.wsgi_app = SH.V1(app.wsgi_app)   # /v1/* = web service di Wallet, prima di Flask e quindi fuori dal login
 app.jinja_env.globals["ship_summary"] = SH.summary   # 3.32.2: riquadro Spedizioni nel Riepilogo
@@ -2502,6 +2518,9 @@ def healthz(): return "ok"
 # ---- procedura guidata di primo avvio (3.33.0): solo su un'installazione nuova e non configurata, vedi setup_wizard.py
 import setup_wizard
 setup_wizard.init(app, globals(), os.path.join(APP_DIR, "state", "setup_code"))
+# ---- app iPhone «iCloud Control» (3.33.0): API /api/bridge/v1 fuori dal login, schede «Casa» e «App iPhone», vedi devices.py
+import devices
+devices.init(app, globals())
 if __name__ == "__main__":
     setup_wizard.announce()   # installazione nuova: codice della procedura guidata nel log
     threading.Thread(target=ah_loop, daemon=True).start()   # controlli (se AUTOHEAL) e invio degli avvisi accodati di notte

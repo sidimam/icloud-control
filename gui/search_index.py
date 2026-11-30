@@ -44,7 +44,7 @@ def connect():
         c.execute("delete from fts where rowid in (select id from items where kind='event')")
         c.execute("delete from items where kind='event'")
         c.execute("pragma user_version = 2"); c.commit()
-    # 3.14: contatti con FN vuoto ma nome e cognome in N (rubrica di Daniela) → si rileggono una volta
+    # 3.14: contatti con FN vuoto ma nome e cognome in N (una rubrica vera) → si rileggono una volta
     if c.execute("pragma user_version").fetchone()[0] < 3:
         c.execute("delete from fts where rowid in (select id from items where kind='contact')")
         c.execute("delete from items where kind='contact'")
@@ -421,7 +421,7 @@ def run(sources, log=print):
                     err = f"{type(e).__name__}: {str(e)[:200]}"; c.rollback(); log(f"indice {person} {kind}: {err}")
                 c.execute("insert or replace into runs values(?,?,?,?,?)", (f"{person}:{kind}", time.time(), n, round(time.time() - t, 1), err))
                 c.commit()
-            # posta, eventi e contatti rimasti da una cartella che non c'è più (es. «iCloud - Simone» spostata in «iCloud»)
+            # posta, eventi e contatti rimasti da una cartella che non c'è più (es. «iCloud - Luca» spostata in «iCloud»)
             if ph:
                 live = tuple(f"{ph}/{acc}/" for acc in s.get("accounts", []))
                 for r in c.execute("select id, path from items where kind in ('mail','event','contact') and person=?", (person,)).fetchall():

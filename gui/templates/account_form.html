@@ -1,10 +1,10 @@
-{# Campi di un account collegato (nuovo o esistente: `acc`) della persona `pl` (etichetta, es. «Simone"), con la cartella `pdir`.
+{# Campi di un account collegato (nuovo o esistente: `acc`) della persona `pl` (etichetta, es. «Luca»), con la cartella `pdir`.
    La password non viene mai mostrata. Dalla 3.23 etichette brevi: esempi e spiegazioni stanno dietro la «i». #}
 {% macro lab(text, hint='') %}<div class="row" style="justify-content:space-between;align-items:center"><span class="f">{{ text }}</span>{% if hint %}{{ info(hint, text) }}{% endif %}</div>{% endmacro %}
 {% set t0 = acc.type or 'icloud' %}
 <div class="row" style="justify-content:space-between;align-items:center"><span class="f">{{ _('Tipo') }}</span>
 {% for k in ('icloud', 'gmail', 'outlook', 'other') %}<span data-hint="{{k}}" {% if t0 != k %}hidden{% endif %}>{{ info({
-  'icloud': _("Posta, calendari e contatti di un Apple ID, con una password per app (account.apple.com → Accesso e sicurezza → Password per app). File di iCloud Drive, foto, note e promemoria dell'Apple ID di {a0} arrivano già dal suo container iclouddr, in {a1}/iCloud e in media/photos/{a0}/iCloud/<libreria>.", a0=pl, a1=pdir or '…'),
+  'icloud': _("Posta, calendari e contatti di un Apple ID, con una password per app (account.apple.com → Accesso e sicurezza → Password per app). File di iCloud Drive, foto, note e promemoria dell'Apple ID di {a0} arrivano già dal suo container iclouddr, in {a1}/iCloud e nella sua cartella delle foto.", a0=pl, a1=pdir or '…'),
   'gmail': _("Posta: password per app di Google (serve la verifica in due passaggi: myaccount.google.com → Sicurezza → Password per le app) e IMAP attivo in Gmail. Calendari: per ognuno «Impostazioni → Indirizzo segreto in formato iCal», da incollare nei link ICS. Contatti, Google Drive, Google Foto e Keep chiedono l'accesso OAuth di Google: non ancora disponibili."),
   'outlook': _("Outlook.com accetta la posta solo con l'accesso OAuth di Microsoft: non ancora disponibile. Calendari: Outlook web → Impostazioni → Calendari condivisi → Pubblica un calendario → link ICS, da incollare nei link ICS."),
   'other': _("Qualsiasi casella IMAP con utente e password (per esempio quella del lavoro o del provider): indica server e porta qui sotto.")}[k], _("Come si collega")) }}</span>{% endfor %}</div>
