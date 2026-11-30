@@ -74,6 +74,46 @@ montate su `/icloud/photos/all`; controllo ogni 30 minuti (foto ogni ora), nessu
 `docker exec -it iclouddr-<nome> /bin/sh -c "su-exec abc icloud --username=<apple id> --session-directory=/config/session_data"` (password, codice, `y` al keyring).
 Utenti e alias stanno in `/app/config.json`, condiviso con il bot; ogni utente ha `type` (`icloudpd` o `iclouddrive`), `container`, `label`, `chat_id` e, per iCloud Drive, `apple_id` e `person`. La GUI non ha autenticazione: tenerla in LAN o dietro un proxy.
 
+### Spedizioni e Apple Wallet (dalla 3.32)
+
+Scheda **Spedizioni**: le spedizioni **ancora da consegnare** trovate nella posta che iclouddr già copia (ultimi 30 giorni,
+candidati dall'indice di ricerca), più quelle aggiunte a mano. Amazon è escluso, anche quando consegna un altro corriere,
+perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vendite non entrano.
+
+- **Layout come un'app di tracking.** A sinistra l'elenco: icona colorata per stato, nome (negozio o mittente,
+  rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:
+  - tracking e corriere;
+  - cronologia con giorno, luogo e fonte (corriere o email), con «Vedi la cronologia completa»;
+  - mappa OpenStreetMap con il percorso fra i luoghi degli eventi e la destinazione o il punto di ritiro.
+- **Filtri e persone:** filtri comuni, più corriere e stato, con la colonna delle persone: l'amministratore vede tutti,
+  un utente solo sé.
+- **Azioni:** pagina pubblica del corriere, Aggiungi a Wallet, Aggiorna, Consegnata, Togli, Rinomina, Aggiungi a mano,
+  Controlla ora.
+- **Corrieri:** parser deterministici per GLS, BRT, Poste, InPost, UPS e DHL, anche con email inoltrate da Vinted o dai
+  negozi. Per GLS ci sono anche gli eventi veri della **pagina pubblica di tracking** (la stessa di «Monitora»): un
+  controllo ogni 30–60 minuti, senza login né API private.
+- **Wallet Orders:** pacchetti `.order` firmati con il certificato **Order Type ID** del proprio account Apple Developer.
+  - Il web service ufficiale di Apple risponde su **`/v1/*`, fuori dal login**: Wallet lo chiama da solo, con un token
+    per ordine. Senza configurazione risponde 404.
+  - A ogni spedizione nuova, la persona riceve nella sua casella iCloud un'email con il `.order` allegato: si apre
+    sull'iPhone e si tocca «Aggiungi». Poi gli aggiornamenti arrivano con un push APNs.
+- **Procedura guidata** («Configura Wallet», solo amministratore), pensata per chi installa iCloud Control da zero con i
+  suoi identificativi:
+  1. Order Type ID, Merchant ID e Team ID;
+  2. chiave e richiesta di certificato generate **nel container** (la chiave non esce mai);
+  3. caricamento del `.cer`, con l'intermedio WWDR scaricato da apple.com e la verifica di UID, Team, scadenza e chiave;
+  4. indirizzo pubblico HTTPS e tunnel, con la prova di `/v1` da Internet;
+  5. email automatiche e frequenza;
+  6. prova sull'iPhone.
+- **Cloudflare Access:** davanti a iCloud Control serve un'applicazione Access **separata** con policy **Bypass** solo per
+  il percorso `/v1` dello stesso hostname, più un'eccezione per `/v1` nel WAF se c'è un blocco per paese. Il resto resta
+  protetto.
+- **Dove stanno i dati:** certificato e chiave in `/app/wallet-orders` (appdata, 600), mai nell'immagine. Database in
+  `/app/state/shipments.db`, configurazione nella sezione `shipments` di `/app/state/settings.json` (oppure le variabili
+  `WALLET_ORDER_TYPE_ID`, `WALLET_MERCHANT_ID`, `WALLET_TEAM_ID`, `WALLET_URL`, `SHIP_EMAIL`, `SHIP_DAYS`, `SHIP_INTERVAL`).
+- **Da dove viene il codice:** `gui/bridge/` e `gui/wallet_orders/` sono una copia del repository privato
+  `sidimam/wallet-shipment-bridge` (script `scripts/sync_to_icloud_control.sh`): non si modificano qui.
+
 ### Colonna delle persone, Riepilogo unico, Profilo e amministrazione, Pulizia e Cestino (3.24–3.25)
 
 - **Colonna a sinistra in ogni scheda** (Riepilogo, Files, Posta, Calendario, Contatti, Promemoria, Note, Foto, Cerca, Profilo):

@@ -7,6 +7,34 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
 ## 2026-11-30
 - **Valutazione dei framework Apple (fase 1 della specifica «Integrazione Apple SDK in iCloud Control e iCloudDR»)**, solo documento, nessuna modifica al codice né alla produzione. Nuovo `docs/apple-kits-valutazione.md`: discovery (iCloud Control, iclouddr, servizi di casa che coprono già parte del catalogo), matrice AS IS / TO BE di 24 framework (SDK minimo, entitlement e chiavi Info.plist, Italia, cosa si legge e scrive davvero, verdetto e fase), blocchi reali, ADR-001 (app privata «iCloud Control» per iPhone che parla con `/api/bridge/v1`, token per dispositivo, iclouddr invariato), piano a fasi rivisto e domande per Simone. Fonti: documentazione Apple dagli indici JSON di developer.apple.com e App Review Guidelines (16/10/2026), letti il 30/11; SDK 27.2 di Xcode 27.2. Prova: i 45 link alla documentazione Apple risolti uno per uno (tutti esistono). Wallet e Spedizioni restano all'altra sessione. File: `docs/apple-kits-valutazione.md` (nuovo), `README.md` (rimando), `changelog.md`.
 
+## 2026-11-30
+- 3.32.0: **scheda Spedizioni e Apple Wallet Orders**.
+  - **Richieste:** «il tunnel deve vivere in icloud-control», «aggiungere un tab con le spedizioni con le stesse logiche
+    degli altri tab (filtri, utenti, tipo di spedizioniere, link alla pagina dello spedizioniere, tracking su mappa)», «la
+    logica del tab deve essere uguale a quella di parcel», «tutto deve funzionare solo con gli ordini ancora da
+    consegnare», «deve essere implementato come container vuoto… con le sue credenziali, certificati, tunnel».
+  - **Nuovi file:** `gui/shipments.py` (ciclo ogni 15 minuti: posta → spedizioni da consegnare → eventi GLS → push APNs
+    → email con `.order`; web service `/v1/*` instradato prima di Flask), `templates/shipments.html` (elenco, dettaglio,
+    cronologia, mappa Leaflet), `templates/shipments_setup.html` (procedura guidata Wallet in 6 passi).
+  - **Modifiche:**
+    - `geocode_q()` estratta da `/api/geocode` e riusata dalla mappa;
+    - icone `truck`, `map`, `box`;
+    - scheda nella barra e nella colonna delle persone;
+    - 87 traduzioni inglesi;
+    - `openssl` nell'immagine (firma PKCS #7 e generazione della CSR).
+  - **Codice copiato:** `gui/bridge/` e `gui/wallet_orders/` da `sidimam/wallet-shipment-bridge` `0dde08e`, più il
+    controllo della freschezza che conta anche gli eventi del corriere.
+  - **Prove** in un container di test separato (porta 8797, copia della configurazione e dell'indice, posta in sola
+    lettura, niente `docker.sock`, email spente):
+    - login, `/shipments`, `/shipments/setup`: 200. `/v1/log` 200, ordine senza token 401, scheda senza login 302;
+    - giro vero: 255 messaggi in 3,9 s, 3 spedizioni da consegnare, le 2 GLS portate a «In consegna oggi» dalla
+      pagina del corriere (4 eventi ciascuna);
+    - 3 download `.order` 200 `application/vnd.apple.finance.order`, con webServiceURL stabile e «Monitora» sulle
+      pagine pubbliche;
+    - mappa: Ardeatina → Roma geocodificati e disegnati (vista nel browser integrato);
+    - primo avvio da zero: `/v1` 404 senza configurazione, CSR generata nel container (chiave 600, non
+      sovrascrivibile), WWDR G4 scaricato, certificato di un altro account segnalato con 3 problemi.
+
 ## 2026-11-27
 - 3.31.0: **scheda della persona: collegamenti, sospensioni finite ed errori spiegati** (richieste: «che significa in iclouddr sospeso il 11/11 01:17: troppi blocchi?» → «sì, e poi voglio che se clicco sulle icone o i nomi vado nell'apposita sezione»; «anche icloud apple mi dà errore»). (1) Icona e nome di ogni servizio sono link alla sua sezione già filtrata: iCloud Drive → File della persona, Foto, Note, Promemoria → con `person`, Posta/Calendario/Contatti di un account → con `person` e `acct=Persona/Account` (es. Gmail di Simone → Contatti con l'account Gmail scelto); le librerie Immich aprono Foto (Famiglia, condivisa, apre quella). Tolto in `home()` il vecchio ciclo che metteva in `sv["href"]` `/search?kind=file` per il Drive e sovrascriveva i link nuovi. Righe spente senza link. (2) «Riavvio automatico»: `ah_view` calcola `paused_until` con la stessa regola di `ah_check` (AH_MAXR riavvii nelle ultime 6 ore): rosso «sospeso fino alle …» solo mentre la sospensione è in corso; dopo «attivo · ultima sospensione il …, finita» (prima «sospeso il 11/11» restava rosso per settimane come ultimo evento). (3) Errori degli account collegati per servizio: con iclouddr ≥ 0.2.13 legge `errors` di pim-status.json (posta, calendario, contatti), altrimenti `error` dell'account; la riga mostra il conteggio e «ultimo giro non riuscito: …» senza gli avvisi IMAP di mbsync. La causa dell'«errore» di Simone era in iclouddr (cartella di posta spostata, sistemata nella 0.2.13). `ICLOUDDR_IMAGE` predefinito → iclouddr 0.2.13. Provato in un container usa e getta dall'immagine 3.30.0 con la `gui` nuova, copia dello stato in /mnt/cache/appdata/icc-prova-app e client di test di Flask: `/` 200, 33 link e tutte le pagine di arrivo 200, File apre la persona giusta (START «Simone»/«Daniela»), Posta con «Simone/iCloud» selezionato, Daniela e Simone «ultima sospensione … finita», errore mbsync mostrato nelle righe. File: `gui/app.py`, `gui/templates/_user_card.html`, `gui/templates/base.html`, `gui/i18n_en.py`, `README.md`.
 

@@ -1,0 +1,94 @@
+{% extends "base.html" %}{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endblock %}{% block body %}
+{# Spedizioni (3.32.0): elenco a sinistra e dettaglio a destra, come un'app di tracking (logica ricavata da Parcel, codice nostro).
+   Solo spedizioni ancora da consegnare; Amazon escluso (lo segue già Wallet). #}
+<h1 class="title">{{ _('Spedizioni') }} {{ info(_("Spedizioni in arrivo trovate nella posta copiata da iclouddr (ultimi 30 giorni), più quelle aggiunte a mano. Gli stati vengono dalle email e, per GLS, dalla pagina pubblica di tracking del corriere. Le spedizioni consegnate escono dall'elenco; Amazon non c'è perché Wallet lo segue già da solo.")) }}</h1>
+<div class="toolbar"><span class="mut">{% if st.when %}{{ _('Ultimo controllo') }}: {{ fmt_ts(st.when) }} · {{ st.imported }} {{ _('da consegnare') }}{% else %}{{ _('Primo controllo fra qualche minuto') }}{% endif %}
+{% if not can_sign %} · <span class="tag warn">{{ _('Wallet non ancora configurato') }}</span>{% endif %}{% if can_sign and st.when and not st.public_v1 %} · <span class="tag warn" title="{{ st.public_why }}">{{ _('/v1 non raggiungibile da Internet: email in attesa') }}</span>{% endif %}</span>
+<span class="row">{% if me_admin %}<a class="btn small" href="/shipments/setup">{{ icon('gear', 14) }}{{ _('Configura Wallet') }}</a>{% endif %}<form class="inline" method="post" action="/shipments/scan?person={{ person|urlencode }}"><button class="small" type="submit">{{ icon('restart', 14) }}{{ _('Controlla ora') }}</button></form></span></div>
+{% set fo = {"name": _('nome, negozio o tracking'), "ext": none, "dates": _('Ultimo aggiornamento'), "sorts": [("date", _('aggiornamento')), ("name", _('nome'))], "default": "date"} %}{% include "_filters.html" %}
+<form method="get" class="row" style="margin:0 0 .8rem">{% for k, v in request.args.items(multi=True) if k not in ('fcar', 'fst', 's') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<label style="flex:1;min-width:160px"><span class="mut">{{ _('Corriere') }}</span><select name="fcar" onchange="this.form.submit()"><option value="">{{ _('tutti') }}</option>{% for c, n in carriers %}<option value="{{ c }}" {% if request.args.get('fcar') == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:160px"><span class="mut">{{ _('Stato') }}</span><select name="fst" onchange="this.form.submit()"><option value="">{{ _('tutti') }}</option>{% for k, l in statuses.items() if k not in ('delivered', 'returned', 'detected') %}<option value="{{ k }}" {% if request.args.get('fst') == k %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}</select></label>
+</form>
+<div class="split ship">
+<div><div class="list">
+{% for r in rows %}<a class="li sh-i{{ ' on' if cur and cur.id == r.id }}" href="{{ qs(s=r.id) }}" style="color:inherit;align-items:flex-start">
+<span class="sh-ic" style="color:{{ r.color }}">{{ icon('truck', 30) }}</span>
+<span class="k" style="flex:1;min-width:0"><b class="sh-n">{{ r.name }}</b><br><span class="mut sh-t">{{ r.last_text }}</span>
+{% if r.eta_text %}<br><span class="mut">{{ _('Consegna prevista') }}: {{ r.eta_text }}</span>{% endif %}
+{% if not person and persons|length > 1 %}<br><span class="mut">{{ r.person }}</span>{% endif %}</span></a>
+{% else %}<div class="li"><span class="mut">{{ _('Nessuna spedizione da consegnare.') }}</span></div>{% endfor %}
+</div>
+<details class="grp" style="margin-top:.8rem"><summary>{{ icon('plus', 15) }}{{ _('Aggiungi a mano') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<form method="post" action="/shipments/add" class="list" style="padding:12px 16px;display:grid;gap:.6rem">
+<label><span class="f">{{ _('Persona') }}</span><select name="person">{% for p in persons %}<option {% if p == person %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label><span class="f">{{ _('Corriere') }}</span><select name="carrier">{% for c, n in all_carriers %}<option value="{{ c }}">{{ n }}</option>{% endfor %}</select></label>
+<label><span class="f">{{ _('Numero di tracking') }}</span><input name="tracking" required minlength="6" maxlength="40" autocomplete="off"></label>
+<label><span class="f">{{ _('Nome') }}</span><input name="name" maxlength="80" placeholder="{{ _('es. «Giacca Mango»') }}"></label>
+<div class="row"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi') }}</button></div></form></details>
+</div>
+{% if cur %}<div class="list sh-d">
+<div class="sh-h"><h2>{{ cur.name }}</h2>
+<div class="sh-trk"><span class="sh-num">{{ cur.tracking_display or cur.tracking }}</span><span class="mut">{{ cur.carrier_name }}</span></div>
+<div class="row" style="margin-top:.4rem"><span class="tag" style="color:{{ cur.color }}">{{ _(cur.label) }}</span>
+{% if cur.eta_text %}<span class="tag">{{ _('Consegna prevista') }}: {{ cur.eta_text }}</span>{% endif %}
+{% if cur.pickup_until %}<span class="tag warn">{{ _('Ritiro entro') }} {{ when(cur.pickup_until) }}</span>{% endif %}
+{% if cur.stale %}<span class="tag warn">{{ cur.stale }}</span>{% endif %}
+{% if cur.wallet == 'registrata' %}<span class="tag ok">{{ _('In Wallet (registrata dal dispositivo)') }}</span>{% elif cur.emailed %}<span class="tag">{{ _('Inviata per email') }}</span>{% endif %}
+{% if cur.carrier_error %}<span class="tag bad" title="{{ cur.carrier_error }}">{{ _('pagina del corriere non letta') }}</span>{% endif %}</div>
+{% if cur.pickup_note %}<p class="mut" style="margin:.5rem 0 0">{{ icon('map', 14) }} {{ cur.pickup_note }}</p>{% endif %}
+<div class="row" style="margin-top:.8rem">
+<a class="btn small" href="{{ cur.url }}" target="_blank" rel="noopener noreferrer">{{ icon('globe', 14) }}{{ _('Pagina del corriere') }}</a>
+{% if can_sign %}<a class="btn small" href="/shipments/{{ cur.id }}/wallet">{{ icon('box', 14) }}{{ _('Aggiungi a Wallet') }}</a>{% endif %}
+<form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}"><input type="hidden" name="action" value="refresh"><button class="small" type="submit">{{ icon('restart', 14) }}{{ _('Aggiorna') }}</button></form>
+<form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}"><input type="hidden" name="action" value="delivered"><button class="small" type="submit">{{ icon('check', 14) }}{{ _('Consegnata') }}</button></form>
+<form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" data-q="{{ _("Togliere la spedizione dall'elenco? Non verrà più proposta.") }}" onsubmit="return confirm(this.dataset.q)"><input type="hidden" name="action" value="hide"><button class="small" type="submit">{{ icon('trash', 14) }}{{ _('Togli') }}</button></form>
+</div>
+<details style="margin-top:.6rem"><summary class="mut">{{ _('Rinomina') }}</summary><form method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" class="row" style="margin-top:.4rem"><input type="hidden" name="action" value="rename"><input name="name" value="{{ cur.user_name or '' }}" maxlength="80" placeholder="{{ cur.shop_name or cur.carrier_name }}" style="flex:1"><button class="small">{{ _('Salva') }}</button></form></details>
+</div>
+<div class="sh-tl">{% for e in tl %}{% if loop.index == 4 %}<details class="sh-more"><summary>{{ _('Vedi la cronologia completa') }} ({{ tl|length }})</summary>{% endif %}
+<div class="sh-e"><div class="sh-w">{{ when(e.t) }}</div>{% if e.place %}<div class="mut">{{ e.place }}</div>{% endif %}<div>{{ e.text }}</div><div class="mut sh-src">{{ e.source }}</div></div>
+{% if loop.last and loop.length >= 4 %}</details>{% endif %}{% else %}<p class="mut" style="padding:0 16px">{{ _('Ancora nessun evento.') }}</p>{% endfor %}</div>
+<div id="smap" class="sh-map" hidden></div>
+<p class="mut" style="padding:0 16px 12px">{{ cur.source_note or '' }}</p>
+</div>{% else %}<div></div>{% endif %}
+</div>
+<style>
+.split.ship{grid-template-columns:minmax(260px,380px) minmax(0,1fr)}
+@media (max-width:760px){.split.ship{grid-template-columns:minmax(0,1fr)}}
+.sh-i.on{background:var(--acc-t)}
+.sh-ic{flex:none;display:inline-flex;padding-top:2px}
+.sh-n{font-weight:600}
+.sh-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sh-d{padding-bottom:.4rem}
+.sh-h{padding:16px 16px 12px;border-bottom:1px solid var(--sep)}
+.sh-h h2{font-size:26px;margin:0 0 .3rem;letter-spacing:-.01em}
+.sh-trk{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;flex-wrap:wrap}
+.sh-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--acc);font-size:17px;overflow-wrap:anywhere}
+.sh-tl{padding:0 16px}
+.sh-e{padding:12px 0;border-bottom:1px solid var(--sep);display:grid;gap:.15rem}
+.sh-w{font-size:14px}
+.sh-src{font-size:12px}
+.sh-more>summary{list-style:none;cursor:pointer;color:var(--acc);text-align:center;padding:12px 0;font-weight:500}
+.sh-map{height:300px;margin:12px 16px;border-radius:12px;overflow:hidden}
+.leaflet-container{background:var(--fill)}
+a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);color:var(--fg);border-radius:8px;padding:.32rem .65rem;font-size:13px}
+</style>
+{% if cur %}<script src="/static/vendor/leaflet.js"></script>
+<script>
+// Mappa del percorso: luoghi degli eventi del corriere (in ordine di tempo) e punto di ritiro o destinazione; niente luoghi = niente mappa
+fetch("/api/shipments/{{ cur.id }}/route").then(function(r){ return r.json(); }).then(function(d){
+  if (!d.points || !d.points.length) return;
+  var el = document.getElementById("smap"); el.hidden = false;
+  var map = L.map("smap", {scrollWheelZoom: false}); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+  var ll = d.points.map(function(p){ return [p.lat, p.lon]; });
+  d.points.forEach(function(p, i){
+    var last = i === d.points.length - 1;
+    L.circleMarker([p.lat, p.lon], {radius: last ? 8 : 6, weight: 2, color: last && p.kind !== "event" ? "#34c759" : "#ff9500", fillOpacity: .85})
+      .bindPopup(p.label).addTo(map);
+  });
+  if (ll.length > 1) { L.polyline(ll, {dashArray: "6 6", weight: 2, color: "#ff9500"}).addTo(map); map.fitBounds(ll, {padding: [30, 30]}); }
+  else map.setView(ll[0], 13);
+}).catch(function(){});
+</script>{% endif %}
+{% endblock %}

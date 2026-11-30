@@ -1,0 +1,1 @@
+Copia di sidimam/wallet-shipment-bridge 0dde08e (scripts/sync_to_icloud_control.sh): non modificare qui.

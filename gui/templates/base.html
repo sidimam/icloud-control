@@ -173,6 +173,7 @@ table.t td a{color:var(--acc)}
 <a href="{{ tab('/') }}" class="{{ 'on' if request.endpoint in ('home', 'index', 'u_logs') }}">{{ icon('chart') }}{{ _('Riepilogo') }}</a>
 <a href="{{ tab('/files') }}" class="{{ 'on' if request.endpoint == 'files' }}">{{ icon('folder') }}{{ _('Files') }}</a>
 <a href="{{ tab('/mail') }}" class="{{ 'on' if request.endpoint == 'mail' }}">{{ icon('send') }}{{ _('Posta') }}</a>
+<a href="{{ tab('/shipments') }}" class="{{ 'on' if request.endpoint == 'shipments' }}">{{ icon('truck') }}{{ _('Spedizioni') }}</a>
 <a href="{{ tab('/calendar') }}" class="{{ 'on' if request.endpoint == 'calendar' }}">{{ icon('doc') }}{{ _('Calendario') }}</a>
 <a href="{{ tab('/contacts') }}" class="{{ 'on' if request.endpoint == 'contacts' }}">{{ icon('person') }}{{ _('Contatti') }}</a>
 <a href="{{ tab('/reminders') }}" class="{{ 'on' if request.endpoint == 'reminders' }}">{{ icon('check') }}{{ _('Promemoria') }}</a>

@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block body %}
+{# Procedura guidata Wallet (3.32.0): tutto quello che serve a chi installa iCloud Control con il suo account Apple Developer,
+   il suo dominio e il suo tunnel. Nessun segreto in pagina: la chiave privata nasce e resta nel container. #}
+{% set c = w.conf %}{% set s = w.steps %}
+<h1 class="title">{{ _('Configura Wallet') }}</h1>
+<p class="note">{{ _('Per mettere le spedizioni negli Ordini di Apple Wallet servono un account Apple Developer (99 € l\'anno), un indirizzo pubblico HTTPS per iCloud Control (per esempio un tunnel Cloudflare) e sei passi. La scheda Spedizioni funziona anche senza: mancano solo «Aggiungi a Wallet», le email con l\'ordine e gli aggiornamenti automatici.') }}</p>
+{% if s.ok %}<div class="flash">{{ icon('check') }}<div>{{ _('Wallet è pronto.') }} {% if w.cert.days_left is defined %}{{ _('Il certificato scade fra {a0} giorni.', a0=w.cert.days_left) }}{% endif %}</div></div>{% endif %}
+
+{% macro st(ok) %}<span class="tag {{ 'ok' if ok else 'warn' }}">{{ _('fatto') if ok else _('da fare') }}</span>{% endmacro %}
+
+<details class="grp" {% if not s.ids %}open{% endif %}><summary>1 · {{ _('Identificativi nel portale Apple') }} {{ st(s.ids) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<ol class="mut" style="margin:.2rem 0 .8rem 1.1rem;padding:0">
+<li>{{ _('Su developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → + → «Order Type IDs»: descrizione a piacere e un identificativo come order.com.tuodominio.spedizioni.') }}</li>
+<li>{{ _('Ancora + → «Merchant IDs»: merchant.com.tuodominio.spedizioni (il certificato di pagamento non serve).') }}</li>
+<li>{{ _('Il Team ID è nella pagina Membership (10 caratteri).') }}</li></ol>
+<form method="post" class="fgrid"><input type="hidden" name="action" value="ids">
+<label><span class="f">Order Type ID</span><input name="order_type_id" value="{{ c.order_type_id }}" placeholder="order.com.esempio.spedizioni" required></label>
+<label><span class="f">Merchant ID</span><input name="merchant_id" value="{{ c.merchant_id }}" placeholder="merchant.com.esempio.spedizioni" required></label>
+<label><span class="f">Team ID</span><input name="team_id" value="{{ c.team_id }}" placeholder="ABCDE12345" required maxlength="10"></label>
+<div class="row" style="align-self:end"><button class="small">{{ _('Salva') }}</button></div></form></div></details>
+
+<details class="grp" {% if s.ids and not s.key %}open{% endif %}><summary>2 · {{ _('Chiave e richiesta di certificato') }} {{ st(s.key) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('La chiave privata viene generata qui dentro (cartella wallet-orders dell\'appdata, permessi 600) e non esce mai: scarichi solo la richiesta (CSR) da caricare nel portale.') }}</p>
+{% if s.key %}<a class="btn small" href="/shipments/setup/csr">{{ icon('doc', 14) }}{{ _('Scarica la richiesta (.csr)') }}</a>
+{% else %}<form method="post" class="row"><input type="hidden" name="action" value="csr"><input name="cn" placeholder="{{ _('nome nel certificato, es. Spedizioni di casa') }}" style="flex:1"><button class="small">{{ icon('key', 14) }}{{ _('Genera') }}</button></form>{% endif %}
+</div></details>
+
+<details class="grp" {% if s.key and not (s.cert and s.wwdr) %}open{% endif %}><summary>3 · {{ _('Certificato Order Type ID') }} {{ st(s.cert and s.wwdr and not w.cert.problems) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('Nel portale: Certificates → + → «Order Type ID Certificate» → scegli il tuo Order Type ID → carica il file .csr → scarica il .cer e caricalo qui. L\'intermedio Apple WWDR giusto si scarica da solo da apple.com.') }}</p>
+<form method="post" enctype="multipart/form-data" class="row"><input type="hidden" name="action" value="cert"><input type="file" name="cert" accept=".cer,.pem,.crt" style="flex:1"><button class="small">{{ icon('shield', 14) }}{{ _('Carica') }}</button></form>
+{% if w.cert %}<table class="t" style="margin-top:.8rem"><tr><td class="mut">UID</td><td>{{ w.cert.uid }}</td></tr><tr><td class="mut">Team</td><td>{{ w.cert.team }}</td></tr>
+<tr><td class="mut">{{ _('Emittente') }}</td><td>{{ w.cert.issuer }}</td></tr><tr><td class="mut">{{ _('Scade fra') }}</td><td>{{ w.cert.days_left }} {{ _('giorni') }}</td></tr>
+<tr><td class="mut">{{ _('Chiave') }}</td><td>{{ _('corrisponde') if w.cert.key_match else _('NON corrisponde') }}</td></tr></table>
+{% for p in w.cert.problems %}<div class="flash warn">{{ icon('warn') }}<div>{{ p }}</div></div>{% endfor %}{% endif %}
+</div></details>
+
+<details class="grp" {% if s.cert and not s.url %}open{% endif %}><summary>4 · {{ _('Indirizzo pubblico e tunnel') }} {{ st(s.url) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('Wallet sull\'iPhone chiama iCloud Control da solo, anche fuori casa: serve l\'indirizzo HTTPS con cui iCloud Control è pubblicato (per esempio una rotta del tunnel Cloudflare verso questa porta). Se davanti c\'è Cloudflare Access, crea un\'applicazione Access separata con una policy «Bypass» solo per il percorso /v1 dello stesso hostname, e se usi un blocco per paese nel WAF aggiungi un\'eccezione per /v1. Tutto il resto di iCloud Control resta protetto come prima.') }}</p>
+<form method="post" class="row"><input type="hidden" name="action" value="url"><input name="public_url" value="{{ c.public_url }}" placeholder="https://icloud.example.com/" style="flex:1"><button class="small">{{ _('Salva') }}</button></form>
+{% if s.url %}<form method="post" class="row" style="margin-top:.6rem"><input type="hidden" name="action" value="test"><button class="small">{{ icon('globe', 14) }}{{ _('Prova /v1 da Internet') }}</button><span class="mut">{{ _('atteso: 200') }}</span></form>{% endif %}
+</div></details>
+
+<details class="grp"><summary>5 · {{ _('Email con l\'ordine e frequenza') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('A ogni spedizione nuova da consegnare, ognuno riceve nella sua casella iCloud un\'email con il file .order: basta aprirlo sull\'iPhone e toccare «Aggiungi». L\'email parte dall\'account iCloud della persona con la sua password per app (quella già usata da iclouddr).') }}</p>
+<form method="post" class="fgrid"><input type="hidden" name="action" value="opts">
+<label class="row"><input type="checkbox" name="email" {% if c.email %}checked{% endif %}> {{ _('Email automatica con l\'ordine') }}</label>
+<label><span class="f">{{ _('Giorni di posta da guardare') }}</span><input type="number" name="days" min="7" max="90" value="{{ c.days }}"></label>
+<label><span class="f">{{ _('Controllo ogni (secondi)') }}</span><input type="number" name="interval" min="300" max="86400" value="{{ c.interval }}"></label>
+<div class="row" style="align-self:end"><button class="small">{{ _('Salva') }}</button></div></form></div></details>
+
+<details class="grp"><summary>6 · {{ _('Prova sull\'iPhone') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px"><p class="mut" style="margin:0">{{ _('Apri la scheda Spedizioni sull\'iPhone, scegli una spedizione e tocca «Aggiungi a Wallet» (oppure apri l\'email con l\'allegato). L\'ordine va in Wallet → Ordini; quando l\'iPhone si registra la scheda mostra «In Wallet (registrata dal dispositivo)» e da lì gli aggiornamenti arrivano da soli.') }}</p></div></details>
+<p class="note"><a href="/shipments">← {{ _('Spedizioni') }}</a></p>
+{% endblock %}

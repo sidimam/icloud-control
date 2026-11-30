@@ -36,12 +36,12 @@ def require_login():
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
-    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_reindex", "admin_geocode"): abort(403)
+    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_reindex", "admin_geocode", "shipments_setup", "shipments_csr"): abort(403)
     name = (request.view_args or {}).get("name")
     if request.endpoint and request.endpoint.startswith("u_") and name != _own_icloud(): abort(403)
     return None
 # ---- colonna a sinistra (3.24): «Vista unica» o una persona, in ogni scheda; la scelta resta passando da una scheda all'altra
-SIDE_ENDPOINTS = {"home", "files", "mail", "calendar", "contacts", "reminders", "notes", "photos", "search", "account"}
+SIDE_ENDPOINTS = {"home", "files", "mail", "calendar", "contacts", "reminders", "notes", "photos", "search", "account", "shipments"}
 def _tab_url(path):
     p = session.get("psel", "")
     return path + ("?person=" + urllib.parse.quote(p) if p else "")
@@ -1923,13 +1923,16 @@ def api_events():
 def api_geocode():
     """Coordinate di un luogo via OpenStreetMap (Nominatim), solo se attivato in Amministrazione; risultati in cache nell'indice."""
     if not _settings().get("geocode"): return {"geo": None, "off": True}
-    q = request.args.get("q", "").strip()[:200]
-    if not q: return {"geo": None}
+    return {"geo": geocode_q(request.args.get("q", ""))}
+def geocode_q(q):
+    """[lat, lon] o None (3.32.0: usata anche dalla mappa delle spedizioni). Cache nell'indice, una richiesta al secondo."""
+    q = (q or "").strip()[:200]
+    if not q or not _settings().get("geocode"): return None
     con = SI.connect()
     try:
         con.execute("create table if not exists geocache(q text primary key, lat real, lon real, ts real)")
         hit = con.execute("select lat, lon from geocache where q=?", (q,)).fetchone()
-        if hit: return {"geo": [hit["lat"], hit["lon"]] if hit["lat"] is not None else None}
+        if hit: return [hit["lat"], hit["lon"]] if hit["lat"] is not None else None
         import urllib.request, urllib.parse
         time.sleep(1)   # regole d'uso di Nominatim: al massimo una richiesta al secondo
         req = urllib.request.Request("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + urllib.parse.quote(q), headers={"User-Agent": "iCloud-Dashboard/3.7 (uso domestico)"})
@@ -1937,7 +1940,7 @@ def api_geocode():
         except Exception: res = []
         lat, lon = (float(res[0]["lat"]), float(res[0]["lon"])) if res else (None, None)
         con.execute("insert or replace into geocache values(?,?,?,?)", (q, lat, lon, time.time())); con.commit()
-        return {"geo": [lat, lon] if lat is not None else None}
+        return [lat, lon] if lat is not None else None
     finally: con.close()
 # ---- stato dei servizi esterni (3.28.0): Apple, Google, Microsoft per le persone configurate (svcstatus.py)
 import svcstatus as SS
@@ -2252,6 +2255,139 @@ def cleanup_dups():
         g = groups.setdefault(k, {"title": r["title"], "sub": " · ".join(x for x in (r["account"] or "", where if kind == "event" else "", _fmt_date(r["date"]) if r["date"] else "") if x), "items": []})
         g["items"].append({"id": r["id"], "label": where or r["account"] or str(r["id"])})
     return {"groups": [g for g in groups.values() if len(g["items"]) > 1][:400]}
+# ---- Spedizioni (3.32.0): posta → spedizioni da consegnare → Ordini di Apple Wallet (vedi shipments.py)
+import shipments as SH
+from bridge import carriers as BC
+app.wsgi_app = SH.V1(app.wsgi_app)   # /v1/* = web service di Wallet, prima di Flask e quindi fuori dal login
+def _person_container():
+    return {u.get("label", n): u.get("container", "") for n, u in cfg()["users"].items() if u.get("type") == "iclouddrive"}
+_WD = {"it": ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"), "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")}
+def _ship_when(iso):
+    """«Oggi 13:50», «Ieri 09:12», «sabato 13:50» nell'ultima settimana, altrimenti «27/11/2026 19:57»."""
+    try: d = datetime.datetime.fromisoformat(iso)
+    except (TypeError, ValueError): return iso or ""
+    if d.tzinfo: d = d.astimezone().replace(tzinfo=None)
+    days = (datetime.date.today() - d.date()).days; hm = d.strftime("%H:%M") if (d.hour or d.minute) else ""
+    if days == 0: day = _("Oggi")
+    elif days == 1: day = _("Ieri")
+    elif days == -1: day = _("Domani")
+    elif 1 < days < 7: day = _WD[ui.current_lang()][d.weekday()].capitalize()
+    else: day = d.strftime("%d/%m/%Y")
+    return f"{day} {hm}".strip()
+def _ship(sid):
+    s = next((x for x in SH.store.shipments() if x["id"] == sid), None)
+    if not s: abort(404)
+    if s["person"] not in allowed_persons(): abort(403)
+    return s
+@app.route("/shipments")
+def shipments():
+    persons = allowed_persons(); person = request.args.get("person", ""); sel = [person] if person in persons else persons
+    rows = SH.visible(sel)
+    carriers = sorted({(r["carrier"], r["carrier_name"]) for r in rows}, key=lambda x: x[1])
+    if request.args.get("fcar"): rows = [r for r in rows if r["carrier"] == request.args["fcar"]]
+    if request.args.get("fst"): rows = [r for r in rows if r["status"] == request.args["fst"]]
+    rows = filt_py(rows, request.args, name=lambda r: " ".join(str(x) for x in (r["name"], r["tracking"], r.get("tracking_display") or "", r["carrier_name"], r.get("shop_name") or "")),
+                   date=lambda r: r.get("last_update") or r["updated_at"], default="date")
+    cur = next((r for r in rows if str(r["id"]) == request.args.get("s", "")), rows[0] if rows else None)
+    return render_template("shipments.html", rows=rows, cur=cur, tl=SH.timeline(cur) if cur else [], persons=persons, person=person,
+                           carriers=carriers, statuses=SH.STATUS_LABEL, st=SH.status(), can_sign=SH.ready(), when=_ship_when,
+                           all_carriers=sorted(((c, v["name"]) for c, v in BC.CARRIERS.items()), key=lambda x: x[1]), fmt_ts=lambda t: _fmt_date(t))
+@app.route("/shipments/<int:sid>/wallet")
+def shipment_wallet(sid):
+    s = _ship(sid)
+    if not SH.ready(): abort(503)
+    pkg = SH.package_for(s["order_identifier"])
+    name = re.sub(r"[^A-Za-z0-9-]", "", f"{s['carrier_name']}-{s.get('tracking_display') or s['tracking']}") + ".order"
+    from flask import Response
+    return Response(pkg, mimetype="application/vnd.apple.finance.order", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+@app.route("/api/shipments/<int:sid>/route")
+def api_shipment_route(sid):
+    s = _ship(sid); pts = []
+    for q in SH.route_queries(s)[:12]:   # al massimo 12 luoghi: la geocodifica fa una richiesta al secondo
+        g = geocode_q(q["q"])
+        if g: pts.append({"lat": g[0], "lon": g[1], "label": q["label"], "kind": q["kind"], "t": q.get("t", "")})
+    return {"points": pts, "geocode": bool(_settings().get("geocode"))}
+@app.route("/shipments/<int:sid>", methods=["POST"])
+def shipment_action(sid):
+    s = _ship(sid); a = request.form.get("action", ""); back = url_for("shipments", person=request.args.get("person", ""), s=sid)
+    if a == "rename":
+        SH.store.set_data(sid, user_name=request.form.get("name", "").strip()[:80]); flash(_("Nome aggiornato"))
+    elif a == "delivered":
+        SH.store.set_data(sid, manual_status="delivered")
+        SH.store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"], status="delivered", delivered_at=time.time())
+        if SH.ready() and SH.store.push_tokens(s["order_identifier"]):
+            from wallet_orders import apns
+            apns.notify_order(SH.store, SH.apns_cfg(), s["order_identifier"])
+        flash(_("Segnata come consegnata: esce dall'elenco e Wallet riceve l'ultimo stato")); back = url_for("shipments", person=request.args.get("person", ""))
+    elif a == "hide":
+        SH.store.set_data(sid, hidden=True); flash(_("Spedizione tolta dall'elenco")); back = url_for("shipments", person=request.args.get("person", ""))
+    elif a == "refresh":
+        SH.store.set_data(sid, carrier_checked=0)
+        threading.Thread(target=lambda: SH.run_once(_person_container(), SI.DB, lambda x: print(x, flush=True), [s["person"]]), daemon=True).start()
+        flash(_("Aggiornamento avviato: ricarica la pagina fra qualche secondo"))
+    else: abort(400)
+    return redirect(back)
+@app.route("/shipments/add", methods=["POST"])
+def shipment_add():
+    f = request.form; person = f.get("person", ""); code = f.get("carrier", ""); num = re.sub(r"[^0-9A-Za-z ]", "", f.get("tracking", ""))[:40].strip()
+    if person not in allowed_persons() or code not in BC.CARRIERS or len(num.replace(" ", "")) < 6: flash(_("Servono persona, corriere e numero di tracking")); return redirect(url_for("shipments"))
+    SH.store.upsert_shipment(person, code, BC.CARRIERS[code]["name"], num, status="in_transit", direction="in", last_update=time.time(),
+                             tracking_display=BC.display(code, num), source="manuale", tracking_url=BC.tracking_url(code, num) or None,
+                             source_note=_("Aggiunta a mano"))
+    sid = next(x["id"] for x in SH.store.shipments() if x["person"] == person and x["carrier"] == code and x["tracking_norm"] == re.sub(r"[^0-9A-Z]", "", num.upper()))
+    if f.get("name", "").strip(): SH.store.set_data(sid, user_name=f["name"].strip()[:80])
+    flash(_("Spedizione aggiunta")); return redirect(url_for("shipments", person=person, s=sid))
+@app.route("/shipments/setup", methods=["GET", "POST"])
+def shipments_setup():
+    """Procedura guidata Wallet (3.32.0): per chi installa iCloud Control da zero, con i propri identificativi e certificati."""
+    _admin_only()
+    if request.method == "POST":
+        a = request.form.get("action", "")
+        try:
+            if a == "ids":
+                ok = lambda v, p: bool(re.fullmatch(p, v))
+                ot, mi, te = (request.form.get(k, "").strip() for k in ("order_type_id", "merchant_id", "team_id"))
+                if not (ok(ot, r"order\.[A-Za-z0-9.-]{3,120}") and ok(mi, r"merchant\.[A-Za-z0-9.-]{3,120}") and ok(te, r"[A-Z0-9]{10}")):
+                    flash(_("Controlla i tre identificativi: order.…, merchant.… e il Team ID di 10 caratteri"))
+                else: SH.save_conf(order_type_id=ot, merchant_id=mi, team_id=te); flash(_("Identificativi salvati"))
+            elif a == "csr":
+                SH.make_csr(request.form.get("cn", "")); flash(_("Chiave e richiesta di certificato generate nel container"))
+            elif a == "cert":
+                f = request.files.get("cert")
+                data = f.read(64 * 1024) if f else b""
+                if not data: flash(_("Scegli il file .cer scaricato dal portale Apple"))
+                else: gen = SH.save_cert(data); flash(_("Certificato salvato; intermedio Apple WWDR {a0} scaricato", a0=gen))
+            elif a == "url":
+                u = request.form.get("public_url", "").strip()
+                if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?/?", u): flash(_("Serve un indirizzo https:// senza percorso, es. https://icloud.example.com/"))
+                else: SH.save_conf(public_url=u); flash(_("Indirizzo pubblico salvato"))
+            elif a == "opts":
+                SH.save_conf(email=request.form.get("email") == "on", days=max(7, min(90, int(request.form.get("days") or 30))),
+                             interval=max(300, min(86400, int(request.form.get("interval") or 900)))); flash(_("Impostazioni salvate"))
+            elif a == "test":
+                import urllib.request
+                u = SH.conf()["public_url"] + "v1/log"
+                try:
+                    code = urllib.request.urlopen(urllib.request.Request(u, data=b'{"logs":[]}', method="POST", headers={"User-Agent": "iCloudControl-prova"}), timeout=20).status
+                    flash(_("Prova da Internet: {a0} risponde {a1}", a0=u, a1=code) if code == 200 else _("Prova: risposta {a0}", a0=code))
+                except Exception as e:
+                    flash(_("Prova non riuscita: {a0}. Controlla la rotta del tunnel e l'app Access con Bypass su /v1", a0=f"{type(e).__name__} {str(e)[:120]}"))
+            else: abort(400)
+        except RuntimeError as e:
+            flash(str(e))
+        return redirect(url_for("shipments_setup"))
+    return render_template("shipments_setup.html", w=SH.wizard())
+@app.route("/shipments/setup/csr")
+def shipments_csr():
+    _admin_only()
+    if not os.path.exists(SH.CSR): abort(404)
+    from flask import send_file
+    return send_file(SH.CSR, as_attachment=True, download_name="order-type-id.csr", mimetype="application/pkcs10")
+@app.route("/shipments/scan", methods=["POST"])
+def shipment_scan():
+    persons = allowed_persons()
+    threading.Thread(target=lambda: SH.run_once(_person_container(), SI.DB, lambda x: print(x, flush=True), persons), daemon=True).start()
+    flash(_("Controllo della posta avviato: ricarica la pagina fra qualche secondo")); return redirect(url_for("shipments", person=request.args.get("person", "")))
 @app.route("/healthz")
 def healthz(): return "ok"
 if __name__ == "__main__":
@@ -2261,4 +2397,5 @@ if __name__ == "__main__":
     if THUMB_WARM: threading.Thread(target=thumb_warm_loop, daemon=True).start()   # miniature preparate in anticipo
     threading.Thread(target=disk_loop, daemon=True).start()  # spazio su disco per persona e tipo (ogni 6 ore)
     threading.Thread(target=svc_loop, daemon=True).start()   # 3.29.0: avvisi sui servizi esterni (Apple, Google, Microsoft)
+    threading.Thread(target=SH.loop, args=(_person_container, SI.DB, lambda x: print(x, flush=True)), daemon=True).start()   # 3.32.0: spedizioni
     app.run(host="0.0.0.0", port=PORT, debug=False)
