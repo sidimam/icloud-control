@@ -29,6 +29,9 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     Provato con il client di test in un container usa e getta (copia dello stato in `/mnt/cache/appdata/icc-prova-app`):
     sessione vecchia → login; senza Ricordami attiva 10 min fa → resta, ferma da 2 h → login; Ricordami 29 giorni → resta,
     31 giorni → login; `_complete_login` scrive gli orari; `/healthz` senza accesso → 200.
+    **In produzione dal 30/11 alle ~10:50** con la 3.34.1 della sessione Spedizioni (immagine `ce27deb`): nel container vero
+    sessione senza orario → 302, Foto per persona come sopra, `/healthz` 200, «Ricordami» spento nella pagina di accesso,
+    nessun errore nel log.
 - **Scheda iPhone: frasi di Siri uguali a quelle dell'app** (`gui/templates/devices.html`, rimasto fuori dalla 3.33.0 perché
   modificato dopo il suo commit). Le frasi della sezione «Comandi Rapidi e Siri» ora sono quelle vere dell'`AppShortcutsProvider`
   dell'app iPhone (`icloud-control-ios`): «Rinnova l'accesso Apple con iCloud Control», «Sincronizza iCloud Control», «Fotografa
