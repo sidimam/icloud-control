@@ -132,6 +132,8 @@ perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vend
   «Vista unica» oppure una persona; sotto, dove servono, le viste condivise (Famiglia, Festività, librerie foto condivise). La scelta
   resta passando da una scheda all'altra (sessione). L'amministratore vede tutte le persone, un utente solo sé stesso. Su schermi
   stretti la colonna diventa una fila di pulsanti in alto. Ha preso il posto dei selettori «Tutti / persona» dentro le pagine.
+- **Riepilogo di una persona (3.34.2):** il riquadro Foto conta anche le librerie condivise che scarica il suo account (per
+  Simone la libreria Famiglia), numero e spazio su disco; nella vista unica Famiglia resta una voce a parte.
 - **La scheda Utenti è dentro il Riepilogo**: in vista unica, sotto riquadri e grafici, le schede di tutte le persone (stato,
   Riavvia/Ferma/Log, spazio sul NAS, servizi dell'account con percorsi e frequenze, Immich, ultima riga di log, riavvio automatico,
   ultimo evento); scegliendo una persona, i suoi numeri e la sua scheda con più dettagli: giri di sincronizzazione, riavvii automatici,

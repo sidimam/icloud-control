@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.34.2: nel Riepilogo di una persona le Foto contano anche le librerie condivise del suo account** (segnalazione di
+  Simone: «in foto appaiono solo le foto della libreria di Simone, ma l'account di simone scarica anche quelle di famiglia»;
+  `gui/app.py` `home()`, README). La 3.34.0 escludeva sempre Famiglia dalla vista della persona. Ora, con una persona scelta,
+  le foto contano tutte quelle con `person` = la persona (anche `account` = Famiglia) e allo spazio su disco della persona si
+  aggiunge quello delle librerie condivise del suo account (`disk.json` le tiene a parte). La vista unica non cambia.
+  Provato con il client di test su una copia dello stato: Simone 123.585 foto (3.561 + 120.024 di Famiglia), 597,4 GB;
+  Daniela 3.556, Maria 30.399, Sofia 32.124 e vista unica 189.664 come prima. Commit solo delle righe di `home()`: in
+  `gui/app.py` c'era anche il lavoro in corso della sessione Spedizioni (Apple Mappe), rimasto fuori.
 - 3.34.1: **QR di ritiro di Poste e InPost letti davvero, mappa senza chiave** (richieste: «si a zbar»; screenshot della mappa
   con «API KEY REQUIRED»).
   - **zbar:** pacchetto `zbar` nell'immagine. Il bridge 0.4.2 (`7c7b126`) usa `libzbar` via ctypes con i pixel ricavati

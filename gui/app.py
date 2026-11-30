@@ -2285,8 +2285,15 @@ def home():
     persons = allowed_persons(); shared = shared_albums()
     sel = request.args.get("person", "")
     if sel not in persons: sel = ""
-    excl = shared   # librerie condivise (es. Famiglia): mai contate come foto della persona
-    if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati, le librerie condivise stanno nella vista unica
+    # 3.34.2: nella vista di una persona contano anche le librerie condivise che scarica il SUO account (Famiglia per Simone:
+    # le foto hanno person=Simone, account=Famiglia), su richiesta di Simone; nella vista unica restano una voce a parte.
+    excl = [] if sel else shared; own_libs = []
+    con = SI.connect()
+    try:
+        if sel and shared:
+            own_libs = [r[0] for r in con.execute(f"select distinct account from items where kind='photo' and person=? and account in ({','.join('?' * len(shared))})", [sel] + shared)]
+    finally: con.close()
+    if sel: persons = [sel]; shared = []   # vista di una persona (3.24): solo i suoi dati e le librerie del suo account
     con = SI.connect()
     try:
         # 3.34.0: «account in (null)» con l'elenco vuoto dà NULL e non falso: nella vista di una persona toglieva TUTTE le foto (Foto = 0)
@@ -2314,6 +2321,8 @@ def home():
         if r["who"] in cnt: cnt[r["who"]][r["kind"]] = r["n"]; idx_size[r["who"]][r["kind"]] = r["s"]
     dk = disk_load(); dd = dk.get("data") or {}
     size = {w: (dd.get(w) if dd.get(w) else idx_size[w]) for w in who_order}
+    if sel and own_libs and dd.get(sel):   # spazio su disco delle librerie del suo account (disk.json le tiene a parte)
+        sz = dict(size[sel]); sz["photo"] = sz.get("photo", 0) + sum((dd.get(a) or {}).get("photo", 0) for a in own_libs); size[sel] = sz
     slot = {w: i + 1 for i, w in enumerate(persons)}
     for i, a in enumerate(shared): slot[a] = 6 + i if 6 + i <= 8 else 8
     kinds = [k for k in KIND_SLOT if any(cnt[w].get(k) for w in who_order)]
