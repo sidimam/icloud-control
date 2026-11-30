@@ -5,6 +5,23 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.6: rinnovo con 14 giorni o meno e script del giorno prima** (Simone: «quindi il rinnova accesso apple funziona solo 14
+  giorni prima della sua scadenza? se cosi fosse meglio mettere una icona i con il dettaglio»). Il rinnovo funziona sempre; i
+  14 giorni sono il rinnovo automatico senza codice di iclouddr (`trust_refresh_days`, che Apple può rifiutare). Controllando
+  è emerso un difetto: `unraid/icloud_2fa_autostart.sh` il giorno prima della scadenza faceva un accesso normale, che con la
+  sessione ancora valida entra senza codice, quindi la sessione sarebbe scaduta lo stesso. Ora:
+  - `d_force()` in `gui/app.py` (`FORCE_DAYS = 14`, `d_days()`): con 14 giorni o meno il primo «Rinnova accesso Apple» /
+    «Riautentica» chiede subito il codice (accesso in `session_new`), come il secondo tocco; così anche l'avviso «scade fra 3
+    giorni: tocca Rinnova» porta al codice. Stessa regola nel bot (`#nome auth`).
+  - Lo script del giorno prima usa l'accesso forzato in `/config/session_new`; dopo `#nome 123456` il bot sostituisce la
+    sessione (`d_finish`) e riavvia il container. I suoi messaggi hanno di nuovo il prefisso `UNRAID: ` (`TELEGRAM_PREFIX`,
+    come nella copia sul NAS, regola del mittente); il promemoria cita anche l'app.
+  - Spiegazione dietro la (i) della Sessione Apple nella pagina web riscritta (90 giorni, 14 giorni, avvisi da 3 giorni,
+    rinnovo automatico il giorno prima alle 09:30) e in inglese. La (i) accanto a «Rinnova accesso Apple» nell'app la fa la
+    sessione Apple Kits.
+  Prove nel container usa e getta, con l'avvio dell'accesso simulato (niente codici da Apple): 77 e 15 giorni → accesso
+  normale; 14 e 3 giorni → forzato; 77 giorni + secondo tocco → forzato; pagina web a 5 giorni → forzato; `/account` 200 con
+  la (i) nuova e il campo password. `bash -n` su bot e script ok. Script copiato in User Scripts sul NAS.
 - **docs/bridge-api.md**: aggiunti `POST /persons/<name>/password` (3.35.5) e il comportamento di `auth` con sessione valida e
   secondo tocco (3.35.3–3.35.4). Solo documentazione. L'app iPhone lo usa dalla build 9 (`icloud-control-ios` a69cf52, su
   TestFlight dalle 21:15).

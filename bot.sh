@@ -92,6 +92,7 @@ while true; do
         CT=${C[$N]}; I=$(icon "$N")
         if [ "$ARG" = "auth" ] || [ "$ARG" = "auth forza" ]; then
           FORZA=; [ "$ARG" = "auth forza" ] && FORZA=forza
+          if [ "${T[$N]}" = iclouddrive ]; then dd=$(days "$N"); [ -n "$dd" ] && [ "$dd" -le 14 ] && FORZA=forza; fi   # 3.35.6: a ≤ 14 giorni subito il codice
           if running "$N"; then say "$CHAT" "⏳ $I $N: autenticazione già in corso, aspetto il codice (#$N 123456)."; continue; fi
           [ "${T[$N]}" = iclouddrive ] && [ -z "${A[$N]}" ] && { say "$CHAT" "⚠️ $N: manca l'Apple ID in config.json (campo apple_id)."; continue; }
           start_auth "$N" "$FORZA"; log "$FROM avvia auth${FORZA:+ forzata} su $CT"

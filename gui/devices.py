@@ -295,7 +295,7 @@ def act_auth(name, u):
     if A.utype(u) == "iclouddrive":
         if not u.get("apple_id"):
             return False, "Manca l'Apple ID in config.json"
-        force = A.d_force_wanted(u["container"])   # 3.35.4: secondo «Rinnova» entro 2 minuti → codice nuovo comunque
+        force = A.d_force(u)   # 3.35.4: secondo «Rinnova» entro 2 minuti → codice nuovo; 3.35.6: anche se mancano ≤ 14 giorni
         A.d_start_auth(u["container"], u["apple_id"], force)
         st, out = A.d_auth_outcome(u["container"])   # 3.35.3: sessione ancora fidata → Apple non manda codici
         if st == "valid":

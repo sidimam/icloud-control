@@ -465,11 +465,17 @@ def d_valid_msg(u, again):
     (again = nome del pulsante). Apple rifiuta il rinnovo della fiducia senza codice (trust_session → 403, provato il 30/11/2026)."""
     _FORCE[u["container"]] = time.time()
     return _d_valid_text(u) + ". " + _("Per rinnovarlo comunque (codice nuovo, la scadenza riparte da oggi) premi di nuovo «{a0}» entro 2 minuti.", a0=again)
-def _d_valid_text(u):
+FORCE_DAYS = 14   # 3.35.6: sotto questa soglia il primo «Rinnova» chiede subito il codice (iclouddr prova da solo il rinnovo senza codice a 14 giorni, Apple può rifiutarlo)
+def d_days(u):
     try:
-        d = int(drive_days(host_to_local(mounts(inspect(u["container"], fresh=True) or {}).get("/config", ""))))
+        return int(drive_days(host_to_local(mounts(inspect(u["container"], fresh=True) or {}).get("/config", ""))))
     except (TypeError, ValueError, KeyError):
-        d = None
+        return None
+def d_force(u):
+    """Accesso forzato (codice nuovo) se richiesto col secondo tocco o se la fiducia scade fra FORCE_DAYS giorni o meno."""
+    d = d_days(u); return d_force_wanted(u["container"]) or (d is not None and d <= FORCE_DAYS)
+def _d_valid_text(u):
+    d = d_days(u)
     when = (datetime.date.today() + datetime.timedelta(days=d)).strftime("%d/%m/%Y") if d is not None else ""
     return (_("Accesso Apple ancora valido fino al {a0} ({a1} giorni): Apple non chiede il codice, non serve fare nulla", a0=when, a1=d) if when
             else _("Accesso Apple ancora valido: Apple non chiede il codice, non serve fare nulla"))
@@ -694,7 +700,7 @@ def u_auth(name):
     c = cfg(); u = c["users"].get(name) or abort(404)
     if utype(u) == "iclouddrive":
         if not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
-        force = d_force_wanted(u["container"]); d_start_auth(u["container"], u["apple_id"], force)
+        force = d_force(u); d_start_auth(u["container"], u["apple_id"], force)
         st, out = d_auth_outcome(u["container"])
         if st == "valid" and force: d_finish(u["container"]); sh(f"docker restart {u['container']}", 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
         if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Riautentica"))); return redirect(url_for("account") + f"#acc-{name}")
