@@ -20,11 +20,11 @@
 <div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Le azioni compaiono da sole nell\'app Comandi e in Siri appena l\'app è installata e collegata: non serve creare niente. Si possono usare anche nelle automazioni personali di Comandi, nel Centro di Controllo e con il tasto Azione.') }}</span></div>
 {% for name, phrase, what in [
   (_('Invia codice'), _('«Invia il codice a iCloud Control»'), _('Consegna il codice a 6 cifre di Apple per il rinnovo dell\'accesso; con più persone chiede quale. Il codice va dettato o incollato: iOS non lascia leggere i codici delle notifiche.')),
-  (_('Rinnova accesso Apple'), _('«Rinnova l\'accesso con iCloud Control»'), _('Avvia il rinnovo della sessione Apple: Apple manda il codice ai dispositivi dell\'Apple ID.')),
+  (_('Rinnova accesso Apple'), _('«Rinnova l\'accesso Apple con iCloud Control»'), _('Avvia il rinnovo della sessione Apple: Apple manda il codice ai dispositivi dell\'Apple ID.')),
   (_('Stato'), _('«Stato di iCloud Control»'), _('Dice quanti giorni mancano al rinnovo per ogni persona ed eventuali errori.')),
-  (_('Sincronizza ora'), _('«Sincronizza con iCloud Control»'), _('Fa ripartire subito note, promemoria, posta, calendari e contatti (e, a scelta, Drive e Foto).')),
-  (_('Fotografia di Casa'), _('«Fotografa la casa con iCloud Control»'), _('Apre l\'app e manda la fotografia di Apple Casa a questa pagina (HomeKit funziona solo con l\'app aperta).')),
-  (_('Controlla'), _('«Controlla le foto con iCloud Control»'), _('Confronta Foto, Contatti, Calendari o Promemoria del telefono con la copia del NAS e dice cosa manca.'))] %}
+  (_('Sincronizza ora'), _('«Sincronizza iCloud Control»'), _('Fa ripartire subito note, promemoria, posta, calendari e contatti (e, a scelta, Drive e Foto).')),
+  (_('Fotografia di Casa'), _('«Fotografa Casa con iCloud Control»'), _('Apre l\'app e manda la fotografia di Apple Casa a questa pagina (HomeKit funziona solo con l\'app aperta).')),
+  (_('Controlla'), _('«Controlla la copia con iCloud Control»'), _('Confronta Foto, Contatti, Calendari o Promemoria del telefono con la copia del NAS e dice cosa manca.'))] %}
 <div class="li"><span class="k" style="flex:1;min-width:0"><b>{{ name }}</b> <span class="mut">{{ phrase }}</span><br><span class="mut">{{ what }}</span></span></div>{% endfor %}
 <div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Widget: tieni premuto sulla schermata Home o sulla schermata di blocco → Modifica → Aggiungi widget → iCloud Control. Mostra i giorni al rinnovo più vicino e se ci sono errori.') }}</span></div>
 </div></details>

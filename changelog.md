@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Scheda iPhone: frasi di Siri uguali a quelle dell'app** (`gui/templates/devices.html`, rimasto fuori dalla 3.33.0 perché
+  modificato dopo il suo commit). Le frasi della sezione «Comandi Rapidi e Siri» ora sono quelle vere dell'`AppShortcutsProvider`
+  dell'app iPhone (`icloud-control-ios`): «Rinnova l'accesso Apple con iCloud Control», «Sincronizza iCloud Control», «Fotografa
+  Casa con iCloud Control», «Controlla la copia con iCloud Control». Solo testo del template, nessun codice. Provato con la
+  pagina generata dal client di test (anteprima nel browser integrato). In produzione: chiave APNs del team copiata in
+  `/app/state/bridge/apns/AuthKey.p8` (600) con `devices.save_apns` e `bridge` in settings.json; prova dal container vero:
+  Apple accetta chiave e topic `com.sdimambro.icloudcontrol` (risposta `BadDeviceToken` a un token finto). Container non
+  aggiornato: aspetta l'ok di Simone.
 - Copia di `bridge/` da wallet-shipment-bridge 0.4.1 (fuso orario dalla variabile `TZ`): solo codice copiato, nessun
   rilascio a parte (andrà con la prossima versione).
 - 3.33.0: **installabile da zero da chiunque, con procedura guidata di primo avvio** (richiesta di Simone: «se qualcuno
