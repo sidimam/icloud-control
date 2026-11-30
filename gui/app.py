@@ -2350,6 +2350,7 @@ def cleanup_dups():
 import shipments as SH
 from bridge import carriers as BC
 app.wsgi_app = SH.V1(app.wsgi_app)   # /v1/* = web service di Wallet, prima di Flask e quindi fuori dal login
+app.jinja_env.globals["ship_summary"] = SH.summary   # 3.32.2: riquadro Spedizioni nel Riepilogo
 import logging
 class _NoDeviceIds(logging.Filter):
     """3.32.1: nei log delle richieste niente identificativi dei dispositivi Wallet né token (solo «…»)."""

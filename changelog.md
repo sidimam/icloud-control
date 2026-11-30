@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.32.2: **riquadro Spedizioni nel Riepilogo e mappa più leggera** (richiesta: «manca nel riepilogo il riquadro
+  spedizioni. la mappa deve essere a livello semplice senza troppi dettagli per non caricare troppo»).
+  - **Riepilogo:** il riquadro mostra quante spedizioni sono da consegnare per la persona scelta (o per tutte), con «N ·
+    In consegna oggi» / «Da ritirare» / «Problema», e porta alla scheda. `SH.summary()` è la funzione globale di
+    template `ship_summary`.
+  - **Mappa:** stile chiaro CARTO Positron, zoom fra 4 e 13, niente pulsanti né zoom con la rotella, altezza 240 px.
+  - **Prove** nel container di produzione, senza modificarlo: compilazione Jinja dei due template; `summary` dà Vista
+    unica 3 (2 in consegna oggi, 1 da ritirare), Simone 2, Sofia 1.
+  - **Rimedio al commit `7a55768`:** in quel commit era finito per errore il lavoro a metà della sessione «installazione
+    da zero», con meteo e festività spostati in `settings.json → site`. Rimessi in produzione place Roma, 41.85/12.49 e
+    festività `it_it` di iCloud (copia `settings.json.bak-20261130-site`). Da qui i commit di questa sessione contengono
+    solo i suoi file e le sue righe (indice costruito a mano, nessun `git add -A`).
 - 3.32.1: **niente identificativi dei dispositivi Wallet nei log** delle richieste (`/v1/devices/<id>` diventa
   `/v1/devices/…`, filtro sul logger `werkzeug`). In produzione con la 3.32.0, dopo il Bypass Access su `/v1` creato da
   Simone:

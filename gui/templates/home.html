@@ -12,6 +12,7 @@
   t(); setInterval(t, 10000); })();</script>
 <div class="tiles">
 {% for k in kinds %}<a class="tile" href="{{ kind_tab[k] }}"><span class="badge {{ kind_icons[k][1] }}">{{ icon(kind_icons[k][0], 16) }}</span><span class="tn">{{ fmt_n(tot_n[k]) }}</span><span class="tl">{{ _(kind_names[k]) }}</span><span class="mut">{{ fmt_size(tot_s[k]) if tot_s[k] else '—' }}</span></a>{% endfor %}
+{% if ship_summary is defined %}{% set shs = ship_summary([sel] if sel else persons) %}<a class="tile" href="/shipments{{ ('?person=' ~ (sel|urlencode)) if sel else '' }}"><span class="badge b-teal">{{ icon('truck', 16) }}</span><span class="tn">{{ fmt_n(shs.n) }}</span><span class="tl">{{ _('Spedizioni') }}</span><span class="mut">{% if shs.today %}{{ shs.today }} · {{ _('In consegna oggi') }}{% elif shs.pickup %}{{ shs.pickup }} · {{ _('Da ritirare') }}{% elif shs.issue %}{{ shs.issue }} · {{ _('Problema') }}{% else %}{{ _('da consegnare') }}{% endif %}</span></a>{% endif %}
 <div class="tile"><span class="badge b-indigo">{{ icon('chart', 16) }}</span><span class="tn">{{ fmt_size(all_bytes) }}</span><span class="tl">{{ _('Spazio totale') }}</span><span class="mut">{{ _('{a0} persone', a0=persons|length) }}</span></div>
 </div>
 <div class="charts">{% for title, svg in charts %}<section class="card"><h2>{{ title }}</h2>{{ svg }}</section>{% endfor %}</div>

@@ -392,3 +392,13 @@ def fetch_wwdr(gen="G4"):
     with open(WWDR + ".tmp", "wb") as f:
         f.write(pem)
     os.chmod(WWDR + ".tmp", 0o600); os.replace(WWDR + ".tmp", WWDR)
+
+
+def summary(persons):
+    """Riquadro del Riepilogo (3.32.2): spedizioni da consegnare delle persone indicate."""
+    rows = [s for s in store.shipments() if s["person"] in persons and not s.get("hidden") and model.proposable(s)[0]]
+    by = {}
+    for s in rows:
+        by[s["status"]] = by.get(s["status"], 0) + 1
+    return {"n": len(rows), "today": by.get("out_for_delivery", 0), "pickup": by.get("available_for_pickup", 0),
+            "issue": by.get("exception", 0)}
