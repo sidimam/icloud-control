@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Meteo con Apple WeatherKit attivo** (Simone: «Sì, creala tu»). Nel portale Apple: Services ID
+  `com.sdimambro.icloudcontrol.weather` («iCloud Control Meteo») e chiave «iCloud Control WeatherKit» (Key ID `F2NLMD9NL5`,
+  servizio WeatherKit). Il `.p8` sta nel kit RestoreMac (`wallet-orders/`, mai in git) e nel container in
+  `/app/wallet-orders/weatherkit.p8` (600), Key ID e Services ID in `/app/state/weatherkit.json` (600); nessuna modifica
+  al codice della 3.35.0. Verificato: WeatherKit risponde con un Services ID come «sub» (meteo attuale di Roma e 5 giorni);
+  dopo il riavvio del container il Riepilogo ha fonte «apple» con il link alle fonti e Amministrazione mostra «Apple
+  WeatherKit»; `/healthz` 200.
 - **3.35.0: Apple Mappe in Foto e meteo con Apple WeatherKit** (richieste di Simone: «Anche su Foto la mappa deve usare
   apple maps» e, sul meteo del Riepilogo, «anche questo usa il weatherkit»).
   - **Foto** (`gui/templates/photos.html`, `photos()` passa `mapkit`): con la chiave MapKit JS delle Spedizioni la mappa è
