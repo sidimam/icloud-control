@@ -21,6 +21,31 @@ RE_PUSH = re.compile(r"^[A-Fa-f0-9]{16,256}$")
 MAX_BODY = 64 * 1024
 
 
+_CHUNK = re.compile(rb"[0-9a-fA-F]{1,6}(;[^\r\n]*)?\r\n")
+
+
+def _dechunk(raw):
+    """0.5.3: attraverso il tunnel Cloudflare un corpo «chunked» arriva con la cornice dei blocchi ancora attaccata
+    («21\\r\\n{...}\\r\\n0\\r\\n\\r\\n»). Se il corpo ha esattamente quella forma si tolgono le cornici, altrimenti resta com'è."""
+    if not _CHUNK.match(raw or b""):
+        return raw
+    out, i = bytearray(), 0
+    while True:
+        j = raw.find(b"\r\n", i)
+        if j < 0:
+            return raw
+        try:
+            n = int(raw[i:j].split(b";")[0], 16)
+        except ValueError:
+            return raw
+        if n == 0:
+            return bytes(out)
+        if raw[j + 2 + n:j + 4 + n] != b"\r\n":
+            return raw
+        out += raw[j + 2:j + 2 + n]
+        i = j + 4 + n
+
+
 def _resp(start, status, body=b"", ctype="text/plain; charset=utf-8", headers=()):
     if isinstance(body, str):
         body = body.encode()
@@ -141,14 +166,14 @@ class WebService:
         if n > MAX_BODY:
             raise ValueError("corpo troppo grande")
         if n:
-            return env["wsgi.input"].read(n)
+            return _dechunk(env["wsgi.input"].read(n))
         # 0.5.1: senza Content-Length (corpo «chunked», come arriva da Wallet attraverso il tunnel Cloudflare) il server
         # WSGI ha già tolto i blocchi e segnala la fine con wsgi.input_terminated: si legge fino a MAX_BODY.
         if env.get("wsgi.input_terminated"):
             raw = env["wsgi.input"].read(MAX_BODY + 1)
             if len(raw) > MAX_BODY:
                 raise ValueError("corpo troppo grande")
-            return raw
+            return _dechunk(raw)
         return b""
 
     def _package(self, o):
@@ -197,7 +222,7 @@ class WebService:
             except ValueError:
                 data = None
             logs = data.get("logs") if isinstance(data, dict) else None
-            if isinstance(logs, list) and logs:
+            if isinstance(logs, list):   # lista vuota = la verifica periodica di iCloud Control: niente da salvare
                 self.store.log([str(x) for x in logs])
             elif raw:   # 0.5.2: forma inattesa → si tiene il corpo (troncato) per capire cosa manda Wallet
                 self.store.log(["[corpo non riconosciuto] " + raw[:800].decode("utf-8", "replace")])

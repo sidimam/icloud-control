@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.9: web service Wallet (bridge 0.5.3).
+  - **Cornice chunked:** il corpo chunked che arriva dal tunnel perde la cornice dei blocchi.
+  - **Verifica periodica:** `{"logs": []}` non scrive più righe nel log.
+  - **Diagnosi del 30/11, dalle statistiche Cloudflare:**
+    - Wallet (`financed`) ha seguito il push solo alle 09:59: lista degli ordini cambiati, poi scaricamento con risposta 304.
+    - Ai push delle 11:30, 11:48, 11:50, 11:57 e 12:05 l'iPhone non ha fatto richieste, e Cloudflare non ne ha bloccata
+      nessuna.
+    - I `POST /v1/log` erano la nostra verifica periodica.
+    - La strada del push funziona; è l'iPhone che rimanda l'aggiornamento.
+  - **File:** `gui/wallet_orders/webservice.py` e le FONTE.txt.
 - **Scheda «Casa» leggibile** (Simone, sullo screenshot delle automazioni: «sta roba è illegibile... rendila meglio comprensibile»). `casa_view` in `gui/devices.py`: valori ed eventi in parole (stato alimentazione/attivo → «accende»/«spegne», posizione → «apre»/«chiude»/«porta al N%», temperatura, luminosità, serratura, clima; evento interruttore 0/1/2 → pressione singola/doppia/lunga «su <pulsante>»; contatto, movimento, presenza, acqua; «al tramonto + 45 min», «alle 06:40»; giorni in italiano, «ogni giorno» nascosto), nomi italiani e inglesi delle caratteristiche (il telefono le manda localizzate; prima lo stato degli accessori non compariva mai perché cercava solo i nomi inglesi). Automazioni raggruppate (Pulsanti 96, Orari e sole 6, Sensori e dispositivi 8, Altro 5), una riga «quando → cosa fa» con il riassunto per verbo («scena «Spegni TV»: spegne 15 dispositivi; accende Faretti»), dettaglio per stanza in un elenco apribile, «(dal nome)» quando HomeKit non passa l'evento, nome originale dell'automazione in piccolo; scene con lo stesso riassunto. 70 automazioni su 115 «senza azioni»: le automazioni fatte in Casa hanno un insieme di azioni proprio («trigger owned») che l'app 1.0.0 (3) non mandava; ora il server legge il nuovo campo `actions` dell'automazione (app 1.0.0 (4)) insieme alle scene, comandi rapidi compresi, e finché manca lo dice in testa alla pagina. Provato nel container di produzione con il codice in /tmp sulla fotografia vera (pagina 200, gruppi e riassunti corretti, azioni proprie simulate lette) e a vista nel browser integrato. File: `gui/devices.py`, `gui/templates/casa.html`, `docs/bridge-api.md`.
 - 3.34.8: `/v1/log` salva anche i corpi che non riconosce e, se il corpo è vuoto, le intestazioni di lunghezza
   (bridge 0.5.2).
