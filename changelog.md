@@ -36,6 +36,12 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     dimensione di un log. Nel browser: doppio clic → «Scarpe Sofia» salvato nel titolo e nell'elenco; Esc annulla.
   - **Template Unraid** (`unraid/my-icloud-control.xml` e quello del NAS): consiglio di montare `/app` da
     `/mnt/cache/appdata/icloud-control`; sul NAS la share appdata è «solo cache», quindi stessi file.
+  - **In produzione** (235bfa7, tag v3.35.1, template del NAS con `/app` su `/mnt/cache`, copia `my-icloud-control.xml.bak-3.35.1`):
+    seconda apertura Riepilogo 29 ms (era 2,8 s), Foto 15 ms (3,6 s), Contatti 331 ms (4,3 s), Account 136 ms (3,0 s), Cerca
+    56 ms (2,2 s), Posta 37 ms (1,9 s), Note 80 ms (1,0 s), Riepilogo di Simone 34 ms; dopo il primo giro dell'indice
+    (141 s) restano 17–380 ms. Prima apertura dopo il riavvio: Riepilogo 3,4 s (indici creati in quel momento), Foto 1,6 s.
+    Nessun errore nel log; pagina Spedizioni con `shRename` e senza «Rinomina». iclouddr non cambia: non serve pagine, e la
+    lentezza veniva dalla GUI.
 - **Meteo con Apple WeatherKit attivo** (Simone: «Sì, creala tu»). Nel portale Apple: Services ID
   `com.sdimambro.icloudcontrol.weather` («iCloud Control Meteo») e chiave «iCloud Control WeatherKit» (Key ID `F2NLMD9NL5`,
   servizio WeatherKit). Il `.p8` sta nel kit RestoreMac (`wallet-orders/`, mai in git) e nel container in
