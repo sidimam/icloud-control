@@ -175,11 +175,14 @@ class Store:
         finally:
             c.close()
 
+    LOG_KEEP = 1000   # 0.4.3: POST /v1/log è pubblico e senza token (come vuole Apple): si tengono solo gli ultimi messaggi
+
     def log(self, messages):
         c = self.conn()
         try:
             for m in messages[:50]:
                 c.execute("insert into wallet_logs(at, message) values (?, ?)", (time.time(), str(m)[:1000]))
+            c.execute("delete from wallet_logs where id <= (select max(id) from wallet_logs) - ?", (self.LOG_KEEP,))
             c.commit()
         finally:
             c.close()
