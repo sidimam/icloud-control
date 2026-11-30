@@ -86,7 +86,8 @@ Utenti e alias stanno in `/app/config.json`, condiviso con il bot; ogni utente h
 
 Scheda **Spedizioni**: le spedizioni **ancora da consegnare** trovate nella posta che iclouddr già copia (ultimi 30 giorni,
 candidati dall'indice di ricerca), più quelle aggiunte a mano. Amazon è escluso, anche quando consegna un altro corriere,
-perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vendite non entrano.
+perché Wallet lo segue già da solo. L'eccezione sono i pacchi da ritirare a un punto (3.35.2): Wallet di suo non mostra il codice, qui
+arrivano con codice di ritiro e codice a barre Code 128, come nell'email. Le spedizioni consegnate, i resi e le vendite non entrano.
 
 - **Layout come un'app di tracking.** A sinistra l'elenco: icona colorata per stato, nome (negozio o mittente,
   rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:

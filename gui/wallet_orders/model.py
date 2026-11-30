@@ -122,9 +122,10 @@ def _pickup(sh):
          "statusDescription": sh.get("status_text") or "Pronta per il ritiro"}
     extra = [x for x in (note.split(" — ")[1] if " — " in note else "", f"{sh['carrier_name']} {sh.get('tracking_display') or sh['tracking']}") if x]
     code = sh.get("pickup_code") or ""
-    if sh.get("qr_text"):   # lo stesso QR dell'email (letto o decodificato), il PIN sotto come testo leggibile
-        p["barcode"] = {"format": "qr", "message": sh["qr_text"], "messageEncoding": "iso-8859-1",
-                        **({"altText": f"PIN {code}"} if code else {})}
+    if sh.get("qr_text"):   # lo stesso codice dell'email (QR letto o decodificato, Code 128 di Amazon), il PIN sotto come testo
+        from bridge import carriers as C
+        p["barcode"] = {"format": C.BARCODE_FORMAT.get(sh.get("carrier", ""), "qr"), "message": sh["qr_text"],
+                        "messageEncoding": "iso-8859-1", **({"altText": f"PIN {code}"} if code else {})}
     if code:
         extra.insert(0, f"PIN {code}")
     if sh.get("pickup_until"):

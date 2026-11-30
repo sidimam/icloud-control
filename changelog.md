@@ -5,6 +5,24 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.2: Amazon, pacchi da ritirare con codice e codice a barre** (Simone: «poi avevo detto che amazon non va monitorato ma
+  invece ci sono delle spedizioni che hanno bisogno di un QR code o pin per essere ritirate e wallet non lo presenta»).
+  - **Bridge 0.6.0 (`7e8e11a`)**, copiato con `sync_to_icloud_control.sh` in `gui/bridge` e `gui/wallet_orders`:
+    - le email di `pickup-point@amazon.*` «Pacco pronto per il ritiro» creano il pacco con codice di ritiro, Code 128
+      dell'email, punto, orari e termine;
+    - «Ritirato» lo chiude; le altre email Amazon restano escluse.
+  - **Scheda Spedizioni** (`gui/shipments.py`, `gui/templates/shipments.html`, `gui/i18n_en.py`):
+    - per Amazon il codice a barre si disegna in Code 128 (`bridge/code128.py`, SVG) al posto del QR, con il testo «Mostra il
+      codice a barre…»;
+    - la mappa geocodifica solo l'indirizzo del punto, senza gli orari;
+    - testo informativo aggiornato (consegnate in vista una settimana, eccezione Amazon); README.
+  - **Provato:**
+    - prove del bridge ok;
+    - scansione vera dei 30 giorni: 1 pacco Amazon da ritirare (JETech, codice K2PBY2 = Code 128 dell'email) e 7 già
+      ritirati non importati;
+    - Code 128 disegnati letti da libzbar nel container;
+    - template compilato da Jinja nel container;
+    - in produzione dopo il deploy: vedi la voce successiva.
 - **3.35.1: pagine più veloci + nome della spedizione con doppio clic** (Simone: «icloud control … è estremamente lento a
   cambiare pagina a caricare i dati ecc... verifica come puoi rendere il tutto piu veloce»; sulla card delle Spedizioni:
   etichetta modificabile col doppio clic, corriere subito dopo il tracking, riquadro «Rinomina» da eliminare).

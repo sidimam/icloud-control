@@ -9,7 +9,7 @@ import os, re
 from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import carriers as C
 
@@ -272,8 +272,82 @@ def _numbers(code, text, links):
     return found
 
 
+AMAZON_PICKUP_FROM = re.compile(r"^pickup-point@amazon\.[a-z.]+$")
+DAYS_RX = r"(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)"
+
+
+def code128(hexdata):
+    """Testo del codice a barre di Amazon: l'immagine «barcodes/…_ZX<esadecimale>,…» porta i caratteri del font Code 128."""
+    from .code128 import from_font_hex
+    return from_font_hex(hexdata)
+
+
+def _until_day_month(d, month, sent):
+    """«entro il 14 dicembre» (senza anno): l'anno dell'email, o il successivo se il mese è già passato."""
+    mo = MONTHS.get(month.lower()[:3])
+    if not mo or not sent:
+        return ""
+    ref = datetime.fromtimestamp(sent, TZ)
+    y = ref.year + (1 if mo < ref.month else 0)
+    try:
+        return datetime(y, mo, int(d), 23, 59, tzinfo=TZ).isoformat(timespec="seconds")
+    except ValueError:
+        return ""
+
+
+def parse_amazon_pickup(msg):
+    """Amazon resta escluso tranne i pacchi da ritirare (PuntoPoste, Locker, Counter): Wallet di suo li mostra senza il
+    codice di ritiro (Simone, 30/11/2026). «Pacco pronto per il ritiro» → in giacenza con codice e codice a barre;
+    «Ritirato/Ritirati» → consegnata (chiude l'ordine aperto). Un pacco = ordine + shipmentId del link «Traccia il pacco»."""
+    subj = msg.subject
+    if re.match(r"Pacco pronto per il ritiro", subj, re.I):
+        st = "available_for_pickup"
+    elif re.match(r"Ritirat[oi]\b", subj, re.I):
+        st = "delivered"
+    else:
+        return []
+    pk = []
+    for h, _ in msg.links:
+        u = urlparse(h)
+        if not (u.hostname or "").startswith("www.amazon.") or "/progress-tracker/" not in u.path:
+            continue
+        q = parse_qs(u.query)
+        o, s = (q.get("orderId") or [""])[0], (q.get("shipmentId") or [""])[0]
+        if re.fullmatch(r"\d{3}-\d{7}-\d{7}", o) and re.fullmatch(r"[A-Za-z0-9]{4,20}", s) and (o, s, u.hostname) not in pk:
+            pk.append((o, s, u.hostname))
+    if not pk:
+        return []
+    flat = re.sub(r"\s+", " ", msg.text[:6000])
+    code = note = until = bar = ""
+    if st == "available_for_pickup" and len(pk) == 1:
+        m = re.search(r"codice di ritiro è ([A-Z0-9]{4,12})\b", flat)
+        code = m.group(1) if m else ""
+        for src in msg.img_srcs:   # il codice a barre si legge dall'indirizzo dell'immagine, che non viene aperta
+            m = re.search(r"/barcodes/[^/]*?\._ZX([0-9a-fA-F]{6,80}),", src)
+            if m and (urlparse(src).hostname or "").endswith("media-amazon.com"):
+                bar = code128(m.group(1))
+                break
+        m = re.search(r"pronto per il ritiro: (.+?) ritiro entro", subj, re.I)
+        point = re.sub(r"\s+,", ",", m.group(1)).strip()[:120] if m else ""
+        hours = [h for h in re.findall(DAYS_RX + r"(?: - " + DAYS_RX + r")?: \d{2}:\d{2} - \d{2}:\d{2}", flat)
+                 if not h.endswith("00:00 - 00:00")]
+        note = point + (" — " + ", ".join(hours[:4]) if point and hours else "")
+        m = re.search(r"[Rr]itiro entro il (\d{1,2}) (\w+)", subj + " " + flat)
+        until = _until_day_month(m.group(1), m.group(2), msg.date) if m else ""
+    return [Finding(carrier="amzlit", tracking=C.normalize("amzlit", o + s), status=st, shop="Amazon", order_number=o,
+                    tracking_url=f"https://{host}/progress-tracker/package?orderId={o}&shipmentId={s}",
+                    delivered_at=datetime.fromtimestamp(msg.date, TZ).isoformat(timespec="seconds") if st == "delivered" and msg.date else "",
+                    pickup_note=note, pickup_until=until, pickup_code=code, qr_text=bar,
+                    event_time=msg.date, message_id=msg.message_id, sender_domain=msg.from_domain,
+                    subject_kind="Amazon: pronto per il ritiro" if st == "available_for_pickup" else "Amazon: ritirato",
+                    via=["amazon-pickup"])
+            for o, s, host in pk]
+
+
 def parse(msg, catalog=None):
     """catalog: {codice: nome} del catalogo Parcel per il riconoscimento generico (facoltativo)."""
+    if AMAZON_PICKUP_FROM.match(msg.from_addr or ""):
+        return parse_amazon_pickup(msg)
     if C.AMAZON.search(msg.from_domain) or (C.AMAZON_TEXT.search(msg.text[:800]) and not re.search(r"vinted", msg.text[:300], re.I)):
         return []
     hint = _carrier_hint(msg)

@@ -142,7 +142,7 @@ class WebService:
                 f".t{{font-weight:600}}.m{{opacity:.75;font-size:.9em}}.a{{margin-top:8px}}.b{{background:#000;color:#fff;border-radius:8px;"
                 f"padding:6px 12px;text-decoration:none;margin-right:8px}}@media(prefers-color-scheme:dark){{.b{{background:#fff;color:#000}}}}"
                 f".s{{font-size:.8em;opacity:.6}}.w{{border:1px dashed #8888;border-radius:8px;padding:5px 10px;margin-right:8px;font-size:.9em}}</style><h1>Spedizioni in arrivo · {H.escape(person)}</h1>"
-                f"<p class=m>Stati letti dalle email, non verificati in tempo reale. Amazon è escluso: lo gestisce già Wallet.</p><ul>{body}</ul>")
+                f"<p class=m>Stati letti dalle email, non verificati in tempo reale. Amazon è escluso (lo gestisce già Wallet), tranne i pacchi da ritirare con il loro codice.</p><ul>{body}</ul>")
         return page
 
     # ---- helper

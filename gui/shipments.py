@@ -5,7 +5,7 @@ viene dal repository sidimam/wallet-shipment-bridge e si copia qui con il suo `s
 sola fonte, nessuna modifica fatta a mano in queste due cartelle.
 
 - Ogni SHIP_INTERVAL secondi (900): scansione della posta già copiata da iclouddr (candidati dall'indice di ricerca, sola
-  lettura), SOLO spedizioni ancora da consegnare (Amazon escluso: lo segue già Wallet), eventi dalle pagine pubbliche dei
+  lettura), SOLO spedizioni ancora da consegnare (Amazon escluso: lo segue già Wallet; dalla 3.35.2 tranne i pacchi da ritirare, col codice), eventi dalle pagine pubbliche dei
   corrieri (GLS), push APNs agli iPhone registrati, email con il .order allegato nella casella iCloud della persona.
 - `/v1/*`: web service ufficiale di Wallet Orders, FUORI dal login (Wallet lo chiama da solo con «AppleOrder <token>»).
   Sulla rotta pubblica serve un'app Access con Bypass solo per quel percorso.
@@ -283,6 +283,7 @@ def visible(persons):
         s["last_text"] = s.get("status_text") or model.STATUS_MAP.get(s["status"], model.STATUS_MAP["unknown"])[1]
         s["eta_text"] = _eta_text(s["eta"], s.get("eta_window")) if s.get("eta") else ""
         s["url"] = model.public_url(s)
+        s["code_format"] = BC.BARCODE_FORMAT.get(s["carrier"], "qr")   # 3.35.2: Amazon = Code 128, gli altri QR
         reg = store.registrations(s["order_identifier"])
         s["wallet"] = "registrata" if reg else ("generata" if s.get("generated") else "")
         out.append(s)
@@ -315,8 +316,10 @@ def route_queries(s):
         city = (s.get("dest") or "").split(",")[0].strip()
         qs.append({"q": f"{p}, {city}, Italia" if city and city.lower() not in p.lower() else f"{p}, Italia", "label": p, "kind": "event", "t": e["t"]})
     if s.get("pickup_note"):
-        m = re.search(r"\b(?:in|presso) ((?:VIA|VIALE|PIAZZA|CORSO|LARGO|Via|Viale|Piazza|Corso|Largo)\b.+)$", s["pickup_note"])
-        qs.append({"q": (m.group(1) if m else s["pickup_note"]) + ", Italia", "label": s["pickup_note"], "kind": "pickup"})
+        note = s["pickup_note"].split(" — ")[0]   # 3.35.2: dopo « — » ci sono gli orari (Amazon), non l'indirizzo
+        street = r"((?:VIA|VIALE|PIAZZA|CORSO|LARGO|Via|Viale|Piazza|Corso|Largo)\b.+)$"
+        m = re.search(r"\b(?:in|presso) " + street, note) or re.search(r"\b" + street, note)
+        qs.append({"q": (m.group(1) if m else note) + ", Italia", "label": s["pickup_note"], "kind": "pickup"})
     elif s.get("dest"):
         qs.append({"q": s["dest"] + ", Italia", "label": s["dest"], "kind": "dest"})
     return qs
@@ -412,6 +415,9 @@ def summary(persons):
 def qr_image(s):
     """(byte, tipo) del QR di ritiro: generato dal testo (BRT, o letto dall'immagine) oppure l'immagine originale dell'email
     (Poste, InPost), presa dal file della posta in sola lettura e solo sotto la cartella della posta."""
+    if s.get("qr_text") and BC.BARCODE_FORMAT.get(s.get("carrier", "")) == "code128":   # 3.35.2: Amazon, come nell'email
+        from bridge import code128
+        return code128.svg(s["qr_text"]).encode(), "image/svg+xml"
     if s.get("qr_text"):
         import io, qrcode, qrcode.image.svg
         buf = io.BytesIO()

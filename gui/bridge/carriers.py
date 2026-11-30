@@ -64,7 +64,11 @@ CARRIERS = {
         "name": "Vinted Go", "domains": ("vintedgo.com",), "names": (r"\bVinted Go\b",),
         "tracking": (r"\b(VG[0-9A-Z]{8,20})\b",), "link_hosts": ("vintedgo.com",),
     },
+    # Amazon: solo i pacchi da ritirare a un punto (parsers.parse_amazon_pickup), mai riconosciuto per dominio o per nome.
+    # Tracking = numero d'ordine + shipmentId del link «Traccia il pacco» (un ordine può avere più pacchi)
+    "amzlit": {"name": "Amazon", "domains": (), "names": (), "tracking": (), "link_hosts": ()},
 }
+BARCODE_FORMAT = {"amzlit": "code128"}   # formato del codice dell'email, se non è un QR (Amazon: Code 128 col codice di ritiro)
 
 # pagine pubbliche di tracking, nei formati che i corrieri stessi usano nelle loro email (mai inventati):
 # GLS «Traccia la tua spedizione» = tracktraceuser/<sede>/<numero> (porta al track & trace pubblico, verificato il 30/11/2026)
@@ -77,7 +81,7 @@ TRACKING_URL = {
 SITE = {"glsit": "https://www.gls-italy.com/", "bartol": "https://www.brt.it/", "it": "https://www.poste.it/",
         "inpostit": "https://inpost.it/", "ups": "https://www.ups.com/it/it", "dhl": "https://www.dhl.com/it-it/",
         "fedex": "https://www.fedex.com/it-it/", "tntit": "https://www.tnt.it/", "dpditpcode": "https://www.dpd.com/it/",
-        "vinted": "https://vintedgo.com/"}
+        "vinted": "https://vintedgo.com/", "amzlit": "https://www.amazon.it/gp/css/order-history"}
 # link delle email che CAMBIANO la consegna (conferma punto di ritiro, personalizza): mai usarli come tracking
 ACTION_LINK = re.compile(r"flexdelivery|bestshop|personaliz|conferma|reschedul|riprogramm|changedelivery|action=", re.I)
 
@@ -95,7 +99,8 @@ def tracking_url(code, number):
 FORWARDERS = ("relay.vinted.com", "vinted.it", "sendcloud.com", "sendcloud.sc", "shopifyemail.com", "shop.app",
               "ovs-email.com", "umgstores.com", "orders.apple.com", "email.apple.com", "paccofacile.it", "email.mango")
 
-# Amazon è già in Wallet da solo (richiesta di Simone del 30/11/2026): queste email non generano spedizioni
+# Amazon è già in Wallet da solo (richiesta di Simone del 30/11/2026): queste email non generano spedizioni, tranne i pacchi
+# da ritirare (pickup-point@amazon.*), di cui Wallet non mostra il codice di ritiro (Simone, 30/11/2026 pomeriggio)
 AMAZON = re.compile(r"(^|\.)amazon\.[a-z.]+$|(^|\.)amazon(ses)?\.com$|marketplace\.amazon\.")
 AMAZON_TEXT = re.compile(r"\bAMAZON EU\b|\bAmazon\.it\b|\bAmazon Logistics\b|\bda Amazon\b", re.I)
 
@@ -106,6 +111,8 @@ def normalize(code, number):
 
 def display(code, number):
     n = normalize(code, number)
+    if code == "amzlit" and len(n) > 17 and n[:17].isdigit():   # si mostra il numero d'ordine Amazon
+        return f"{n[:3]}-{n[3:10]}-{n[10:17]}"
     if code == "glsit" and len(n) >= 10 and n[:2].isalnum() and not n[:2].isdigit():
         return f"{n[:2]} {n[2:]}"
     return n

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block head %}{% if not mapkit %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endif %}{% endblock %}{% block body %}
 {# Spedizioni (3.32.0): elenco a sinistra e dettaglio a destra, come un'app di tracking (logica ricavata da Parcel, codice nostro).
-   Solo spedizioni ancora da consegnare; Amazon escluso (lo segue già Wallet). #}
-<h1 class="title">{{ _('Spedizioni') }} {{ info(_("Spedizioni in arrivo trovate nella posta copiata da iclouddr (ultimi 30 giorni), più quelle aggiunte a mano. Gli stati vengono dalle email e, per GLS, dalla pagina pubblica di tracking del corriere. Le spedizioni consegnate escono dall'elenco; Amazon non c'è perché Wallet lo segue già da solo.")) }}</h1>
+   Solo spedizioni ancora da consegnare; Amazon escluso (lo segue già Wallet) tranne i pacchi da ritirare (3.35.2). #}
+<h1 class="title">{{ _('Spedizioni') }} {{ info(_("Spedizioni in arrivo trovate nella posta copiata da iclouddr (ultimi 30 giorni), più quelle aggiunte a mano. Gli stati vengono dalle email e, per GLS, dalla pagina pubblica di tracking del corriere. Le spedizioni consegnate restano in elenco per una settimana; Amazon non c'è perché Wallet lo segue già da solo, tranne i pacchi da ritirare a un punto, che arrivano con il codice di ritiro.")) }}</h1>
 <div class="toolbar"><span class="mut">{% if st.when %}{{ _('Ultimo controllo') }}: {{ fmt_ts(st.when) }} · {{ st.imported }} {{ _('da consegnare') }}{% else %}{{ _('Primo controllo fra qualche minuto') }}{% endif %}
 {% if not can_sign %} · <span class="tag warn">{{ _('Wallet non ancora configurato') }}</span>{% endif %}{% if can_sign and st.when and not st.public_v1 %} · <span class="tag warn" title="{{ st.public_why }}">{{ _('/v1 non raggiungibile da Internet: email in attesa') }}</span>{% endif %}</span>
 <span class="row">{% if me_admin %}<a class="btn small" href="/shipments/setup">{{ icon('gear', 14) }}{{ _('Configura Wallet') }}</a>{% endif %}<form class="inline" method="post" action="/shipments/scan?person={{ person|urlencode }}"><button class="small" type="submit">{{ icon('restart', 14) }}{{ _('Controlla ora') }}</button></form></span></div>
@@ -39,9 +39,9 @@
 {% if cur.carrier_error %}<span class="tag bad" title="{{ cur.carrier_error }}">{{ _('pagina del corriere non letta') }}</span>{% endif %}</div>
 {% if cur.pickup_note %}<p class="mut" style="margin:.5rem 0 0">{{ icon('map', 14) }} {{ cur.pickup_note }}</p>{% endif %}
 {% if cur.status == 'available_for_pickup' and (cur.pickup_code or cur.qr_text or cur.qr_image) %}<div class="sh-pick">
-{% if cur.qr_text or cur.qr_image %}<img src="/shipments/{{ cur.id }}/qr" alt="{{ _('QR per il ritiro') }}" width="168" height="168">{% endif %}
+{% if cur.qr_text and cur.code_format == 'code128' %}<img class="sh-bar" src="/shipments/{{ cur.id }}/qr" alt="{{ _('Codice a barre per il ritiro') }}" height="84">{% elif cur.qr_text or cur.qr_image %}<img src="/shipments/{{ cur.id }}/qr" alt="{{ _('QR per il ritiro') }}" width="168" height="168">{% endif %}
 <div>{% if cur.pickup_code %}<div class="mut">{{ _('Codice di ritiro') }}</div><div class="sh-pin">{{ cur.pickup_code }}</div>{% endif %}
-<div class="mut">{{ _('Mostra il QR o comunica il codice al punto di ritiro.') }}{% if cur.qr_image and not cur.qr_text %} {{ _('In Wallet c\'è il codice nelle note; il QR è quello dell\'email.') }}{% endif %}</div></div></div>{% endif %}
+<div class="mut">{% if cur.code_format == 'code128' %}{{ _('Mostra il codice a barre o comunica il codice al punto di ritiro.') }}{% else %}{{ _('Mostra il QR o comunica il codice al punto di ritiro.') }}{% endif %}{% if cur.qr_image and not cur.qr_text %} {{ _('In Wallet c\'è il codice nelle note; il QR è quello dell\'email.') }}{% endif %}</div></div></div>{% endif %}
 <div class="row" style="margin-top:.8rem">
 <a class="btn small" href="{{ cur.url }}" target="_blank" rel="noopener noreferrer">{{ icon('globe', 14) }}{{ _('Pagina del corriere') }}</a>
 {% if can_sign %}<a class="btn small" href="/shipments/{{ cur.id }}/wallet">{{ icon('box', 14) }}{{ _('Aggiungi a Wallet') }}</a>{% endif %}
@@ -77,6 +77,7 @@
 .sh-more>summary{list-style:none;cursor:pointer;color:var(--acc);text-align:center;padding:12px 0;font-weight:500}
 .sh-pick{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.8rem;padding:12px;border-radius:12px;background:var(--fill)}
 .sh-pick img{background:#fff;border-radius:8px;padding:6px;image-rendering:pixelated}
+.sh-pick img.sh-bar{max-width:100%;height:84px;width:auto}
 .sh-pin{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:.08em}
 .sh-map{height:240px;margin:12px 16px;border-radius:12px;overflow:hidden}
 .leaflet-container{background:var(--fill)}
