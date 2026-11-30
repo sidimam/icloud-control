@@ -714,34 +714,55 @@ def compare(profile, kind):
                                           "detail": " · ".join(filter(None, [it.get("container"), (it.get("emails") or [""])[0], (it.get("phones") or [""])[0]]))})
         res["note"] = "Stessa persona se coincide il nome, un indirizzo email o le ultime 9 cifre di un numero di telefono. Gli account Exchange non si confrontano."
     elif kind == "events":
+        # Il telefono manda le singole occorrenze (EventKit ripete un evento ricorrente per ogni data) e tutti i calendari che vede;
+        # il NAS ha ogni evento una volta sola e solo gli account che iclouddr copia. Si confronta quindi per evento (UID) e solo
+        # sugli account e sui calendari che esistono da entrambe le parti; il resto è riassunto in `skipped`.
         t = inv.get("taken") or time.time()
         lo, hi = t - 2 * 365 * 86400, t + 365 * 86400
-        nas = [r for r in _rows("event", label, "and date between ? and ?", (lo, hi))]
-        res["nas_count"] = len(nas)
-        duid = {(it.get("uid") or "").strip() for it in items if it.get("source_type") not in ("subscribed", "birthdays")}
-        dtitle = {(_norm(it.get("title")), int((it.get("start") or 0) // 60)) for it in items}
-        nuid = set()
-        for r in nas:
-            uid = r["path"].split("#")[1] if "#" in r["path"] else ""
-            nuid.add(uid)
-            if uid in duid or (_norm(r["title"]), int((r.get("date") or 0) // 60)) in dtitle:
+        allrows = _rows("event", label)
+        nas_accounts = {_norm(r.get("account")) for r in allrows}
+        nas_cals = {_norm(_x(r).get("calendar")) for r in allrows}
+        skipped = {}
+        dev = {}
+        for it in items:
+            st, src, cal = it.get("source_type"), it.get("source") or "", it.get("calendar") or ""
+            why = ("compleanni" if st == "birthdays" else "calendari a cui sei iscritto" if st == "subscribed"
+                   else "account non copiato sul NAS" if _norm(src) not in nas_accounts
+                   else "calendario che il NAS non ha" if _norm(cal) not in nas_cals else "")
+            if why:
+                skipped.setdefault(f"{why}: {cal} ({src})", set()).add((it.get("uid") or "").strip() or it.get("id"))
+                continue
+            k = (it.get("uid") or "").strip() or it.get("id")
+            if k not in dev or (it.get("start") or 0) < (dev[k].get("start") or 0):
+                dev[k] = it          # una voce per evento: la prima occorrenza
+        uid_of = lambda r: r["path"].split("#")[1] if "#" in r["path"] else r["path"]
+        nuid = {uid_of(r) for r in allrows}
+        ntitle = {(_norm(r["title"]), int((r.get("date") or 0) // 60)) for r in allrows}
+        win = [r for r in allrows if r.get("date") and lo <= r["date"] <= hi]
+        win_uids = {}
+        for r in win:
+            win_uids.setdefault(uid_of(r), r)
+        res["device_count"] = len(dev)
+        res["nas_count"] = len(win_uids)
+        dtitle = {(_norm(it.get("title")), int((it.get("start") or 0) // 60)) for it in dev.values()}
+        for uid, r in win_uids.items():
+            if uid in dev or (_norm(r["title"]), int((r.get("date") or 0) // 60)) in dtitle:
                 continue
             x = _x(r); ref = _ref("e", r["path"]); refs[ref] = r
             res["missing_on_device"].append({"ref": ref, "title": r["title"] or "(senza titolo)", "date": r.get("date"),
                                              "detail": " · ".join(filter(None, [x.get("calendar"), r.get("account")])), "restorable": True})
-        ntitle = {(_norm(r["title"]), int((r.get("date") or 0) // 60)) for r in nas}
-        seen = set()
-        for it in items:
-            if it.get("source_type") in ("subscribed", "birthdays"):
+        for k, it in dev.items():
+            if k in nuid or (_norm(it.get("title")), int((it.get("start") or 0) // 60)) in ntitle:
                 continue
-            k = (it.get("uid") or "").strip()
-            if k in nuid or (_norm(it.get("title")), int((it.get("start") or 0) // 60)) in ntitle or k in seen:
-                continue
-            seen.add(k)
             res["missing_on_nas"].append({"id": it.get("id"), "title": it.get("title") or "?", "date": it.get("start"),
                                           "detail": " · ".join(filter(None, [it.get("calendar"), it.get("source")]))})
         res["missing_on_device"].sort(key=lambda x: -(x["date"] or 0))
-        res["note"] = "Finestra da 2 anni fa a 1 anno avanti. Stesso evento se coincide l'UID, o titolo e ora d'inizio. Calendari a cui si è iscritti e compleanni esclusi."
+        res["missing_on_nas"].sort(key=lambda x: -(x["date"] or 0))
+        res["skipped"] = [{"what": k, "count": len(v)} for k, v in sorted(skipped.items(), key=lambda kv: -len(kv[1]))]
+        res["counts"]["occurrences"] = len(items)
+        res["note"] = ("Un evento ricorrente conta una volta sola. Finestra da 2 anni fa a 1 anno avanti; stesso evento se coincide l'UID, "
+                       "o titolo e ora d'inizio. Non si confrontano compleanni, calendari a cui sei iscritto e account o calendari che "
+                       "iclouddr non copia (elenco in «Non confrontati»).")
     elif kind == "reminders":
         nas = _rows("reminder", label)
         res["nas_count"] = len(nas)
@@ -874,8 +895,26 @@ def enroll():
 def me_():
     dev = request.dev
     ps = persons_for(dev["profile"])
-    return jsonify(profile=dev["profile"], admin=is_admin(dev["profile"]), device_id=dev["id"], person=own_person(dev["profile"]),
-                   persons=[{"name": n, "label": u.get("label", n)} for n, u in ps.items()])
+    own = own_person(dev["profile"])
+    return jsonify(profile=dev["profile"], admin=is_admin(dev["profile"]), device_id=dev["id"], person=own,
+                   persons=[{"name": n, "label": u.get("label", n)} for n, u in ps.items()],
+                   accounts=nas_accounts(own) if own else {})
+
+
+def nas_accounts(name):
+    """Account che iclouddr copia per la persona, per tipo (es. {"events": ["iCloud"], "contacts": ["iCloud", "Gmail"]}):
+    l'app manda solo questi, così calendari e contatti di lavoro non arrivano al NAS."""
+    out = {}
+    try:
+        con = A.SI.connect()
+        try:
+            for kind, key in (("event", "events"), ("contact", "contacts"), ("reminder", "reminders")):
+                out[key] = sorted({r[0] for r in con.execute("select distinct account from items where kind=? and person=?", (kind, label_of(name))) if r[0]})
+        finally:
+            con.close()
+    except Exception:   # noqa: BLE001
+        pass
+    return out
 
 
 @api.get("/v1/status")

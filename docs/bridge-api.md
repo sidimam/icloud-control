@@ -37,7 +37,9 @@ Il codice vale una volta sola; 10 tentativi sbagliati in 10 minuti per IP → `4
 
 ## Profilo e stato
 
-`GET /me` → `{"profile", "admin", "device_id", "person": "<nome utente iCloud del profilo o null>", "persons": [{"name", "label"}]}`
+`GET /me` → `{"profile", "admin", "device_id", "person": "<nome utente iCloud del profilo o null>", "persons": [{"name", "label"}]}, "accounts": {"events": ["iCloud"], "contacts": ["Gmail", "iCloud"], "reminders": ["iCloud"]}}`
+(`accounts` = account che iclouddr copia per la persona: l'app manda solo calendari e liste di questi account, per nome della
+sorgente; i calendari di lavoro restano sul telefono.)
 (`persons` = quelle che il profilo può vedere: tutte per un amministratore, altrimenti solo la propria).
 
 `GET /status` →
@@ -117,6 +119,10 @@ iCloud Control conserva le fotografie in `/app/state/bridge/casa/` (gzip), una o
  "note": "<come è stato fatto il confronto>"}
 ```
 Al più 500 voci per elenco (`"truncated": true` se sono di più). Le foto non si ripristinano dal telefono (`restorable: false`).
+
+Eventi: il telefono manda una voce per evento (la prima occorrenza di un ricorrente) e niente compleanni né calendari a cui si è
+iscritti. Il server confronta per UID solo gli account e i calendari che esistono anche sul NAS; il resto finisce in
+`"skipped": [{"what": "account non copiato sul NAS: Lavoro (Exchange)", "count": 1815}]`; `counts.occurrences` = voci ricevute.
 
 ## Ripristino selettivo
 
