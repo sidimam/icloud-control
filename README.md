@@ -12,6 +12,7 @@ resto della casa. Gestisce due famiglie di container:
 > *iCloud Dashboard* (fino al 12/11/2026). GitHub reindirizza i vecchi nomi. Dalla 3.22 il repository è `sidimam/icloud-control`,
 > l'immagine `ghcr.io/sidimam/icloud-control`, il container `icloud-control`, l'appdata `/mnt/user/appdata/icloud-control`.
 > Il progetto per posta, calendario, contatti, note e ricerca globale è in RepoCasa (`docs/progetti/icloud-completo.html`).
+> Valutazione dei framework Apple (HealthKit, HomeKit, PhotoKit…) e dell'app iPhone di collegamento: [`docs/apple-kits-valutazione.md`](docs/apple-kits-valutazione.md) (fase 1, 30/11/2026).
 
 ## Il problema
 
