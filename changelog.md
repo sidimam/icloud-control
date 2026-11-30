@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.8: `/v1/log` salva anche i corpi che non riconosce e, se il corpo è vuoto, le intestazioni di lunghezza
+  (bridge 0.5.2).
+  - **Perché:** dopo la 3.34.7 un corpo chunked mandato da Internet ancora si perdeva, mentre dentro il container veniva
+    salvato. Il problema è fra il tunnel e il server.
+  - **Prossimo passo:** il prossimo messaggio di Wallet dirà in che forma arriva.
+  - **File:** `gui/wallet_orders/webservice.py` e le FONTE.txt.
 - 3.34.7: il web service Wallet legge anche i corpi senza Content-Length (bridge 0.5.1, `392f38a`).
   - **Cosa si è visto:** dopo ogni push APNs Wallet chiama `POST /v1/log` per segnalare un errore, ma attraverso il tunnel
     Cloudflare il corpo arriva a blocchi («chunked») e andava perso. La tabella `wallet_logs` restava vuota.

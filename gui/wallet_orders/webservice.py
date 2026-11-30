@@ -193,11 +193,18 @@ class WebService:
         if p == ["log"] and method == "POST":
             raw = self._body(env)   # troppo grande → 400 (fuori dal try sotto)
             try:
-                logs = json.loads(raw or b"{}").get("logs", [])
-            except (ValueError, AttributeError):
-                logs = []
-            if isinstance(logs, list):
+                data = json.loads(raw or b"{}")
+            except ValueError:
+                data = None
+            logs = data.get("logs") if isinstance(data, dict) else None
+            if isinstance(logs, list) and logs:
                 self.store.log([str(x) for x in logs])
+            elif raw:   # 0.5.2: forma inattesa → si tiene il corpo (troncato) per capire cosa manda Wallet
+                self.store.log(["[corpo non riconosciuto] " + raw[:800].decode("utf-8", "replace")])
+            else:        # 0.5.2: corpo vuoto → come è arrivata la richiesta (lunghezza, codifica, client)
+                self.store.log([f"[corpo vuoto] Content-Length={env.get('CONTENT_LENGTH')!r} "
+                                f"Transfer-Encoding={env.get('HTTP_TRANSFER_ENCODING')!r} "
+                                f"User-Agent={(env.get('HTTP_USER_AGENT') or '')[:80]!r}"])
             return _resp(start, "200 OK")
         if len(p) >= 4 and p[0] == "devices" and p[2] == "registrations":
             dev, otid = p[1], p[3]
