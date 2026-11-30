@@ -8,7 +8,7 @@
 
 ### 0.6.0 — Amazon: pacchi da ritirare con codice e codice a barre
 - **Perché:** Simone: «poi avevo detto che amazon non va monitorato ma invece ci sono delle spedizioni che hanno bisogno di un
-  QR code o pin per essere ritirate e wallet non lo presenta». In Wallet, l'ordine Amazon «Trovato in Mail» (JETech, pronto
+  QR code o pin per essere ritirate e wallet non lo presenta». In Wallet, l'ordine Amazon «Trovato in Mail» (pronto
   per il ritiro) non aveva né codice né codice a barre.
 - **Cosa:**
   - `bridge/parsers.py`: `parse_amazon_pickup`, solo per il mittente `pickup-point@amazon.*`.
@@ -24,9 +24,9 @@
   - Testo della pagina `/poc/proposals`.
 - **Provato:**
   - `tests/test_parsers.py` (11), `test_wallet_orders.py` (18) e `test_sync.py` (5) ok, con dati inventati.
-  - Scansione vera (`poc/remote_scan.py`, 30 giorni, 310 candidati): 8 pacchi Amazon. Uno è da ritirare (JETech, codice e
+  - Scansione vera (`poc/remote_scan.py`, 30 giorni, 310 candidati): 8 pacchi Amazon. Uno è da ritirare (codice e
     Code 128 uguali, entro il 14/12, PuntoPoste con orari); 7 sono ritirati e quindi non vengono importati.
-  - I Code 128 disegnati da `code128.widths` (K2PBY2, 7BZRVV, 3ZAI5O, testo con punteggiatura) letti da libzbar nel container
+  - I Code 128 disegnati da `code128.widths` (i codici delle email vere e un testo con punteggiatura) letti da libzbar nel container
     come CODE128 con lo stesso testo.
 - **Documenti:** README, `docs/decisions.md` (D10), `docs/ingestion.md`, `docs/spedizioni-tab.md`.
 

@@ -5,6 +5,9 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Changelog senza dati veri** (il repository è pubblico): nelle voci della 3.35.2 qui e in `docs/wallet/changelog-bridge.md`
+  i codici di ritiro Amazon veri e il nome del prodotto sono sostituiti da descrizioni generiche. Erano pacchi già
+  ritirati; i commit precedenti restano nella storia git, che non viene riscritta.
 - **Wallet Shipment Bridge unito in iCloud Control** (Simone: «ma lo shipment bridge non è dentro icloud control? perche hai
   fatto una repo a parte?» → «unisci»). Finora `gui/bridge/` e `gui/wallet_orders/` erano una copia del repository privato
   `sidimam/wallet-shipment-bridge` (script di sincronizzazione; due copie, e la 3.34.3 ne aveva annullata una correzione).
@@ -20,13 +23,13 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   `test_sync` 5 ok, `test_wallet_orders` 18 ok. Il repository privato è archiviato (sola lettura, con un avviso nel README).
 - **3.35.2 in produzione** (codice nel commit `a7d0449`): build Actions ok, container aggiornato, etichetta di revisione
   `a7d0449`, `/healthz` ok.
-  - Primo giro: «4 da consegnare, 1 cambiate, email 1». Il pacco Amazon JETech da ritirare è entrato e il `.order` è
+  - Primo giro: «4 da consegnare, 1 cambiate, email 1». Il pacco Amazon da ritirare è entrato e il `.order` è
     stato mandato a Simone.
-  - Ordine Wallet costruito e validato: ritiro «PuntoPoste TABACCHERIA…», `barcode` code128 «K2PBY2», note con termine e
+  - Ordine Wallet costruito e validato: ritiro al punto PuntoPoste, `barcode` code128 col codice di ritiro, note con termine e
     orari.
-  - Pagina Spedizioni (client di prova nel container, da amministratore): codice a barre, codice K2PBY2, punto e «Ritiro
+  - Pagina Spedizioni (client di prova nel container, da amministratore): codice a barre, codice di ritiro, punto e «Ritiro
     entro 14/12».
-  - L'SVG di `/shipments/4/qr`, rasterizzato, è letto da libzbar come CODE128 «K2PBY2».
+  - L'SVG di `/shipments/4/qr`, rasterizzato, è letto da libzbar come CODE128 con il codice di ritiro.
 - **3.35.2: Amazon, pacchi da ritirare con codice e codice a barre** (Simone: «poi avevo detto che amazon non va monitorato ma
   invece ci sono delle spedizioni che hanno bisogno di un QR code o pin per essere ritirate e wallet non lo presenta»).
   - **Bridge 0.6.0 (`7e8e11a`)**, copiato con `sync_to_icloud_control.sh` in `gui/bridge` e `gui/wallet_orders`:
@@ -40,7 +43,7 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     - testo informativo aggiornato (consegnate in vista una settimana, eccezione Amazon); README.
   - **Provato:**
     - prove del bridge ok;
-    - scansione vera dei 30 giorni: 1 pacco Amazon da ritirare (JETech, codice K2PBY2 = Code 128 dell'email) e 7 già
+    - scansione vera dei 30 giorni: 1 pacco Amazon da ritirare (codice di ritiro = Code 128 dell'email) e 7 già
       ritirati non importati;
     - Code 128 disegnati letti da libzbar nel container;
     - template compilato da Jinja nel container;
