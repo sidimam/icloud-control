@@ -26,6 +26,17 @@ STATES = tuple(STATUS_MAP)
 STALE_DAYS = {"label_created": 21, "in_transit": 21, "exception": 14, "out_for_delivery": 2, "available_for_pickup": 10}
 
 
+KEEP_DAYS = 7   # giorni in cui una spedizione consegnata resta in vista (Wallet e scheda)
+
+
+def recently_delivered(sh, now=None):
+    """Consegnata da meno di KEEP_DAYS giorni (e non chiusa a mano o già chiusa in Wallet)."""
+    import time
+    now = now or time.time()
+    return sh.get("status") == "delivered" and not sh.get("wallet_closed") and \
+        now - (sh.get("delivered_at") or sh.get("updated_at") or 0) < KEEP_DAYS * 86400
+
+
 def proposable(sh, now=None):
     """(True, "") se va proposta in Wallet; altrimenti (False, motivo)."""
     import time
@@ -136,7 +147,9 @@ def public_url(sh):
 
 
 def _with_order(sh, cfg, f):
-    closed = sh.get("status") == "delivered"
+    # consegnata: l'ordine resta «aperto» (in primo piano in Wallet, con la spedizione «Consegnato») per KEEP_DAYS giorni,
+    # poi sync.close_delivered lo segna «wallet_closed» e diventa «completato» (Wallet lo sposta nello storico) — Simone, 30/11/2026
+    closed = sh.get("status") in ("delivered", "returned") and bool(sh.get("wallet_closed"))
     pub = public_url(sh)
     order = {
         "schemaVersion": 1,

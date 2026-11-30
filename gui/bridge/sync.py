@@ -60,6 +60,19 @@ def import_scan(store, res):
     return n, skipped, changed
 
 
+def close_delivered(store, now=None):
+    """Consegnate da più di KEEP_DAYS giorni: l'ordine Wallet diventa «completato» (un ultimo aggiornamento, poi più nulla).
+    Ritorna gli orderIdentifier cambiati, a cui mandare il push."""
+    now = now or time.time()
+    changed = []
+    for s in store.shipments():
+        if s["status"] in ("delivered", "returned") and not s.get("wallet_closed") and \
+                now - (s.get("delivered_at") or s.get("updated_at") or 0) >= model.KEEP_DAYS * 86400:
+            store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"], wallet_closed=True)
+            changed.append(s["order_identifier"])
+    return changed
+
+
 def decode_qr(store, root, log=None):
     """QR allegati come immagine (Poste, InPost) → testo del QR, se c'è zbarimg. Solo file sotto root (la posta). Ritorna gli
     orderIdentifier cambiati (il QR entra nell'ordine Wallet)."""

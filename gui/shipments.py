@@ -214,7 +214,7 @@ def run_once(person_container, index, log=print, persons=None):
         t0 = time.time()
         res = BS.scan(ROOT, int(conf()["days"]), persons, None, log=open(os.devnull, "w"), index=index)
         n, skipped, ch1 = BSY.import_scan(store, res)
-        ch2 = BSY.refresh_carriers(store, log=log) + BSY.decode_qr(store, ROOT, log)   # 3.32.3: QR di ritiro dalle immagini
+        ch2 = BSY.refresh_carriers(store, log=log) + BSY.decode_qr(store, ROOT, log) + BSY.close_delivered(store)   # 3.34.6: chiusura dopo 7 giorni
         pushed = []
         if ready():
             for oid in sorted(set(ch1 + ch2)):
@@ -271,10 +271,12 @@ def visible(persons):
     """Spedizioni delle persone visibili, non consegnate e non tolte (solo quelle da consegnare)."""
     out = []
     for s in store.shipments():
-        if s["person"] not in persons or s.get("hidden") or s["status"] in ("delivered", "returned"):
+        if s["person"] not in persons or s.get("hidden") or s["status"] == "returned":
+            continue
+        if s["status"] == "delivered" and not model.recently_delivered(s):   # 3.34.6: consegnate in vista per una settimana
             continue
         ok, why = model.proposable(s)
-        s["stale"] = "" if ok else why
+        s["stale"] = "" if ok or s["status"] == "delivered" else why
         s["name"] = display_name(s)
         s["color"] = STATUS_COLOR.get(s["status"], "var(--mut)")
         s["label"] = STATUS_LABEL.get(s["status"], s["status"])

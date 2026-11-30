@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.6: **spedizioni consegnate in vista per una settimana** (richiesta: «le spedizioni consegnate… dovrebbero restare almeno
+  1 settimana»).
+  - **Wallet:** l'ordine resta «aperto», con la spedizione «Consegnato», per 7 giorni, poi diventa «completato» con un
+    ultimo push (`close_delivered` nel ciclo).
+  - **Scheda Spedizioni:** mostra le consegnate degli ultimi 7 giorni.
+  - Bridge 0.5.0 (`f6fe32a`).
+  - **Osservato:** alle 11:48 e alle 11:50 APNs ha accettato i push per i due ordini GLS consegnati (200, anche con
+    `apns-push-type: background` e priorità 5), ma Wallet non ha richiesto l'ordine aggiornato: sul telefono è ancora
+    «Arriva oggi». Da indagare.
 - **3.34.5: il log pubblico di Wallet non fa più crescere il database** (copia di wallet-shipment-bridge 0.4.3 `f1e3ead`;
   `gui/wallet_orders/store.py`, FONTE.txt). Dopo la domanda di Simone sulla sicurezza dell'eccezione WAF per `/v1`:
   `POST /v1/log` è l'unico endpoint che scrive senza token (lo vuole Apple) e salvava tutto per sempre in `wallet_logs`;
