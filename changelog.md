@@ -28,6 +28,8 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   Provato con il client di test su una copia dello stato: Simone 123.585 foto (3.561 + 120.024 di Famiglia), 597,4 GB;
   Daniela 3.556, Maria 30.399, Sofia 32.124 e vista unica 189.664 come prima. Commit solo delle righe di `home()`: in
   `gui/app.py` c'era anche il lavoro in corso della sessione Spedizioni (Apple Mappe), rimasto fuori.
+  **In produzione** (commit `87613b6`, tag v3.34.2, `update_container`): nel container vero Simone 123.585 / 597,4 GB, gli
+  altri e la vista unica come sopra, `/healthz` 200, nessun errore nel log.
 - 3.34.1: **QR di ritiro di Poste e InPost letti davvero, mappa senza chiave** (richieste: «si a zbar»; screenshot della mappa
   con «API KEY REQUIRED»).
   - **zbar:** pacchetto `zbar` nell'immagine. Il bridge 0.4.2 (`7c7b126`) usa `libzbar` via ctypes con i pixel ricavati
