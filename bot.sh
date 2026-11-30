@@ -2,17 +2,27 @@
 # iCloud Control (ex icloud-dispatcher): un solo bot Telegram di casa per il rinnovo 2FA Apple dei container iCloud:
 #   • boredazfcuk/icloudpd  (foto)          → tipo "icloudpd"   : expect /opt/authenticate.exp + /tmp/icloudpd/expect_input.txt
 #   • mandarons/icloud-drive (iCloud Drive) → tipo "iclouddrive": `icloud --username … --session-directory` con il codice via FIFO
-# Comandi accettati SOLO dalle chat in ALLOWED_CHATS (chat privata di Simone e gruppo di famiglia):
-#   #sofia auth        → avvia la riautenticazione del container di "sofia" (Apple manda il codice ai dispositivi dell'account)
-#   #sofia 123456      → consegna il codice al container
+# Comandi accettati SOLO dalle chat ammesse (di solito la chat privata dell'amministratore e un gruppo di casa):
+#   #luca auth         → avvia la riautenticazione del container di "luca" (Apple manda il codice ai dispositivi dell'account)
+#   #luca 123456       → consegna il codice al container
 #   #stato             → giorni rimanenti del cookie di fiducia Apple di ogni container
-#   #sofia log         → ultime righe utili del log del container (senza gli errori innocui ripetuti)
-#   #sofia riavvia | ferma | avvia → azioni rapide sul container (il riavvio fa partire subito un giro)
+#   #luca log          → ultime righe utili del log del container (senza gli errori innocui ripetuti)
+#   #luca riavvia | ferma | avvia → azioni rapide sul container (il riavvio fa partire subito un giro)
 #   #aiuto             → elenco comandi
-# Utenti, container, tipo e alias stanno in config.json (condiviso con la GUI). Richiede TELEGRAM_TOKEN e ALLOWED_CHATS.
+# Utenti, container, tipo e alias stanno in config.json (condiviso con la GUI). Token e chat ammesse: variabili TELEGRAM_TOKEN e
+# ALLOWED_CHATS del template oppure, dalla 3.33.0, il file state/telegram.json scritto dalla procedura guidata. Senza token il
+# bot aspetta (controlla ogni 30 secondi) e la GUI funziona lo stesso.
 set -u
-API="https://api.telegram.org/bot${TELEGRAM_TOKEN}"
-STATE=/app/state; mkdir -p "$STATE"; OFF="$STATE/offset"; [ -f "$OFF" ] || echo 0 > "$OFF"
+STATE="${APP_DIR:-/app}/state"; mkdir -p "$STATE"; OFF="$STATE/offset"; [ -f "$OFF" ] || echo 0 > "$OFF"
+ENV_TOKEN=${TELEGRAM_TOKEN:-}; ENV_CHATS=${ALLOWED_CHATS:-}; TGF="$STATE/telegram.json"
+tg_load(){ TELEGRAM_TOKEN=$ENV_TOKEN; ALLOWED_CHATS=$ENV_CHATS
+  if [ -z "$TELEGRAM_TOKEN" ] && [ -f "$TGF" ] && [ "$(jq -r '.pending // false' "$TGF" 2>/dev/null)" != true ]; then TELEGRAM_TOKEN=$(jq -r '.token // ""' "$TGF" 2>/dev/null); fi
+  [ -z "$ALLOWED_CHATS" ] && [ -f "$TGF" ] && ALLOWED_CHATS=$(jq -r '.allowed // ""' "$TGF" 2>/dev/null)
+  API="https://api.telegram.org/bot${TELEGRAM_TOKEN}"; }
+tg_load
+[ -n "$TELEGRAM_TOKEN" ] || echo "$(date '+%F %T') bot Telegram non configurato: lo si collega dalla procedura guidata (o con TELEGRAM_TOKEN); aspetto"
+until [ -n "$TELEGRAM_TOKEN" ]; do sleep 30; tg_load; done
+LAST_TOKEN=$TELEGRAM_TOKEN
 CFG="${APP_DIR:-/app}/config.json"
 declare -A C T A U   # C[nome]=container  T[nome]=tipo  A[nome]=apple id  U[alias]=nome
 load_cfg(){ C=(); T=(); A=(); U=()
@@ -50,6 +60,9 @@ days(){ if [ "${T[$1]}" = iclouddrive ]; then d_days "${C[$1]}"; else p_days "${
 ok(){ if [ "${T[$1]}" = iclouddrive ]; then d_ok "${C[$1]}"; else p_ok "${C[$1]}"; fi; }
 log "avvio; chat ammesse: ${ALLOWED_CHATS}; utenti: ${NAMES}"
 while true; do
+  tg_load   # chat ammesse o token cambiati dalla GUI valgono subito; un bot nuovo riparte dal suo primo messaggio
+  if [ "$TELEGRAM_TOKEN" != "$LAST_TOKEN" ]; then echo 0 > "$OFF"; LAST_TOKEN=$TELEGRAM_TOKEN; log "token del bot cambiato"; fi
+  [ -n "$TELEGRAM_TOKEN" ] || { sleep 30; continue; }
   OFFSET=$(( $(cat "$OFF") + 1 ))
   R=$(curl -s --max-time 70 "$API/getUpdates" -d offset="$OFFSET" -d timeout=50 -d allowed_updates='["message"]') || { sleep 5; continue; }
   echo "$R" | jq -e '.ok' >/dev/null 2>&1 || { log "risposta non valida: ${R:0:120}"; sleep 10; continue; }

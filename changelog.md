@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.32.1: **niente identificativi dei dispositivi Wallet nei log** delle richieste (`/v1/devices/<id>` diventa
+  `/v1/devices/…`, filtro sul logger `werkzeug`). In produzione con la 3.32.0, dopo il Bypass Access su `/v1` creato da
+  Simone:
+  - email con gli ordini inviate alle 09:51 (Simone 2, Sofia 1);
+  - l'iPhone di Simone ha registrato i due ordini GLS alle 09:53–09:54 (201) e li ha scaricati (200);
+  - un push di prova senza modifiche è stato accettato da APNs (200), ma Wallet non ha ricontattato il servizio entro 2
+    minuti: da verificare con il primo cambio vero (consegna GLS).
 - **Decisione annotata: scheda «Casa»** (richiesta: «annota sicuramente questo: una fotografia di Apple Casa… in un tab dentro icloud-control»). `docs/apple-kits-valutazione.md`: la fotografia di Apple Casa (stanze, accessori, scene, automazioni, collegamento alle entità di HA, differenze fra fotografie) è confermata e si vedrà in una scheda «Casa» di iCloud Control, condivisa da tutti i profili; aggiornati §0, scheda HomeKit, fase 4 del piano e domanda 6. Solo documento, nessun codice. Valutazione iniziale nel commit `7a5d9a7`.
 - 3.32.0 (commit `cfa3f87`, in produzione dal 30/11/2026 alle 10:00 circa): **scheda Spedizioni e Apple Wallet Orders**.
   - **Richieste:** «il tunnel deve vivere in icloud-control», «aggiungere un tab con le spedizioni con le stesse logiche

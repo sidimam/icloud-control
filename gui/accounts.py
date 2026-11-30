@@ -7,7 +7,8 @@ Stato in /app/state/profiles.json:
 Recupero (3.0): codici monouso generati all'attivazione del 2FA e codice a 6 cifre mandato dal bot alla chat Telegram privata
 del profilo (vedi app.py, /recover).
 Al primo avvio della 3.0 il profilo admin eredita la password della 2.x (/app/state/gui_password o GUI_PASSWORD_HASH) e vengono
-creati i profili di DEFAULT_PROFILES senza password: entrano solo dopo che un amministratore gliela imposta.
+creati i profili di GUI_PROFILES (vuota = nessuno) senza password: entrano solo dopo che un amministratore gliela imposta.
+Dalla 3.33.0 un'installazione nuova crea la password dell'admin nella procedura guidata (setup_wizard.py).
 GUI_RESET_PASSWORD reimposta la password dell'admin e gli spegne il 2FA (password o telefono persi).
 """
 import io, json, os, secrets, time
@@ -18,7 +19,7 @@ APP_DIR = os.environ.get("APP_DIR", "/app")
 FILE = os.path.join(APP_DIR, "state", "profiles.json")
 OLD_PW_FILE = os.path.join(APP_DIR, "state", "gui_password")
 ADMIN = os.environ.get("GUI_USER", "admin")
-DEFAULT_PROFILES = [p.strip() for p in os.environ.get("GUI_PROFILES", "sdimambro,dmanieri,sofdimambro,mdimambro").split(",") if p.strip()]
+DEFAULT_PROFILES = [p.strip() for p in os.environ.get("GUI_PROFILES", "").split(",") if p.strip()]   # 3.33.0: nessun profilo predefinito
 ROLES = {"admin": "Amministratore", "user": "Utente"}   # utente: vede e gestisce solo il proprio container
 ISSUER = "iCloud Control"
 

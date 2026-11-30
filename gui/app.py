@@ -7,7 +7,22 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context
 
 APP_DIR = os.environ.get("APP_DIR", "/app"); CFG = os.path.join(APP_DIR, "config.json")
-TOKEN = os.environ.get("TELEGRAM_TOKEN", ""); PORT = int(os.environ.get("GUI_PORT", "8787"))
+PORT = int(os.environ.get("GUI_PORT", "8787"))
+# Bot Telegram (facoltativo): token e chat ammesse dalle variabili del template o, dalla 3.33.0, dalla procedura guidata
+# (/app/state/telegram.json, permessi 600). Le variabili, se compilate, hanno la precedenza. bot.sh legge lo stesso file.
+TG_FILE = os.path.join(APP_DIR, "state", "telegram.json")
+def tg_conf():
+    try: d = json.load(open(TG_FILE))
+    except (FileNotFoundError, ValueError): d = {}
+    env = os.environ.get("TELEGRAM_TOKEN", "").strip()
+    return {"token": env or ("" if d.get("pending") else d.get("token", "")), "allowed": os.environ.get("ALLOWED_CHATS", "").strip() or d.get("allowed", ""),
+            "from_env": bool(env), "pending_token": d.get("token", "") if d.get("pending") else "", "bot": d.get("bot", "")}
+def tg_save(**kw):
+    try: d = json.load(open(TG_FILE))
+    except (FileNotFoundError, ValueError): d = {}
+    d.update(kw); os.makedirs(os.path.dirname(TG_FILE), exist_ok=True); tmp = TG_FILE + ".tmp"
+    json.dump(d, open(tmp, "w"), indent=1); os.chmod(tmp, 0o600); os.replace(tmp, TG_FILE)
+def tg_token(): return tg_conf()["token"]
 app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "templates"))
 # ---- accesso (3.0): profili in /app/state/profiles.json (vedi accounts.py), password + 2FA TOTP facoltativo per profilo.
 # GUI_RESET_PASSWORD, se compilata, all'avvio reimposta la password dell'admin e gli spegne il 2FA: poi va svuotata.
@@ -131,7 +146,7 @@ def account():
         elif act == "tg_send":
             chat = f.get("chat", "").strip()
             if not re.fullmatch(r"\d{4,15}", chat): flash(_("La chat privata è un numero (es. 141880239): i gruppi non vanno bene per il recupero"))
-            elif not TOKEN: flash(_("Manca il token del bot"))
+            elif not tg_token(): flash(_("Manca il token del bot"))
             else:
                 code = f"{secrets.randbelow(10**6):06d}"; session["tg_new"] = {"chat": chat, "code": code, "exp": time.time() + 600}
                 telegram(chat, f"🔐 iCloud Control: codice per collegare questa chat al profilo {name}: {code}"); flash(_("Ti ho mandato un codice su Telegram: scrivilo qui sotto"))
@@ -164,9 +179,9 @@ def recover():
     if request.method == "POST" and _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("recover.html", step="start"), 429
     if request.method == "POST" and step == "start":
         name = f.get("user", "").strip().lower(); p = accounts.get(name)
-        if p and p.get("telegram") and TOKEN:
+        if p and p.get("telegram") and tg_token():
             code = f"{secrets.randbelow(10**6):06d}"; RECOVER[name] = {"code": generate_password_hash(code), "exp": time.time() + 600, "tries": 0}
-            telegram(p["telegram"], f"🔐 iCloud Control: codice di recupero per {name}: {code} (valido 10 minuti). Se non l'hai chiesto tu, ignoralo e avvisa Simone.")
+            telegram(p["telegram"], f"🔐 iCloud Control: codice di recupero per {name}: {code} (valido 10 minuti). Se non l'hai chiesto tu, ignoralo e avvisa l'amministratore.")
         else: _fail()
         flash(_("Se il profilo ha una chat Telegram collegata, il bot ti ha appena mandato un codice.")); return render_template("recover.html", step="finish", user=name)
     if request.method == "POST" and step == "finish":
@@ -190,7 +205,7 @@ def _icloud_of(profile):
 @app.context_processor
 def page_ctx():
     from urllib.parse import urlencode
-    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "Europe/Rome"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai"}
+    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai"}
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
@@ -203,10 +218,39 @@ def inspect(c):
 def env_of(info): return dict(e.split("=", 1) for e in info["Config"]["Env"] if "=" in e)
 def mounts(info): return {m["Destination"]: m["Source"] for m in info.get("Mounts", [])}
 def conf_path(info):
-    src = mounts(info).get("/config");  # percorso host → nel nostro container è sotto /appdata
+    src = mounts(info).get("/config");  # percorso host → nel nostro container (mount di appdata)
     if not src: return None
-    p = cfg()["paths"]
-    return src.replace("/mnt/user/appdata", p["appdata"], 1) + "/icloudpd.conf"
+    return host_to_local(src) + "/icloudpd.conf"
+# ---- cartelle (3.33.0): nessun percorso di casa nel codice. iCloud Control legge i propri mount dal socket Docker (docker inspect
+# di sé stesso) e traduce da solo fra percorsi dell'host e del container: valgono sia i mount /appdata, /photos, /documents delle
+# installazioni precedenti sia il mount unico /mnt/user del template nuovo. Le destinazioni scelte nella procedura guidata stanno in
+# config.json («destinations»); senza, sono le cartelle host montate su /documents, /photos e /appdata.
+DEST_KEYS = ("documents", "photos", "appdata")
+_SELF = {"t": 0, "v": None}
+def self_mounts():
+    """[(cartella host, cartella nel container)] dei mount di iCloud Control, dalla sorgente più lunga; in cache 5 minuti."""
+    if _SELF["v"] is not None and time.time() - _SELF["t"] < 300: return _SELF["v"]
+    info = None
+    for ref in (os.environ.get("SELF_CONTAINER", ""), os.environ.get("HOST_CONTAINERNAME", ""), os.environ.get("HOSTNAME", "")):
+        if ref and not info:
+            try: info = inspect(shlex.quote(ref))
+            except Exception: info = None
+    v = sorted(((m["Source"].rstrip("/"), m["Destination"].rstrip("/")) for m in (info or {}).get("Mounts", [])
+                if m.get("Type", "bind") == "bind" and m.get("Source", "").rstrip("/") and m.get("Destination") != "/var/run/docker.sock"), key=lambda x: -len(x[0]))
+    _SELF.update(t=time.time(), v=v); return v
+def destinations():
+    """{documents, photos, appdata}: cartelle host di destinazione dei container iclouddr nuovi."""
+    c = cfg(); d = dict(c.get("destinations") or {}); p = c.get("paths", {})
+    for k in DEST_KEYS:
+        if not d.get(k):
+            loc = p.get(k, "/" + k).rstrip("/"); d[k] = next((s for s, t in self_mounts() if t == loc), "")
+    return d
+def reachable(host):
+    """True se la cartella host è dentro uno dei mount di iCloud Control (e quindi la si può creare e leggere da qui)."""
+    return bool(host) and any(host == s or host.startswith(s + "/") for s, _t in self_mounts())
+def local_root(kind):
+    """Cartella locale (nel container) di documents/photos/appdata; ripiego sui vecchi mount fissi."""
+    h = destinations().get(kind, ""); return host_to_local(h) if h and reachable(h) else cfg().get("paths", {}).get(kind, "/" + kind)
 def read_conf(path):
     d = {}
     try:
@@ -236,6 +280,7 @@ TG_PREFIX = os.environ.get("TELEGRAM_PREFIX", "ICLOUD:").strip()
 def telegram(chat, text):
     if TG_PREFIX and not text.startswith(TG_PREFIX): text = f"{TG_PREFIX} {text}"
     # shlex.quote e non json.dumps: json.dumps scriveva emoji e a capo come \ud83d… e \n letterali (visti su Telegram l'8/11/2026)
+    TOKEN = tg_token()
     if TOKEN and chat: sh(f"curl -s -X POST https://api.telegram.org/bot{TOKEN}/sendMessage -d chat_id={shlex.quote(str(chat))} --data-urlencode text={shlex.quote(text)} >/dev/null", 20)
 # ---- notifiche automatiche (2.6): chat, tipi e ore silenziose dalle variabili del template. Le risposte ai comandi del bot e della GUI
 # non passano di qui e arrivano sempre subito. Nelle ore silenziose gli avvisi si accodano in /app/state/notify_queue.json e
@@ -284,10 +329,9 @@ def send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' >> /tmp/icloudpd/expe
 
 def utype(u): return u.get("type", "icloudpd")
 def host_to_local(path):
-    """Percorso host (/mnt/user/...) → percorso dentro questo container (mount /appdata, /photos, /documents)."""
-    p = cfg()["paths"]
-    for host, local in (("/mnt/user/appdata", p["appdata"]), ("/mnt/user/media/photos", p["photos"]), ("/mnt/user/documents", p.get("documents", "/documents"))):
-        if path.startswith(host): return path.replace(host, local, 1)
+    """Percorso dell'host → percorso dentro questo container, dai mount veri (vedi self_mounts)."""
+    for host, local in self_mounts():
+        if path == host or path.startswith(host + "/"): return local + path[len(host):]
     return path
 def yaml_section_get(path, section, key, default=""):
     """Valore di `key` dentro la sezione di primo livello `section` di config.yaml (es. photos → sync_interval)."""
@@ -618,6 +662,8 @@ def _acc_from_form(f, old=None):
     if f.get("password"): a["password"] = f["password"]
     a["label"] = re.sub(r'[\\/:*?"<>|]', "_", a["label"])[:40]
     return a
+def _back(default):
+    b = request.form.get("back", ""); return b if b.startswith("/") and not b.startswith("//") else default
 @app.post("/u/<name>/accounts/add")
 def u_acc_add(name):
     u = cfg()["users"].get(name) or abort(404); accs = acc_load(u); a = _acc_from_form(request.form)
@@ -627,9 +673,9 @@ def u_acc_add(name):
     # cartella: il nome del servizio (iCloud, Gmail, Outlook); se è già usata da un altro account della persona, l'etichetta
     used = {acc_folder(x).lower() for x in accs}
     a["folder"] = ACC_FOLDERS.get(a["type"]) if ACC_FOLDERS.get(a["type"], "").lower() not in used and a["type"] in ACC_FOLDERS else a["label"]
-    if a["folder"].lower() in used: flash(_("Esiste già un account con la cartella {a0}: scegli un'altra etichetta", a0=a["folder"])); return redirect(url_for("account") + f"#acc-{name}")
+    if a["folder"].lower() in used: flash(_("Esiste già un account con la cartella {a0}: scegli un'altra etichetta", a0=a["folder"])); return redirect(_back(url_for("account") + f"#acc-{name}"))
     accs.append(a); acc_save(u, accs); _pim_kick(u)
-    flash(_("Account {a0} aggiunto: la prima sincronizzazione parte entro un minuto", a0=a["label"])); return redirect(url_for("account") + f"#acc-{name}")
+    flash(_("Account {a0} aggiunto: la prima sincronizzazione parte entro un minuto", a0=a["label"])); return redirect(_back(url_for("account") + f"#acc-{name}"))
 @app.post("/u/<name>/accounts/<aid>/save")
 def u_acc_save(name, aid):
     u = cfg()["users"].get(name) or abort(404); accs = acc_load(u)
@@ -677,34 +723,16 @@ def new():
     if request.method == "GET": return render_template("new.html", cfg=c)
     f = request.form; name = re.sub(r"[^a-z0-9-]", "", f["name"].lower()); short = re.sub(r"[^A-Za-z0-9]", "", f["short"]) or name
     return new_drive(c, f, name, short)
+def person_paths(label, short, d=None):
+    """Cartelle host di una persona nuova (struttura 5/11/2026): <documenti>/<Persona>/iCloud/{iCloud Drive, Note, Promemoria…},
+    foto in <foto>/<Persona>/iCloud/Personale, configurazione in <appdata>/iclouddr-<nome breve>."""
+    d = d or destinations(); doc = d.get("documents", "").rstrip("/")
+    return {"person": f"{doc}/{label}", "pim": f"{doc}/{label}/iCloud", "drive": f"{doc}/{label}/iCloud/iCloud Drive",
+            "photos": f"{d.get('photos', '').rstrip('/')}/{label}/iCloud/Personale", "appdata": f"{d.get('appdata', '').rstrip('/')}/iclouddr-{short.lower()}"}
 def new_drive(c, f, name, short):
-    """Nuovo container iCloud Drive (mandarons/icloud-drive): cartelle, config.yaml, template Unraid, container. Primo login manuale."""
-    apple = f["apple_id"].strip(); chat = f.get("chat_id", "").strip(); label = f.get("label", name).strip() or name
-    dest_host = (f.get("drive_dest", "") or f"/mnt/user/documents/{label}/iCloud/iCloud Drive").strip().rstrip("/")
-    photos = f.get("photos") == "on"; photos_host = (f.get("photos_dest", "") or f"/mnt/user/media/photos/{label}/iCloud/Personale").strip().rstrip("/")
-    ignore = [x.strip() for x in f.get("ignore", "").split(",") if x.strip()]
-    photos_note = f" e foto → {photos_host}" if photos else ""; photos_mount = f" -v {json.dumps(photos_host)}:/icloud/photos/personale/all" if photos else ""
-    photos_overview = f" e le foto personali in {html.escape(photos_host)}" if photos else ""
-    if not name or not apple or name in c["users"]: flash(_("Dati mancanti o nome già usato")); return redirect(url_for("new"))
-    p = c["paths"]; d = c["defaults"]; cont = f"iclouddr-{short.lower()}"; host_appdata = f"/mnt/user/appdata/{cont}"
-    # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM, come quelli di famiglia: note e promemoria in
-    # <persona>/iCloud, account collegati nella cartella della persona (la cartella che contiene «iCloud Drive»).
-    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.13")
-    # struttura (5/11/2026): documents/<Persona>/iCloud/{iCloud Drive, Note, Promemoria, Posta, Calendario, Contatti}
-    person_host = f"/mnt/user/documents/{label}"; pim_host = person_host + "/iCloud"
-    appdata = host_to_local(host_appdata); dest = host_to_local(dest_host)
-    if dest == dest_host: flash(_("La destinazione deve stare sotto /mnt/user/documents (montato in iCloud Control come /documents)")); return redirect(url_for("new"))
-    photos_local = host_to_local(photos_host) if photos else None
-    if photos and photos_local == photos_host: flash(_("La cartella foto deve stare sotto /mnt/user/media/photos (montato in iCloud Control come /photos)")); return redirect(url_for("new"))
-    for path in [appdata, dest, host_to_local(pim_host)] + ([photos_local] if photos else []):
-        os.makedirs(path, exist_ok=True); shutil.chown(path, int(d["user_id"]), int(d["group_id"]))
-    # configurazione UNICA di casa (iclouddr_config.py = sidimam/iclouddr unraid/make_config.py): uguale per tutti
-    import iclouddr_config
-    cfg_text = iclouddr_config.make(cont, label, apple, home=("Home" not in ignore))
-    if not photos: cfg_text = cfg_text.split("photos:\n")[0]
-    open(os.path.join(appdata, "config.yaml"), "w").write(cfg_text); shutil.chown(os.path.join(appdata, "config.yaml"), int(d["user_id"]), int(d["group_id"]))
-    icon = "https://raw.githubusercontent.com/sidimam/icloud-control/main/assets/icloud-drive.png"   # quadrata 256x256 (l'icona dashboard-icons è 797x512 e Unraid la deforma)
-    open(tpl_path(cont), "w").write(f"""<?xml version="1.0"?>
+    ok, msg = create_drive(c, f, name, short); flash(msg)
+    return redirect(url_for("index") if ok else url_for("new"))
+ICLOUDDR_TPL = """<?xml version="1.0"?>
 <Container version="2">
   <Name>{cont}</Name>
   <Repository>{image}</Repository>
@@ -712,32 +740,74 @@ def new_drive(c, f, name, short):
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/mandarons/icloud-docker</Support>
-  <Project>https://github.com/mandarons/icloud-docker</Project>
-  <Overview>Scarica iCloud Drive di {html.escape(label)} in {html.escape(dest_host)}{photos_overview} (solo download). Primo login: docker exec -it {cont} /bin/sh -c "su-exec abc icloud --username={apple} --session-directory=/config/session_data"</Overview>
+  <Support>https://github.com/sidimam/iclouddr</Support>
+  <Project>https://github.com/sidimam/iclouddr</Project>
+  <Overview>Scarica iCloud Drive di {label} in {drive}{photos_overview} (solo download). Primo accesso Apple dalla GUI di iCloud Control oppure dal terminale: docker exec -it {cont} accesso-apple</Overview>
   <Category>Backup: Cloud:</Category>
   <WebUI/>
   <Icon>{icon}</Icon>
   <ExtraParams>--label net.unraid.docker.managed=dockerman</ExtraParams>
-  <Config Name="Config" Target="/config" Default="{host_appdata}" Mode="rw" Description="config.yaml, sessione 2FA, log" Type="Path" Display="always" Required="true" Mask="false">{host_appdata}</Config>
-  <Config Name="iCloud Drive" Target="/icloud/drive" Default="{html.escape(dest_host)}" Mode="rw" Description="Destinazione dei file" Type="Path" Display="always" Required="true" Mask="false">{html.escape(dest_host)}</Config>
+  <Config Name="Config" Target="/config" Default="{appdata}" Mode="rw" Description="config.yaml, sessione 2FA, log" Type="Path" Display="always" Required="true" Mask="false">{appdata}</Config>
+  <Config Name="iCloud Drive" Target="/icloud/drive" Default="{drive}" Mode="rw" Description="Destinazione dei file" Type="Path" Display="always" Required="true" Mask="false">{drive}</Config>
   <Config Name="Config file" Target="ENV_CONFIG_FILE_PATH" Default="/config/config.yaml" Mode="" Description="Senza questa variabile l'app legge /app/config.yaml" Type="Variable" Display="advanced" Required="true" Mask="false">/config/config.yaml</Config>
-  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{d["user_id"]}</Config>
-  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{d["group_id"]}</Config>
-  <Config Name="TZ" Target="TZ" Default="Europe/Rome" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{d["tz"]}</Config>
-  <Config Name="Note, promemoria (PIM)" Target="/icloud/pim" Default="{html.escape(pim_host)}" Mode="rw" Description="Modulo PIM: Note/ (HTML) e Promemoria/ (JSON e testo), sola lettura da iCloud" Type="Path" Display="always" Required="false" Mask="false">{html.escape(pim_host)}</Config>
-  <Config Name="Cartella della persona (account collegati)" Target="/icloud/persona" Default="{html.escape(person_host)}" Mode="rw" Description="Posta, calendari e contatti degli account collegati: una sottocartella per account" Type="Path" Display="always" Required="false" Mask="false">{html.escape(person_host)}</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{uid}</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{gid}</Config>
+  <Config Name="TZ" Target="TZ" Default="{tz}" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">{tz}</Config>
+  <Config Name="Note, promemoria (PIM)" Target="/icloud/pim" Default="{pim}" Mode="rw" Description="Modulo PIM: Note/ (HTML) e Promemoria/ (JSON e testo), sola lettura da iCloud" Type="Path" Display="always" Required="false" Mask="false">{pim}</Config>
+  <Config Name="Cartella della persona (account collegati)" Target="/icloud/persona" Default="{person}" Mode="rw" Description="Posta, calendari e contatti degli account collegati: una sottocartella per account" Type="Path" Display="always" Required="false" Mask="false">{person}</Config>
   <Config Name="PIM attivo" Target="PIM_ENABLED" Default="1" Mode="" Description="0 = solo iclouddr originale" Type="Variable" Display="always" Required="false" Mask="false">1</Config>
   <Config Name="PIM ogni (secondi)" Target="PIM_INTERVAL" Default="86400" Mode="" Description="intervallo fra un giro e l altro di note e promemoria" Type="Variable" Display="advanced" Required="false" Mask="false">86400</Config>
   <Config Name="Contatti ogni (secondi)" Target="PIM_CONTACTS_INTERVAL" Default="86400" Mode="" Description="intervallo fra un giro e l altro dei contatti" Type="Variable" Display="advanced" Required="false" Mask="false">86400</Config>
-""" + (f'''  <Config Name="Foto personali" Target="/icloud/photos/personale/all" Default="{html.escape(photos_host)}" Mode="rw" Description="Libreria PrimarySync, cartelle %Y/%m" Type="Path" Display="always" Required="false" Mask="false">{html.escape(photos_host)}</Config>
-''' if photos else "") + """</Container>
-""")
-    rc, out, err = sh(f"docker run -d --name {cont} --restart unless-stopped --label net.unraid.docker.managed=dockerman -e PUID={d['user_id']} -e PGID={d['group_id']} -e TZ={d['tz']} -e ENV_CONFIG_FILE_PATH=/config/config.yaml -v {host_appdata}:/config -v {json.dumps(dest_host)}:/icloud/drive{photos_mount} -v {json.dumps(pim_host)}:/icloud/pim -v {json.dumps(person_host)}:/icloud/persona -e PIM_ENABLED=1 --label net.unraid.docker.icon={icon} {image}", 180)
-    if rc != 0: flash(_("docker run fallito: {a0}", a0=err[-300:])); return redirect(url_for("new"))
-    c["users"][name] = {"type": "iclouddrive", "container": cont, "label": label, "chat_id": chat, "apple_id": apple}; c["aliases"][short.lower() + "-drive"] = name; save(c)
-    flash(_("{a0} creato. Primo login Apple dal terminale di Unraid: docker exec -it {a1} /bin/sh -c \"su-exec abc icloud --username={a2} --session-directory=/config/session_data\" — password, codice, y al keyring. Poi #{a3} auth / #{a4} 123456 funzionano dal bot.", a0=cont, a1=cont, a2=apple, a3=name, a4=name))
-    return redirect(url_for("index"))
+{photos_cfg}</Container>
+"""
+ICLOUDDR_TPL_PHOTOS = """  <Config Name="Foto personali" Target="/icloud/photos/personale/all" Default="{photos}" Mode="rw" Description="Libreria PrimarySync, cartelle %Y/%m" Type="Path" Display="always" Required="false" Mask="false">{photos}</Config>
+"""
+def create_drive(c, f, name, short):
+    """Nuovo container iclouddr (mandarons/icloud-drive + modulo PIM): cartelle, config.yaml, template Unraid, container.
+    Ritorna (riuscito, messaggio). Il primo accesso Apple si fa dalla GUI (procedura guidata o scheda della persona) o dal terminale."""
+    apple = f.get("apple_id", "").strip(); chat = f.get("chat_id", "").strip()
+    label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "", f.get("label", name)).strip(" .") or name
+    if not name or not short or not apple or name in c["users"]: return False, _("Dati mancanti o nome già usato")
+    pp = person_paths(label, short); d = c.get("defaults", {}); uid, gid = int(d.get("user_id", 99)), int(d.get("group_id", 100))
+    tz = os.environ.get("TZ") or d.get("tz") or "UTC"
+    dest_host = (f.get("drive_dest", "") or pp["drive"]).strip().rstrip("/")
+    photos = f.get("photos") == "on"; photos_host = (f.get("photos_dest", "") or pp["photos"]).strip().rstrip("/")
+    ignore = [x.strip() for x in f.get("ignore", "").split(",") if x.strip()]
+    cont = f"iclouddr-{short.lower()}"; host_appdata = pp["appdata"]
+    if inspect(shlex.quote(cont)): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
+    # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM: note e promemoria in <persona>/iCloud, account collegati
+    # nella cartella della persona.
+    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.14")
+    person_host = pp["person"]; pim_host = pp["pim"]
+    for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
+        if not h.startswith("/") or not reachable(h):
+            return False, _("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=h or "—", a1=", ".join(s for s, _t in self_mounts()) or "—")
+    appdata = host_to_local(host_appdata)
+    for path in [appdata, host_to_local(dest_host), host_to_local(pim_host)] + ([host_to_local(photos_host)] if photos else []):
+        os.makedirs(path, exist_ok=True)
+        try: shutil.chown(path, uid, gid)
+        except (LookupError, OSError): pass
+    # configurazione unica (iclouddr_config.py = sidimam/iclouddr unraid/make_config.py): uguale per tutti
+    import iclouddr_config
+    cfg_text = iclouddr_config.make(cont, label, apple, ignore=ignore)
+    if not photos: cfg_text = cfg_text.split("photos:\n")[0]
+    open(os.path.join(appdata, "config.yaml"), "w").write(cfg_text)
+    try: shutil.chown(os.path.join(appdata, "config.yaml"), uid, gid)
+    except (LookupError, OSError): pass
+    icon = "https://raw.githubusercontent.com/sidimam/icloud-control/main/assets/icloud-drive.png"   # quadrata 256x256 (l'icona dashboard-icons è 797x512 e Unraid la deforma)
+    X = html.escape
+    tpl = ICLOUDDR_TPL.format(cont=cont, image=X(image), label=X(label), drive=X(dest_host), appdata=X(host_appdata), uid=uid, gid=gid, tz=X(tz), pim=X(pim_host),
+                              person=X(person_host), icon=icon, photos_overview=f" e le foto personali in {X(photos_host)}" if photos else "",
+                              photos_cfg=ICLOUDDR_TPL_PHOTOS.format(photos=X(photos_host)) if photos else "")
+    try: open(tpl_path(cont), "w").write(tpl)
+    except OSError as e: print(f"template Unraid di {cont} non scritto: {e}", flush=True)   # fuori da Unraid la cartella dei template può mancare
+    q = shlex.quote; photos_mount = f" -v {q(photos_host + ':/icloud/photos/personale/all')}" if photos else ""
+    rc, out, err = sh(f"docker run -d --name {cont} --restart unless-stopped --label net.unraid.docker.managed=dockerman -e PUID={uid} -e PGID={gid} -e TZ={q(tz)}"
+                      f" -e ENV_CONFIG_FILE_PATH=/config/config.yaml -v {q(host_appdata + ':/config')} -v {q(dest_host + ':/icloud/drive')}{photos_mount}"
+                      f" -v {q(pim_host + ':/icloud/pim')} -v {q(person_host + ':/icloud/persona')} -e PIM_ENABLED=1 --label net.unraid.docker.icon={icon} {q(image)}", 300)
+    if rc != 0: return False, _("docker run fallito: {a0}", a0=err[-300:])
+    c["users"][name] = {"type": "iclouddrive", "container": cont, "label": label, "chat_id": chat, "apple_id": apple}; c.setdefault("aliases", {})[short.lower() + "-drive"] = name; save(c)
+    return True, _("{a0} creato. Manca il primo accesso Apple: dalla scheda della persona («Primo accesso Apple») oppure dal terminale di Unraid con docker exec -it {a1} accesso-apple. Poi #{a2} auth e #{a2} 123456 funzionano anche dal bot.", a0=cont, a1=cont, a2=name)
 # ---- riavvio automatico dei giri bloccati (2.5). mandarons/icloud-drive a volte resta appeso su una connessione morta (CLOSE_WAIT)
 # a metà giro: nessuna riga di log, rete e CPU ferme, e non riparte più da solo (Sofia, 3/11/2026: 13:26→17:19 e 17:19→21:38).
 # Ogni AUTOHEAL_CHECK_S secondi, per ogni container iclouddr acceso con un giro in corso: se negli ultimi AUTOHEAL_IDLE_MIN minuti
@@ -915,7 +985,7 @@ def admin_notify():
 @app.post("/admin/notify/test")
 def admin_notify_test():
     _admin_only(); chat = notify_chat(cfg())
-    if not TOKEN or not chat: flash(_("Manca il token del bot o la chat")); return redirect(url_for("account") + "#amministrazione")
+    if not tg_token() or not chat: flash(_("Manca il token del bot o la chat")); return redirect(url_for("account") + "#amministrazione")
     telegram(chat, f"🧪 Prova di iCloud Control da {me() or 'admin'}: le notifiche arrivano qui."); flash(_("Messaggio di prova inviato"))
     return redirect(url_for("account") + "#amministrazione")
 
@@ -1033,9 +1103,8 @@ def cloud_of_host(h, is_dir=False, detail=False):
     if is_dir and any(root.startswith(h.rstrip("/") + "/") for root, _d in icloud_roots()): return out("icloud")   # contiene la copia di iCloud
     return out("local")
 def _local_to_host(p):
-    pp = cfg()["paths"]
-    for host, loc in (("/mnt/user/appdata", pp["appdata"]), ("/mnt/user/media/photos", pp["photos"]), ("/mnt/user/documents", pp.get("documents", "/documents"))):
-        if p == loc or p.startswith(loc.rstrip("/") + "/"): return host + p[len(loc.rstrip("/")):]
+    for host, loc in sorted(self_mounts(), key=lambda x: -len(x[1])):
+        if p == loc or p.startswith(loc + "/"): return host + p[len(loc):]
     return p
 _ACCT = {"t": 0, "v": {}}
 def _acc_types():
@@ -1391,15 +1460,16 @@ def _photo_scope(a):
 # creata dall'utente in Immich e salvata qui in /app/state/immich.json (600). I percorsi di Immich (/external/…) diventano quelli
 # dell'indice (/mnt/user/media/photos/…) con IMMICH_PATH_MAP.
 IMMICH_FILE = os.path.join(APP_DIR, "state", "immich.json")
-IMMICH_MAP = [x.split("=", 1) for x in os.environ.get("IMMICH_PATH_MAP", "/external=/mnt/user/media/photos").split(",") if "=" in x]
+IMMICH_MAP = [x.split("=", 1) for x in os.environ.get("IMMICH_PATH_MAP", "").split(",") if "=" in x]   # vuota = /external → cartella delle foto (immich_map)
 def immich_cfg():
     try: d = json.load(open(IMMICH_FILE))
     except (FileNotFoundError, ValueError): d = {}
-    d.setdefault("url", os.environ.get("IMMICH_URL", "http://192.168.0.100:2283")); return d
+    d.setdefault("url", os.environ.get("IMMICH_URL", "")); return d
 IMMICH_CT = os.environ.get("IMMICH_CONTAINER", "Immich"); IMMICH_DB_CT = os.environ.get("IMMICH_DB_CONTAINER", "Immich_PostgreSQL")
 IMMICH_MODEL = os.environ.get("IMMICH_CLIP_MODEL", "ViT-B-32__openai")
 def _immich_map(p):
-    for src, dst in IMMICH_MAP:
+    for src, dst in (IMMICH_MAP or [("/external", destinations().get("photos", ""))]):
+        if not dst: continue
         if p.startswith(src.rstrip("/") + "/"): return dst.rstrip("/") + p[len(src.rstrip("/")):]
     return None
 def immich_smart_all(q, size=500):
@@ -1543,10 +1613,14 @@ def fm_roots_all():
         v = {}
         for src in idx_sources():
             h = (src.get("person_dir") or src.get("drive") or (None, ""))[1] or ""
-            m = re.match(r"^(/mnt/user/documents/[^/]+)", h)
-            if m and os.path.isdir(host_to_local(m.group(1))): v[src["person"]] = (host_to_local(m.group(1)), m.group(1), (src.get("drive") or (None, ""))[1] or "")
+            base = _person_base(h)
+            if base and os.path.isdir(host_to_local(base)): v[src["person"]] = (host_to_local(base), base, (src.get("drive") or (None, ""))[1] or "")
         _FMR.update(t=time.time(), v=v)
     return _FMR["v"]
+def _person_base(h):
+    """Cartella della persona (host) che contiene h = il primo livello sotto la cartella dei documenti."""
+    root = destinations().get("documents", "").rstrip("/")
+    return root + "/" + h[len(root) + 1:].split("/")[0] if root and h.startswith(root + "/") else ""
 def fm_roots(all_persons=False):
     """Radici visibili a chi è entrato; all_persons=True (cestino, lavori in background) non guarda la sessione."""
     if all_persons: return {p: r[0] for p, r in fm_roots_all().items()}
@@ -1585,7 +1659,7 @@ def fm_scan(person, kind="files"):
     src = next((x for x in idx_sources() if x["person"] == person), None)
     if not src: return None
     state = lambda lp: cloud_of_host(_local_to_host(lp), False)   # senza testi: gira fuori dalla richiesta
-    docs_trash = os.path.join(cfg()["paths"].get("documents", "/documents"), ".cestino-dashboard")
+    docs_trash = os.path.join(local_root("documents"), ".cestino-dashboard")
     if kind == "files":
         r = fm_roots_all().get(person)
         if not r or not r[2]: return None
@@ -1601,7 +1675,7 @@ def fm_scan(person, kind="files"):
         base = os.path.commonpath([os.path.realpath(lp) for _a, lp, _h in src["photos"]]) if len(src["photos"]) > 1 else os.path.dirname(os.path.realpath(libs[0][1]))
         if base.rstrip("/").endswith("/iCloud"): base = os.path.dirname(base)
         return {"base": base, "inside": [os.path.realpath(lp) for _a, lp, _h in libs], "present": present, "when": when, "state": state,
-                "trash": os.path.join(cfg()["paths"]["photos"], ".cestino-dashboard")}
+                "trash": os.path.join(local_root("photos"), ".cestino-dashboard")}
     if kind == "mail":
         pd = (src.get("person_dir") or (None, ""))[0]
         if not pd: return None
@@ -1618,7 +1692,7 @@ def fm_person_roots():
         for _a, lp, _h in x.get("photos", []): out.append(lp)
     return out
 fm.init(app, fm_roots, fm_icloud, fm_thumb, lambda: me() or "anon", fm_cloud, fm_scan, persons=allowed_persons, person_roots=fm_person_roots,
-        trash_bases=lambda: [os.path.join(cfg()["paths"].get("documents", "/documents"), ".cestino-dashboard"), os.path.join(cfg()["paths"]["photos"], ".cestino-dashboard")],
+        trash_bases=lambda: [os.path.join(local_root("documents"), ".cestino-dashboard"), os.path.join(local_root("photos"), ".cestino-dashboard")],
         is_admin=lambda: (not accounts.any_password()) or accounts.is_admin(me()), display=_local_to_host)
 # ---- Files (3.18): ricerca nell'indice di iCloud Drive (con ?q= o i filtri); senza, la scheda è il file manager
 @app.route("/files")
@@ -1629,7 +1703,7 @@ def files():
         spath = ""
         if a.get("path") and start:   # vecchi collegamenti ?person=&path= (percorso dentro iCloud Drive)
             r = fm_roots_all().get(start); d = next((x["drive"][1] for x in idx_sources() if x["person"] == start and x.get("drive")), "")
-            base = re.match(r"^/mnt/user/documents/[^/]+", r[1]).group(0) if r else ""
+            base = r[1] if r else ""
             if base and d.startswith(base + "/"): spath = d[len(base) + 1:] + "/" + a["path"].strip("/")
         return render_template("fm.html", roots=[{"name": n, "icloud": fm_icloud(n)} for n in roots], start=start, start_path=spath, persons=persons)
     path = a.get("path", "").strip("/"); q = a.get("q", "").strip()
@@ -1845,7 +1919,7 @@ def _expand(r, start, end):
             out.append((ds, de))
         return out
     except Exception: return []
-LOCAL_TZ = __import__("zoneinfo").ZoneInfo(os.environ.get("TZ", "Europe/Rome"))
+LOCAL_TZ = __import__("zoneinfo").ZoneInfo(os.environ.get("TZ", "UTC"))
 def _iso(v):
     """Orari sempre con lo scostamento (3.14): il calendario li mostra poi nel fuso scelto. Senza fuso = ora locale."""
     if isinstance(v, datetime.datetime): return (v if v.tzinfo else v.replace(tzinfo=LOCAL_TZ)).isoformat()
@@ -1853,13 +1927,18 @@ def _iso(v):
     return None
 # ---- festività (3.14): calendario pubblico di Apple, scaricato una volta al giorno e tenuto in /app/state
 HOLIDAYS = "Festività"; HOL_ID = "holidays"
-HOL_URL = os.environ.get("HOLIDAYS_URL", "https://calendars.icloud.com/holidays/it_it.ics")
+# Calendario delle festività (3.33.0): scelto nella procedura guidata (settings.json → site.holidays), altrimenti HOLIDAYS_URL;
+# vuoto = nessuno. Cambiando indirizzo il file salvato si riscarica.
+def hol_url(): return site_conf()["holidays"]
 HOL_FILE = os.path.join(APP_DIR, "state", "holidays.ics"); _HOL = {"t": 0, "cal": None, "name": ""}
 def holidays_cal():
     """(calendario icalendar, nome) delle festività; il file si riscarica se ha più di 24 h, altrimenti resta quello salvato."""
     import icalendar, gzip, urllib.request
     try: age = time.time() - os.path.getmtime(HOL_FILE)
     except OSError: age = None
+    HOL_URL = hol_url()
+    if not HOL_URL: return None, ""
+    if age is not None and _settings().get("site", {}).get("holidays_fetched") != HOL_URL: age = None   # indirizzo cambiato
     if (age is None or age > 86400) and HOL_URL:
         try:
             req = urllib.request.Request(HOL_URL, headers={"User-Agent": "icloud-control", "Accept-Encoding": "gzip"})
@@ -1867,6 +1946,7 @@ def holidays_cal():
             if data[:2] == b"\x1f\x8b": data = gzip.decompress(data)   # Apple lo manda compresso anche senza chiederlo
             if b"BEGIN:VCALENDAR" in data[:200]:
                 tmp = HOL_FILE + ".tmp"; open(tmp, "wb").write(data); os.replace(tmp, HOL_FILE); _HOL["t"] = 0
+                _save_site(holidays_fetched=HOL_URL)
         except Exception as e: print(f"festività: {e}", flush=True)
     try: mt = os.path.getmtime(HOL_FILE)
     except OSError: return None, ""
@@ -2132,7 +2212,16 @@ def _home_users():
     with ThreadPoolExecutor(max_workers=8) as ex: views = list(ex.map(lambda f: f(), jobs))
     _HOME.update(t=time.time(), k=key, v=views); return views
 # meteo (3.18): Open-Meteo (gratuito, senza chiave), posizione di casa arrotondata; in cache 15 minuti
-WEATHER = {"lat": os.environ.get("WEATHER_LAT", "41.85"), "lon": os.environ.get("WEATHER_LON", "12.49"), "place": os.environ.get("WEATHER_PLACE", "Roma")}
+# posizione (3.33.0): dalla procedura guidata (settings.json → site), altrimenti WEATHER_LAT/LON/PLACE; senza posizione niente meteo
+def site_conf():
+    s = _settings().get("site", {})
+    return {"place": s.get("place", os.environ.get("WEATHER_PLACE", "")), "lat": s.get("lat", os.environ.get("WEATHER_LAT", "")),
+            "lon": s.get("lon", os.environ.get("WEATHER_LON", "")), "holidays": s.get("holidays", os.environ.get("HOLIDAYS_URL", ""))}
+def _save_site(**kw):
+    try: d = json.load(open(SETTINGS_FILE))
+    except (FileNotFoundError, ValueError): d = {}
+    d.setdefault("site", {}).update(kw); os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    json.dump(d, open(SETTINGS_FILE, "w"), indent=1, ensure_ascii=False); _WX.update(t=0, v=None)
 _WX = {"t": 0, "v": None}
 WMO = {0: ("Sereno", "☀️", "🌙"), 1: ("Poco nuvoloso", "🌤️", "🌙"), 2: ("Parzialmente nuvoloso", "⛅", "☁️"), 3: ("Coperto", "☁️", "☁️"), 45: ("Nebbia", "🌫️", "🌫️"), 48: ("Nebbia con brina", "🌫️", "🌫️"),
        51: ("Pioviggine leggera", "🌦️", "🌧️"), 53: ("Pioviggine", "🌦️", "🌧️"), 55: ("Pioviggine intensa", "🌧️", "🌧️"), 56: ("Pioviggine gelata", "🌧️", "🌧️"), 57: ("Pioviggine gelata", "🌧️", "🌧️"),
@@ -2141,9 +2230,11 @@ WMO = {0: ("Sereno", "☀️", "🌙"), 1: ("Poco nuvoloso", "🌤️", "🌙"),
        82: ("Rovesci forti", "⛈️", "⛈️"), 85: ("Rovesci di neve", "🌨️", "🌨️"), 86: ("Rovesci di neve", "🌨️", "🌨️"), 95: ("Temporale", "⛈️", "⛈️"), 96: ("Temporale con grandine", "⛈️", "⛈️"), 99: ("Temporale con grandine", "⛈️", "⛈️")}
 def weather():
     if _WX["v"] and time.time() - _WX["t"] < 900: return _WX["v"]
+    WEATHER = site_conf()
+    if not (str(WEATHER["lat"]).strip() and str(WEATHER["lon"]).strip()): return None
     import urllib.request
     url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
-           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=Europe%2FRome&forecast_days=5").format(**WEATHER)
+           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone={tz}&forecast_days=5").format(tz=urllib.parse.quote(os.environ.get("TZ", "") or "auto", safe=""), **WEATHER)
     try:
         d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "icloud-control"}), timeout=10).read())
         cu = d["current"]; dl = d["daily"]
@@ -2259,6 +2350,16 @@ def cleanup_dups():
 import shipments as SH
 from bridge import carriers as BC
 app.wsgi_app = SH.V1(app.wsgi_app)   # /v1/* = web service di Wallet, prima di Flask e quindi fuori dal login
+import logging
+class _NoDeviceIds(logging.Filter):
+    """3.32.1: nei log delle richieste niente identificativi dei dispositivi Wallet né token (solo «…»)."""
+    RX = re.compile(r"(/v1/devices/)[^/ ]+")
+    def filter(self, rec):
+        try:
+            rec.msg = self.RX.sub(r"\1…", rec.getMessage()); rec.args = ()
+        except Exception: pass
+        return True
+logging.getLogger("werkzeug").addFilter(_NoDeviceIds())
 def _person_container():
     return {u.get("label", n): u.get("container", "") for n, u in cfg()["users"].items() if u.get("type") == "iclouddrive"}
 _WD = {"it": ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"), "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")}
@@ -2390,7 +2491,11 @@ def shipment_scan():
     flash(_("Controllo della posta avviato: ricarica la pagina fra qualche secondo")); return redirect(url_for("shipments", person=request.args.get("person", "")))
 @app.route("/healthz")
 def healthz(): return "ok"
+# ---- procedura guidata di primo avvio (3.33.0): solo su un'installazione nuova e non configurata, vedi setup_wizard.py
+import setup_wizard
+setup_wizard.init(app, globals(), os.path.join(APP_DIR, "state", "setup_code"))
 if __name__ == "__main__":
+    setup_wizard.announce()   # installazione nuova: codice della procedura guidata nel log
     threading.Thread(target=ah_loop, daemon=True).start()   # controlli (se AUTOHEAL) e invio degli avvisi accodati di notte
     threading.Thread(target=idx_loop, daemon=True).start()  # indice di ricerca
     threading.Thread(target=geo_loop, daemon=True).start()  # coordinate e data di scatto delle foto

@@ -32,6 +32,12 @@
 <label class="f" for="npw">{{ _('Password (facoltativa, almeno 8 caratteri)') }}</label><input id="npw" name="new" type="password" autocomplete="new-password" minlength="8"><div><button class="small">{{ _('Crea') }}</button></div></form></details>
 </div></details>
 
+<details class="grp" data-k="adm-setup"><summary>{{ icon('gear', 15) }}{{ _('Installazione') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
+<a class="li" href="/setup/folders"><span class="k">{{ _('Cartelle su Unraid') }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>
+<a class="li" href="/setup/telegram"><span class="k">{{ _('Bot Telegram') }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>
+<a class="li" href="/setup/place"><span class="k">{{ _('Luogo, meteo e festività') }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>
+<a class="li" href="/setup/public"><span class="k">{{ _('Indirizzo pubblico e tunnel') }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>
+<a class="li" href="/setup/done"><span class="k">{{ _('Riepilogo dell\'installazione') }}</span><span class="v">{{ icon('chevron', 15) }}</span></a></div></details>
 <details class="grp" data-k="adm-notify"><summary>{{ icon('bell', 15) }}{{ _('Notifiche Telegram') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <form method="post" action="/admin/notify"><div class="list">
 <div class="li col"><label class="f" for="chat">{{ _('Chat per gli avvisi automatici') }}</label><input id="chat" name="chat" value="{{ n.chat }}" placeholder="{{ _('vuota = {a0} (config.json)', a0=default_chat) }}"></div>

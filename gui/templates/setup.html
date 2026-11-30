@@ -1,0 +1,196 @@
+{% extends "base.html" %}{% block body %}
+{# Procedura guidata di primo avvio (3.33.0, setup_wizard.py). Un passo per pagina; dopo la fine le stesse pagine restano come
+   impostazioni per gli amministratori (wizard=False: niente barra dei passi né «Salta»). Nessun segreto in pagina. #}
+<style>
+.wz-steps{display:flex;flex-wrap:wrap;gap:.3rem;margin:0 0 1.2rem;padding:0;list-style:none}
+.wz-steps li{font-size:13px;padding:.25rem .6rem;border-radius:999px;background:var(--fill);color:var(--mut)}
+.wz-steps li.on{background:var(--acc);color:#fff;font-weight:600}
+.wz-steps li.past{color:var(--fg)}
+.wz{max-width:720px}
+.wz .list{margin-bottom:1rem}
+.wz ol,.wz ul{margin:.2rem 0 .6rem 1.2rem;padding:0}
+.wz li{margin:.25rem 0}
+.wz code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:var(--fill);padding:.05rem .3rem;border-radius:5px;overflow-wrap:anywhere}
+.wz-act{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:1rem 0}
+.wz-ok{color:var(--ok)}.wz-no{color:var(--mut)}
+</style>
+<div class="wz">
+{% if wizard %}<ol class="wz-steps" aria-label="{{ _('Passi') }}">{% for k, l in steps %}<li class="{{ 'on' if k == step else ('past' if keys.index(k) < keys.index(step) else '') }}">{{ loop.index }} · {{ _(l) }}</li>{% endfor %}</ol>{% endif %}
+{% macro skip() %}{% if wizard %}<form method="post" class="inline"><input type="hidden" name="action" value="skip"><button class="small" type="submit">{{ _('Salta questo passo') }}</button></form>{% endif %}{% endmacro %}
+
+{% if step == 'welcome' %}
+<h1 class="title">{{ _('Benvenuto in iCloud Control') }}</h1>
+<p>{{ _('iCloud Control scarica sul tuo Unraid, in sola lettura, iCloud Drive, foto, note, promemoria, posta, calendari e contatti di ogni persona di casa: un container iclouddr per persona, gestito da qui.') }}</p>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Cosa ti serve') }}</b>
+<ul class="mut">
+<li>{{ _('Per ogni persona: il suo Apple ID con la password e un dispositivo Apple che riceva il codice a 6 cifre.') }}</li>
+<li>{{ _('Le cartelle di Unraid dove mettere i dati (per esempio una share «documents» e una «photos»): le scegli tu fra qualche passo.') }}</li>
+<li>{{ _('Facoltativo: un bot Telegram (lo crei in un minuto con @BotFather) per gli avvisi e per rinnovare l\'accesso Apple dal telefono.') }}</li>
+<li>{{ _('Facoltativo: per posta, calendari e contatti, una password per app di ogni account (Apple, Google, altro IMAP).') }}</li>
+<li>{{ _('Facoltativo: un dominio con un tunnel (per esempio Cloudflare Tunnel) per usare iCloud Control fuori casa, e un account Apple Developer per mettere le spedizioni in Apple Wallet.') }}</li></ul></div>
+{% if fresh_admin %}
+<form method="post"><div class="list"><div class="li col"><label class="f" for="code">{{ _('Codice di installazione') }}</label>
+<input id="code" name="code" autocomplete="off" autocapitalize="none" placeholder="abcd-efgh-jkmn" required autofocus>
+<span class="mut">{{ _('Lo trovi nel log del container: Unraid → Docker → icloud-control → Log, alla riga «PROCEDURA GUIDATA». Serve a essere sicuri che chi configura sia chi ha installato il container.') }}</span></div></div>
+<div class="wz-act"><button>{{ _('Inizia') }}</button></div></form>
+{% else %}<div class="wz-act"><a class="btn" href="/setup/admin">{{ _('Continua') }}</a></div>{% endif %}
+
+{% elif step == 'admin' %}
+<h1 class="title">{{ _('Profilo amministratore') }}</h1>
+{% if fresh_admin %}
+<p class="mut">{{ _('Il profilo «{a0}» vede e gestisce tutto. Gli altri profili (uno per persona, che vede solo i propri dati) li aggiungi dopo. Il nome si cambia con la variabile GUI_USER del template.', a0=admin_name) }}</p>
+<form method="post"><div class="list">
+<div class="li col"><label class="f">{{ _('Profilo') }}</label><input value="{{ admin_name }}" disabled></div>
+<div class="li col"><label class="f" for="pw">{{ _('Password (almeno 8 caratteri)') }}</label><input id="pw" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+<div class="li col"><label class="f" for="pw2">{{ _('Ripeti la password') }}</label><input id="pw2" name="confirm" type="password" autocomplete="new-password" minlength="8" required></div>
+<div class="li col"><label class="f" for="lang">{{ _('Lingua') }}</label><select id="lang" name="lang">{% for k, l in LANGS.items() %}<option value="{{k}}" {% if k == cur_lang() %}selected{% endif %}>{{l}}</option>{% endfor %}</select></div></div>
+<div class="wz-act"><button>{{ _('Crea il profilo') }}</button></div></form>
+{% else %}<div class="flash">{{ icon('check') }}<div>{{ _('Il profilo «{a0}» ha già una password.', a0=admin_name) }} {% if not admin.totp_on %}{{ _('Consiglio: attiva la verifica in due passaggi da «Il mio profilo».') }}{% endif %}</div></div>
+<div class="wz-act"><a class="btn" href="/setup/place">{{ _('Continua') }}</a></div>{% endif %}
+
+{% elif step == 'place' %}
+<h1 class="title">{{ _('Luogo, meteo e festività') }}</h1>
+<p class="mut">{{ _('Il Riepilogo mostra il meteo di casa (Open-Meteo, gratuito) e il Calendario le festività del paese. La posizione si arrotonda a circa un chilometro. Il fuso orario è quello di Unraid: {a0}.', a0=tz or 'UTC') }}</p>
+<form method="post" class="list" style="padding:12px 16px"><input type="hidden" name="action" value="search">
+<label class="f" for="q">{{ _('Città') }}</label><div class="row"><input id="q" name="q" value="{{ site.place }}" style="flex:1"><button class="small">{{ icon('search', 14) }}{{ _('Cerca') }}</button></div></form>
+<form method="post"><input type="hidden" name="action" value="save"><div class="list">
+{% for p in places %}<label class="li"><input type="radio" name="place_pick" value="{{ loop.index0 }}" {% if loop.first %}checked{% endif %}><span class="k">{{ p.name }}</span><span class="v">{{ p.where }} · {{ p.lat }}, {{ p.lon }}</span></label>{% endfor %}
+{% if not places %}<div class="li"><span class="k">{{ _('Posizione attuale') }}</span><span class="v">{{ site.place or _('nessuna') }}{% if site.lat %} · {{ site.lat }}, {{ site.lon }}{% endif %}</span></div>{% endif %}
+<label class="li"><span class="k">{{ _('Niente meteo') }}</span><span class="v"><input class="sw" type="checkbox" name="no_weather" {% if not site.lat %}checked{% endif %}></span></label>
+<div class="li col"><label class="f" for="hol">{{ _('Festività nel Calendario') }}</label><select id="hol" name="holidays" onchange="document.getElementById('holu').hidden=this.value!=='custom'">
+{% for k, l in holidays %}<option value="{{k}}" {% if k == hol %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}<option value="custom" {% if hol == 'custom' %}selected{% endif %}>{{ _('Altro indirizzo .ics') }}</option></select>
+<input id="holu" name="holidays_url" value="{{ site.holidays if hol == 'custom' else '' }}" placeholder="https://…/festivita.ics" {% if hol != 'custom' %}hidden{% endif %}></div></div>
+<div class="wz-act"><button>{{ _('Salva e continua') }}</button>{{ skip() }}</div></form>
+
+{% elif step == 'telegram' %}
+<h1 class="title">{{ _('Bot Telegram (facoltativo)') }}</h1>
+<p class="mut">{{ _('Con un bot ricevi gli avvisi (container bloccati, accesso Apple in scadenza) e ognuno rinnova il proprio accesso Apple dal telefono scrivendo #nome auth e poi #nome 123456. Il bot legge i messaggi da solo: non serve aprire porte né un indirizzo pubblico.') }}</p>
+{% if tg.from_env %}<div class="flash">{{ icon('check') }}<div>{{ _('Token e chat ammesse sono nelle variabili del template (TELEGRAM_TOKEN, ALLOWED_CHATS): si cambiano da Unraid.') }}</div></div>
+<form method="post" class="wz-act"><input type="hidden" name="action" value="test"><button class="small">{{ icon('send', 14) }}{{ _('Manda un messaggio di prova') }}</button></form>
+{% else %}
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">1 · {{ _('Crea il bot') }}</b>
+<ol class="mut"><li>{{ _('In Telegram apri @BotFather, scrivi /newbot e scegli nome e nome utente.') }}</li><li>{{ _('Copia il token che ti dà (123456789:AA…) e incollalo qui. Resta solo in questo container (file con permessi 600).') }}</li></ol>
+<form method="post" class="row"><input type="hidden" name="action" value="token"><input name="token" type="password" autocomplete="off" placeholder="{{ _('token del bot') }}" style="flex:1"><button class="small">{{ _('Controlla') }}</button></form>
+{% if tg.bot %}<p class="mut">{{ _('Bot attuale: @{a0}', a0=tg.bot) }}{% if tg.token %} · {{ _('collegato') }}{% endif %}</p>{% endif %}</div>
+{% if tg.pending_token or tg.token %}
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">2 · {{ _('Scegli le chat') }}</b>
+<p class="mut">{{ _('Scrivi un messaggio qualsiasi al bot dalla tua chat privata. Se vuoi un gruppo di famiglia, aggiungici il bot e scrivi un messaggio anche lì. Poi cerca le chat: solo da quelle scelte il bot accetta comandi.') }}</p>
+<form method="post"><input type="hidden" name="action" value="chats"><button class="small">{{ icon('search', 14) }}{{ _('Cerca le chat') }}</button></form>
+{% if tg_chats %}<form method="post" style="margin-top:.8rem"><input type="hidden" name="action" value="save"><div class="list" style="box-shadow:0 0 0 .5px var(--sep)">
+{% for ch in tg_chats if ch.id > 0 %}<label class="li"><input type="radio" name="private" value="{{ ch.id }}" {% if loop.first %}checked{% endif %}><span class="k">{{ ch.name }}</span><span class="v">{{ _('chat privata') }} · {{ ch.id }}</span></label>{% endfor %}
+<label class="li"><input type="radio" name="group" value="" checked><span class="k">{{ _('Nessun gruppo') }}</span></label>
+{% for ch in tg_chats if ch.id < 0 %}<label class="li"><input type="radio" name="group" value="{{ ch.id }}"><span class="k">{{ ch.name }}</span><span class="v">{{ _('gruppo') }} · {{ ch.id }}</span></label>{% endfor %}
+<div class="li col"><label class="f">{{ _('Gli avvisi automatici vanno') }}</label><select name="notify"><option value="group">{{ _('nel gruppo (se c\'è)') }}</option><option value="private">{{ _('nella mia chat privata') }}</option></select></div></div>
+<div class="wz-act"><button>{{ _('Collega il bot') }}</button></div></form>{% endif %}</div>{% endif %}
+{% endif %}
+<div class="wz-act">{% if wizard %}<a class="btn small" href="/setup/folders">{{ _('Continua') }}</a>{% endif %}{{ skip() }}</div>
+
+{% elif step == 'folders' %}
+<h1 class="title">{{ _('Cartelle su Unraid') }}</h1>
+<p class="mut">{{ _('Dove vanno i dati. Ogni persona avrà le sue sottocartelle con il suo nome; i container iclouddr creati da qui ricevono questi percorsi.') }}</p>
+<div class="list"><div class="li col"><span class="f">{{ _('Cartelle che iCloud Control vede (mount del suo template)') }}</span>
+{% for m in mounts %}<span class="mut"><code>{{ m.host }}</code> → <code>{{ m.local }}</code></span>{% else %}<span class="mut">{{ _('Nessun mount trovato: il container deve vedere il socket Docker e almeno /mnt/user.') }}</span>{% endfor %}
+{% if not mu %}<span class="mut">{{ _('Per scegliere qualsiasi share, aggiungi al template di iCloud Control il percorso /mnt/user → /mnt/user (è così nel template pubblicato).') }}</span>{% endif %}</div></div>
+<form method="post"><div class="list">
+<div class="li col"><label class="f" for="d1">{{ _('Documenti (iCloud Drive, note, promemoria, posta, calendari, contatti)') }}</label><input id="d1" name="documents" value="{{ dest.documents }}" list="shares" required placeholder="/mnt/user/documents"></div>
+<div class="li col"><label class="f" for="d2">{{ _('Foto') }}</label><input id="d2" name="photos" value="{{ dest.photos }}" list="shares" required placeholder="/mnt/user/photos"></div>
+<div class="li col"><label class="f" for="d3">{{ _('Configurazione dei container (appdata)') }}</label><input id="d3" name="appdata" value="{{ dest.appdata }}" list="shares" required placeholder="/mnt/user/appdata"></div>
+<label class="li"><span class="k">{{ _('Crea le cartelle che mancano') }}</span><span class="v"><input class="sw" type="checkbox" name="create" checked></span></label></div>
+<datalist id="shares">{% for x in shares %}<option value="/mnt/user/{{ x }}">{% endfor %}</datalist>
+<p class="mut">{{ _('Una cartella al primo livello di /mnt/user è una share: se non esiste, Unraid la crea con le impostazioni predefinite. Meglio crearla prima da Shares, scegliendo dischi e cache.') }}</p>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Esempio per una persona di nome «Persona»') }}</b><ul class="mut">
+<li>iCloud Drive → <code>{{ preview.drive }}</code></li><li>{{ _('Note, promemoria') }} → <code>{{ preview.pim }}</code></li>
+<li>{{ _('Posta, calendari, contatti') }} → <code>{{ preview.person }}/&lt;account&gt;</code></li><li>{{ _('Foto') }} → <code>{{ preview.photos }}</code></li>
+<li>{{ _('Configurazione') }} → <code>{{ preview.appdata }}</code></li></ul></div>
+<div class="wz-act"><button>{{ _('Salva e continua') }}</button></div></form>
+
+{% elif step == 'person' %}
+<h1 class="title">{{ _('Prima persona') if wizard and not persons else _('Nuova persona') }}</h1>
+<p class="mut">{{ _('Crea il container iclouddr della persona (immagine {a0}): scarica iCloud Drive, note, promemoria e, se vuoi, le foto personali. Ci vogliono pochi secondi; l\'accesso Apple è il passo dopo.', a0=image or 'ghcr.io/sidimam/iclouddr') }}</p>
+{% if persons %}<div class="list">{% for k, v in persons %}<div class="li"><span class="k">{{ v.label }}</span><span class="v">{{ v.container }} · {{ v.apple_id }}</span></div>{% endfor %}</div>{% endif %}
+<form method="post"><div class="list">
+<div class="li col"><label class="f" for="l">{{ _('Nome della persona (anche nome delle sue cartelle)') }}</label><input id="l" name="label" required placeholder="Luca"></div>
+<div class="li col"><label class="f" for="a">{{ _('Apple ID (e-mail)') }}</label><input id="a" name="apple_id" type="email" required autocomplete="off"></div>
+<label class="li"><span class="k">{{ _('Scarica anche le foto personali') }}</span><span class="v"><input class="sw" type="checkbox" name="photos" checked></span></label>
+<details class="li col" style="display:block"><summary class="mut" style="cursor:pointer">{{ _('Opzioni avanzate') }}</summary><div style="display:grid;gap:.45rem;padding-top:.5rem">
+<label class="f" for="s">{{ _('Nome breve del container (iclouddr-<nome>; vuoto = dal nome della persona)') }}</label><input id="s" name="short" pattern="[A-Za-z0-9]*">
+<label class="f" for="n">{{ _('Nome nei comandi Telegram (#nome; vuoto = dal nome della persona)') }}</label><input id="n" name="name" pattern="[a-z0-9-]*">
+<label class="f" for="ig">{{ _('Cartelle di iCloud Drive da saltare (separate da virgola)') }}</label><input id="ig" name="ignore" placeholder="{{ _('es. una cartella condivisa che scarica già un\'altra persona') }}">
+<label class="f" for="dd">{{ _('Cartella di iCloud Drive (vuoto = quella dell\'esempio)') }}</label><input id="dd" name="drive_dest" placeholder="{{ preview.drive|replace('Persona', _('Nome')) }}">
+<label class="f" for="pd">{{ _('Cartella delle foto (vuoto = quella dell\'esempio)') }}</label><input id="pd" name="photos_dest" placeholder="{{ preview.photos|replace('Persona', _('Nome')) }}">
+<label class="f" for="c">{{ _('Chat Telegram per gli avvisi di questa persona (id, facoltativo)') }}</label><input id="c" name="chat_id" inputmode="numeric">
+</div></details>
+<label class="li"><span class="k">{{ _('Crea anche un profilo di accesso per questa persona') }}</span><span class="v"><input class="sw" type="checkbox" name="profile" onchange="document.getElementById('ppw').hidden=!this.checked"></span></label>
+<div class="li col" id="ppw" hidden><label class="f" for="pp">{{ _('Password del suo profilo (vede solo i propri dati; il nome del profilo è il nome breve)') }}</label><input id="pp" name="profile_pw" type="password" autocomplete="new-password"></div></div>
+<div class="wz-act"><button>{{ icon('plus', 16) }}{{ _('Crea il container') }}</button>{% if persons %}{{ skip() }}{% endif %}</div></form>
+
+{% elif step == 'apple' %}
+<h1 class="title">{{ _('Primo accesso Apple') }}{% if pu %} · {{ pu.label }}{% endif %}</h1>
+{% if not pu %}<p class="mut">{{ _('Nessuna persona scelta.') }}</p>{% if persons %}<div class="list">{% for k, v in persons %}<a class="li" href="/setup/apple?u={{ k|urlencode }}"><span class="k">{{ v.label }}</span><span class="v">{{ v.apple_id }}</span></a>{% endfor %}</div>{% endif %}
+{% else %}
+{% if days %}<div class="flash">{{ icon('check') }}<div>{{ _('{a0} ha già una sessione Apple valida per {a1} giorni: il container scarica da solo.', a0=pu.label, a1=days) }}</div></div>{% endif %}
+<p class="mut">{{ _('Apple chiede password e codice a 6 cifre una volta; poi iclouddr tiene viva la sessione da solo (circa 90 giorni, rinnovata a ogni giro). La password va nel portachiavi del container {a0}, come con il primo accesso dal terminale, e non resta in iCloud Control.', a0=pu.container) }}</p>
+<form method="post" class="list" style="padding:12px 16px"><input type="hidden" name="action" value="start"><input type="hidden" name="u" value="{{ pname }}">
+<label class="f" for="apw">{{ _('Password dell\'Apple ID {a0}', a0=pu.apple_id) }}</label>
+<div class="row"><input id="apw" name="password" type="password" autocomplete="off" style="flex:1" required><button class="small">{{ _('Avvia l\'accesso') }}</button></div></form>
+<form method="post" class="list" style="padding:12px 16px"><input type="hidden" name="action" value="code"><input type="hidden" name="u" value="{{ pname }}">
+<label class="f" for="acode">{{ _('Codice a 6 cifre arrivato sui dispositivi Apple') }}</label>
+<div class="row"><input id="acode" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" style="width:11em" required><button class="small tint">{{ _('Invia il codice') }}</button></div></form>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Stato') }}</b> <span id="ast" class="tag">…</span><pre id="alog" class="mut" style="white-space:pre-wrap;margin:.4rem 0 0;font-size:12px"></pre></div>
+<details class="grp"><summary>{{ _('In alternativa, dal terminale di Unraid') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list" style="padding:12px 16px">
+<p class="mut" style="margin-top:0">{{ _('Apri il terminale di Unraid (in alto a destra) e scrivi il comando qui sotto: chiede password e codice e salva la password nel portachiavi del container.') }}</p>
+<code>docker exec -it {{ pu.container }} accesso-apple</code>
+<p class="mut">{{ _('Con le immagini iclouddr fino alla 0.2.13:') }} <code>docker exec -it {{ pu.container }} su-exec abc icloud --username={{ pu.apple_id }} --session-directory=/config/session_data</code> {{ _('e «y» alla domanda sul portachiavi.') }}</p></div></details>
+<script>(function(){var T={idle:["",{{ _('nessun accesso in corso')|tojson }}],running:["warn",{{ _('collegamento ad Apple…')|tojson }}],code:["warn",{{ _('aspetto il codice')|tojson }}],ok:["ok",{{ _('accesso riuscito')|tojson }}],error:["bad",{{ _('non riuscito: controlla password o codice e riprova')|tojson }}]};
+function poll(){fetch("/setup/apple/status?u={{ pname|urlencode }}",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){var t=T[d.state]||T.idle,e=document.getElementById("ast");e.className="tag "+t[0];e.textContent=t[1];document.getElementById("alog").textContent=(d.lines||[]).join("\n");setTimeout(poll,d.state==="running"||d.state==="code"?3000:10000)}).catch(function(){setTimeout(poll,15000)})}poll()})();</script>
+{% endif %}
+<div class="wz-act">{% if wizard %}<a class="btn small" href="/setup/accounts">{{ _('Continua') }}</a>{% endif %}{{ skip() }}</div>
+
+{% elif step == 'accounts' %}
+<h1 class="title">{{ _('Posta, calendari e contatti') }}{% if pu %} · {{ pu.label }}{% endif %}</h1>
+<p class="mut">{{ _('iCloud Drive, foto, note e promemoria arrivano già dal container. Posta, calendari e contatti passano dai protocolli standard (IMAP, CalDAV, CardDAV) con una password per app: aggiungi l\'account iCloud della persona e, se vuoi, Gmail o altre caselle. Tutto in sola lettura.') }}</p>
+{% if pu %}
+{% if accs %}<div class="list">{% for a in accs %}<div class="li"><span class="k">{{ a.label }}</span><span class="v">{{ a.email }} · {{ a.type }}</span></div>{% endfor %}</div>{% endif %}
+<form method="post" action="/u/{{ pname }}/accounts/add" class="list" style="padding:12px 16px;display:grid;gap:.4rem"><input type="hidden" name="back" value="/setup/accounts?u={{ pname|urlencode }}">
+{% set acc = {} %}{% include "account_form.html" %}
+<div class="row"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi') }}</button></div></form>
+{% else %}<p class="mut">{{ _('Crea prima una persona.') }}</p>{% endif %}
+<div class="wz-act">{% if wizard %}<a class="btn small" href="/setup/public">{{ _('Continua') }}</a>{% endif %}{{ skip() }}</div>
+
+{% elif step == 'public' %}
+<h1 class="title">{{ _('Indirizzo pubblico e tunnel (facoltativi)') }}</h1>
+<p class="mut">{{ _('In casa iCloud Control si apre su http://<indirizzo di Unraid>:8787 e non serve altro. Per aprirlo anche fuori casa serve un indirizzo HTTPS protetto: non aprire la porta 8787 sul router.') }}</p>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Con Cloudflare Tunnel (consigliato)') }}</b>
+<ol class="mut">
+<li>{{ _('Su dash.cloudflare.com, con il tuo dominio: Zero Trust → Networks → Tunnels → crea un tunnel e installa il connettore su Unraid (per esempio il container cloudflared dalle Community Apps, con il token del tunnel).') }}</li>
+<li>{{ _('Nel tunnel aggiungi un «Public hostname», per esempio icloud.tuodominio.it, verso http://<indirizzo di Unraid>:8787.') }}</li>
+<li>{{ _('Zero Trust → Access → Applications: crea un\'applicazione «Self-hosted» per lo stesso hostname con una policy che ammette solo le e-mail di casa. Così serve un codice via e-mail prima ancora della password di iCloud Control.') }}</li>
+<li>{{ _('Se poi attivi Apple Wallet, la sua procedura spiega l\'eccezione per il solo percorso /v1.') }}</li></ol>
+<p class="mut" style="margin:0">{{ _('Altre strade: una VPN (WireGuard, Tailscale) per entrare nella rete di casa, o un reverse proxy con HTTPS e autenticazione.') }}</p></div>
+<form method="post"><div class="list"><div class="li col"><label class="f" for="pu">{{ _('Indirizzo pubblico di iCloud Control (vuoto = solo in casa)') }}</label><input id="pu" name="public_url" value="{{ public_url }}" placeholder="https://icloud.example.com/"></div></div>
+<div class="wz-act"><button>{{ _('Salva e continua') }}</button>{{ skip() }}</div></form>
+<div class="list" style="padding:12px 16px"><b style="font-weight:600">{{ _('Spedizioni in Apple Wallet') }}</b> {% if wallet %}<span class="tag ok">{{ _('pronto') }}</span>{% endif %}
+<p class="mut" style="margin:.3rem 0">{{ _('La scheda Spedizioni funziona subito. Per aggiungere le spedizioni agli Ordini di Apple Wallet servono un account Apple Developer, i tuoi certificati e l\'indirizzo pubblico: c\'è una procedura guidata a parte.') }}</p>
+<a class="btn small" href="/shipments/setup">{{ icon('send', 14) }}{{ _('Apri la procedura Wallet') }}</a></div>
+
+{% elif step == 'done' %}
+<h1 class="title">{{ _('Riepilogo') }}</h1>
+{% macro ck(ok, text, href) %}<a class="li" href="{{ href }}"><span class="{{ 'wz-ok' if ok else 'wz-no' }}">{{ icon('check' if ok else 'warn', 16) }}</span><span class="k">{{ text }}</span><span class="v">{{ icon('chevron', 15) }}</span></a>{% endmacro %}
+<div class="list">
+{{ ck(not fresh_admin, _('Profilo amministratore'), '/setup/admin') }}
+{{ ck(admin.totp_on, _('Verifica in due passaggi dell\'amministratore'), '/account') }}
+{{ ck(site.lat or site.holidays, _('Luogo, meteo e festività'), '/setup/place') }}
+{{ ck(tg.token, _('Bot Telegram'), '/setup/telegram') }}
+{{ ck(dest_saved, _('Cartelle su Unraid'), '/setup/folders') }}
+{{ ck(persons, _('Persone: {a0}', a0=persons|length), '/setup/person') }}
+{{ ck(public_url, _('Indirizzo pubblico'), '/setup/public') }}
+{{ ck(wallet, _('Apple Wallet'), '/shipments/setup') }}</div>
+{% if persons %}<div class="list">{% for k, v in persons %}<a class="li" href="/setup/apple?u={{ k|urlencode }}"><span class="k">{{ _('Accesso Apple di {a0}', a0=v.label) }}</span><span class="v">{{ v.container }} {{ icon('chevron', 15) }}</span></a>{% endfor %}</div>{% endif %}
+<p class="mut">{{ _('Il primo giro di un container scarica tutto iCloud Drive e le foto: può durare ore. Lo segui dal Riepilogo e dai log in «Il mio profilo» → Amministrazione.') }}</p>
+<div class="wz-act">{% if wizard %}<form method="post" class="inline"><input type="hidden" name="action" value="finish"><button>{{ icon('check', 16) }}{{ _('Finisci') }}</button></form>{% endif %}
+<form method="post" class="inline"><input type="hidden" name="action" value="another"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi un\'altra persona') }}</button></form></div>
+{% endif %}
+
+{% if wizard and step not in ('welcome', 'admin') %}<form method="post" action="/setup/skip" class="note" onsubmit="return confirm('{{ _('Chiude la procedura guidata. Le impostazioni restano in «Il mio profilo» → Amministrazione. Continuare?') }}')"><button class="small" style="background:none;color:var(--mut);padding:0">{{ _('Salta la procedura guidata') }}</button></form>{% endif %}
+</div>
+{% endblock %}

@@ -1,15 +1,18 @@
 #!/bin/bash
 # iCloud 2FA autostart (User Scripts, ogni giorno alle 09:30): per ogni container iCloud di Unraid avvisa su Telegram
 # quando la sessione Apple sta per scadere e il giorno prima avvia da solo la riautenticazione; l'utente risponde nel
-# gruppo con "#nome 123456" e il container icloud-dispatcher consegna il codice.
+# gruppo con "#nome 123456" e iCloud Control consegna il codice.
 #   • boredazfcuk/icloudpd  (foto):         giorni da /config/DAYS_REMAINING; riautenticazione = /opt/authenticate.exp
 #   • mandarons/icloud-drive (iCloud Drive): giorni = scadenza del cookie di fiducia X-APPLE-WEBAUTH-HSA-TRUST (~90 gg,
 #     l'app lo rinnova da sola finche' la sessione vive); riautenticazione = `icloud --username …`
 #     con il codice letto da una FIFO (/tmp/2fa.fifo), password dal keyring del container (primo login manuale)
-# Nomi utente da config.json del dispatcher (/mnt/user/appdata/icloud-dispatcher/config.json), chiave "container".
+# Nomi utente da config.json di iCloud Control (ICLOUD_CONTROL_CONFIG, predefinito /mnt/user/appdata/icloud-control/config.json),
+# chiave "container". Bot e chat da un file di variabili (TELEGRAM_ENV, predefinito /boot/config/secrets/telegram.env) con
+# TELEGRAM_BOT_TOKEN e ICLOUD_2FA_CHAT (chat o gruppo dove le persone rispondono con #nome 123456).
 STATE=/boot/config/plugins/user.scripts/icloud_2fa_state; mkdir -p "$STATE"
-CFG=/mnt/user/appdata/icloud-dispatcher/config.json
-source /boot/config/secrets/telegram.env 2>/dev/null; GROUP=$(echo "${TELEGRAM_CHAT_ID_FAMIGLIA:-}" | tr -d '"'); TOKEN=${TELEGRAM_BOT_TOKEN:-}
+CFG=${ICLOUD_CONTROL_CONFIG:-/mnt/user/appdata/icloud-control/config.json}
+source "${TELEGRAM_ENV:-/boot/config/secrets/telegram.env}" 2>/dev/null
+GROUP=$(echo "${ICLOUD_2FA_CHAT:-${TELEGRAM_CHAT_ID_FAMIGLIA:-}}" | tr -d '"'); TOKEN=${TELEGRAM_BOT_TOKEN:-}
 name_of(){ tr -d '\n' < "$CFG" | grep -o "\"[a-z0-9-]*\": *{[^}]*\"container\": *\"$1\"" | sed 's/^"\([^"]*\)".*/\1/' | head -1; }
 tg(){ curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" -d chat_id="$1" --data-urlencode text="$2" >/dev/null; }
 for C in $(docker ps --format '{{.Names}}'); do

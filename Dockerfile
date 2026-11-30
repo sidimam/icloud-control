@@ -17,6 +17,6 @@ COPY bot.sh /opt/dispatcher/bot.sh
 COPY gui/ /opt/dispatcher/gui/
 COPY entrypoint.sh /opt/dispatcher/entrypoint.sh
 RUN chmod 755 /opt/dispatcher/bot.sh /opt/dispatcher/entrypoint.sh
-ENV TZ=Europe/Rome GUI_PORT=8787 APP_DIR=/app
+ENV TZ=UTC GUI_PORT=8787 APP_DIR=/app
 EXPOSE 8787
 ENTRYPOINT ["/opt/dispatcher/entrypoint.sh"]
