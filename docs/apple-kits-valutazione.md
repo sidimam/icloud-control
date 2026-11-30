@@ -22,7 +22,8 @@
   2. **Ripristino selettivo** di contatti, eventi e promemoria dalla copia del NAS, eseguito dal telefono con anteprima e conferma.
      iclouddr resta in sola lettura verso Apple.
   3. **Fotografia descrittiva di Apple Casa**: stanze, accessori, scene e automazioni. Le automazioni di casa stanno in Apple Casa
-     (non in HA), Casa non ha un'esportazione e oggi non ne esiste copia.
+     (non in HA), Casa non ha un'esportazione e oggi non ne esiste copia. **Confermato da Simone il 30/11/2026: si fa, con una
+     scheda «Casa» dentro iCloud Control** (dettagli nella scheda HomeKit, §2.2).
   4. **Comodità per il 2FA**: azione di Comandi Rapidi/Siri «Invia codice a iCloud Control» e un widget con i giorni che mancano al
      rinnovo, al posto del messaggio `#nome 123456` su Telegram.
   5. **Salute**: solo se Simone vuole un archivio che SparkyFitness non copre, con i vincoli forti del §3.1.
@@ -144,6 +145,11 @@ Fonti: documentazione Apple letta il 30/11/2026 dagli indici JSON di developer.a
 - **Da provare**: l'accesso a HomeKit con l'app in background (atteso: solo in primo piano) e quanti dettagli delle automazioni di
   Casa espone l'API (condizioni, automazioni basate sulla presenza).
 - **Già in casa**: HA comanda tutto e pubblica 70 accessori in Casa; le automazioni stanno in Apple Casa e oggi **non hanno copia**.
+- **Decisione di Simone (30/11/2026)**: «una fotografia di Apple Casa… in un tab dentro icloud-control». Il modulo si fa e i dati
+  si vedono in una **scheda «Casa»** di iCloud Control, accanto a Riepilogo, Files, Posta e le altre: stanze con i loro accessori,
+  scene, automazioni (quando scattano, condizioni, cosa fanno), origine di ogni accessorio e collegamento all'entità di HA, elenco
+  delle fotografie con data e dispositivo che l'ha fatta, differenze fra due fotografie (automazione aggiunta, tolta o cambiata),
+  ricerca ed esportazione JSON. Casa è condivisa dalla famiglia: la scheda la vedono tutti i profili, nessun dato per persona.
 - **TO BE**: modulo «Casa» in sola lettura: fotografia di stanze, accessori (con l'origine: bridge HA, Matter, nativo), scene e
   automazioni, salvata a ogni apertura dell'app, con le differenze fra una fotografia e l'altra. Nessun comando da iCloud Control
   (lo fa HA). Deduplica con HA: il bridge HomeKit di HA mette l'`entity_id` nel numero di serie dell'accessorio (da provare), così
@@ -360,7 +366,7 @@ L'ordine della specifica resta; cambiano i contenuti per non duplicare e si anti
 |---|---|---|
 | 2 | Progetto xcodegen dell'app; enrollment con QR; API `/api/bridge/v1` con token per dispositivo; pagina «Dispositivi» nel profilo (ultima sincronizzazione, moduli, revoca); audit; **App Intents** «Stato», «Sincronizza ora», «Invia codice 2FA»; **widget** giorni al rinnovo; APNs di sveglia | Test di isolamento fra due profili (un token di Sofia non legge nulla di Simone), revoca immediata, token scaduto, server non raggiungibile; prova del codice 2FA vero sull'iPhone |
 | 3 | Inventario **Foto** e confronto con l'indice del NAS; **Contatti** e **Calendari/Promemoria**: confronto e ripristino selettivo con anteprima (dry run) | Fixture sintetiche; ripristino di un contatto e di un evento di prova sull'iPhone e verifica dell'impronta; nessuna scrittura senza conferma |
-| 4 | **Casa**: fotografia di Apple Casa e collegamento alle entità di HA; **Salute** solo dopo la decisione su B4 | Fotografia confrontata con la configurazione del bridge HA; HealthKit provato sul dispositivo con dati finti |
+| 4 | **Casa** (confermato da Simone): fotografia di Apple Casa dall'app, scheda «Casa» in iCloud Control con differenze fra fotografie e collegamento alle entità di HA; **Salute** solo dopo la decisione su B4 | Fotografia confrontata con la configurazione del bridge HA; HealthKit provato sul dispositivo con dati finti |
 | 5 | Wallet e spedizioni (altra sessione); widget/Live Activity delle spedizioni se lo decide quella sessione. WeatherKit e mappe: no | — |
 | 6 | Facoltativi: «Scansiona in Paperless», estensione «Condividi con iCloud Control» | — |
 | 7 | Prove end-to-end, deploy e rollback, manuale (README, wiki in inglese, La Nostra Casa), rapporto finale | Regressione zero sulle funzioni di iCloud Control |
@@ -377,7 +383,8 @@ L'ordine della specifica resta; cambiano i contenuti per non duplicare e si anti
    a chi è all'estero?
 5. **Dove vive l'API**: dentro iCloud Control (consigliato, come Wallet) o in un container a parte per tenere lontano il socket
    Docker?
-6. **Moduli**: confermi le priorità (2FA e widget → controllo foto/contatti/calendari con ripristino → fotografia di Casa)?
+6. **Moduli**: la fotografia di Apple Casa in una scheda di iCloud Control è **confermata** (30/11). Per gli altri: confermi le
+   priorità (2FA e widget → controllo foto/contatti/calendari con ripristino)? La Casa va anticipata rispetto alla fase 4?
    Quali non ti interessano?
 7. **Foto**: solo controllo di completezza o anche caricare dal telefono ciò che manca sul NAS?
 8. **Note dei contatti**: chiedo ad Apple l'entitlement (modulo online) o il ripristino può fare a meno delle note?

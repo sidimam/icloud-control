@@ -5,6 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Decisione annotata: scheda «Casa»** (richiesta: «annota sicuramente questo: una fotografia di Apple Casa… in un tab dentro icloud-control»). `docs/apple-kits-valutazione.md`: la fotografia di Apple Casa (stanze, accessori, scene, automazioni, collegamento alle entità di HA, differenze fra fotografie) è confermata e si vedrà in una scheda «Casa» di iCloud Control, condivisa da tutti i profili; aggiornati §0, scheda HomeKit, fase 4 del piano e domanda 6. Solo documento, nessun codice. Valutazione iniziale nel commit `7a5d9a7`.
 - 3.32.0 (commit `cfa3f87`, in produzione dal 30/11/2026 alle 10:00 circa): **scheda Spedizioni e Apple Wallet Orders**.
   - **Richieste:** «il tunnel deve vivere in icloud-control», «aggiungere un tab con le spedizioni con le stesse logiche
     degli altri tab (filtri, utenti, tipo di spedizioniere, link alla pagina dello spedizioniere, tracking su mappa)», «la
