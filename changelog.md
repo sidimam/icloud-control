@@ -5,6 +5,10 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.34.4: **ripristinata la correzione delle Foto della 3.34.2** (`87613b6`). Il commit della 3.34.3 (`9bbe133`) l'aveva
+  annullata per errore in `gui/app.py`: la versione per il commit era stata preparata prima che la sessione principale
+  salvasse la 3.34.2 nello stesso clone. `app.py` ora è la 3.34.2 più i soli blocchi MapKit della 3.34.3 (verificato con
+  `git diff 87613b6`). Lezione: preparare la versione per il commit subito prima del commit, mai prima di un'attesa.
 - 3.34.3: **Apple Mappe (MapKit JS) nella scheda Spedizioni** (richiesta: «usa queste mappe», screenshot di Apple Mappe come in
   Parcel).
   - **Con chiave:** stile standard senza punti di interesse, percorso tratteggiato marrone, segnaposto, chiaro o scuro
