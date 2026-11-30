@@ -8,11 +8,11 @@ GLS Italy (verificato il 30/11/2026): `index.php?option=com_gls&view=track_e_tra
 &numsped=<numero>&lang=it` è la pagina a cui porta `tracktraceuser/<sede>/<numero>`; tabella `esitoSpedizioneRS` con
 «Data e Ora», «Luogo», «Stato», «Note»; sopra, sedi mittente e destinatario.
 """
-import html, re, urllib.error, urllib.request
+import html, os, re, urllib.error, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-TZ = ZoneInfo("Europe/Rome")
+TZ = ZoneInfo(os.environ.get("TZ") or "Europe/Rome")   # fuso del container (installazione da zero)
 UA = "iCloudControl-Spedizioni/1.0 (uso domestico; tracking delle proprie spedizioni)"
 MAX = 1024 * 1024
 

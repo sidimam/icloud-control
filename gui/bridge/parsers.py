@@ -5,7 +5,7 @@ via Sendcloud/Shopify/OVS). Per i corrieri senza regole proprie vale il riconosc
 catalogo Parcel) + numero vicino a parole come «tracking»/«spedizione». Niente intelligenza artificiale, niente rete.
 Ogni avvistamento dice da dove viene lo stato (sempre «email»): nessuno stato o data stimata viene dedotto o inventato.
 """
-import re
+import os, re
 from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from . import carriers as C
 
-TZ = ZoneInfo("Europe/Rome")
+TZ = ZoneInfo(os.environ.get("TZ") or "Europe/Rome")   # fuso del container (installazione da zero)
 MONTHS = {m: i for i, m in enumerate(("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"), 1)}
 MONTHS.update({m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)})
 
