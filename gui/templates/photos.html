@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet.css"><link rel="stylesheet" href="/static/vendor/markercluster.css">{% endblock %}{% block body %}
+{% extends "base.html" %}{% block head %}{% endblock %}{% block body %}
 <h1 class="title">{{ _('Foto') }}</h1>
 <form method="get" action="/photos"><input type="hidden" name="person" value="{{ person or '' }}">
 <div class="row" style="margin-bottom:.8rem">
@@ -12,7 +12,7 @@
 {% set fo = {"name": _('nome del file'), "ext": exts, "dates": _('Scattata'), "sorts": [("date", _('data di scatto')), ("name", _('nome')), ("size", _('dimensione'))], "default": "date"} %}{% include "_filters.html" %}
 <details class="grp" data-k="photo-map" open><summary>{{ icon('globe', 15) }}{{ _('Mappa') }} <span class="mut" id="mapcount"></span>{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" id="mapwrap" style="position:relative;isolation:isolate"><div id="pmap" style="height:380px"></div>
-<button class="tint small" id="mapbig" style="position:absolute;top:10px;right:10px;z-index:500" title="{{ _('Allarga') }}">⤢</button></div>
+<button class="tint small" id="mapbig" style="position:absolute;top:10px;{{ 'left' if mapkit else 'right' }}:10px;z-index:500" title="{{ _('Allarga') }}">⤢</button></div>
 <div id="zone" hidden style="margin-top:.8rem"><p class="note" id="zonetitle"></p><div id="zonegrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px"></div></div></details>
 {% set vs = [("grid", _('Miniature'), "grid"), ("big", _('Miniature grandi'), "cards"), ("table", _('Dettagli'), "table")] %}{% set cur_view = request.args.get('view') if request.args.get('view') in vs|map(attribute=0)|list else vs[0][0] %}<div class="toolbar"><span></span>{% include "_viewsel.html" %}</div>
 {% if cur_view == 'table' %}<div class="list wide-scroll" style="margin-bottom:1rem"><table class="t"><thead><tr><th></th><th>{{ _('Nome') }}</th><th>{{ _('Album') }}</th><th>{{ _('Persona') }}</th><th>{{ _('Data') }}</th><th style="text-align:right">{{ _('Dimensione') }}</th><th>{{ _('Tipo') }}</th></tr></thead><tbody>
@@ -32,36 +32,121 @@
 <button class="tint small" id="lbp" style="position:absolute;left:10px;top:50%">‹</button><button class="tint small" id="lbn" style="position:absolute;right:10px;top:50%">›</button></div>
 {% include "_meta.html" %}
 <style>.pcl{position:relative;width:54px;height:54px;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35);border:2px solid #fff;background:#888}.pcl img{width:100%;height:100%;object-fit:cover}.pcl b{position:absolute;right:-2px;top:-2px;background:var(--acc);color:#fff;font:600 11px -apple-system,system-ui;padding:1px 6px;border-radius:99px;border:2px solid #fff}
-#mapwrap.big{position:fixed;inset:0;z-index:4000;border-radius:0}
+#mapwrap.big{position:fixed!important;inset:0;z-index:4000;border-radius:0;margin:0}
 .phi{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font:italic 600 14px Georgia,serif;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;cursor:pointer;z-index:1;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .phc{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;font-size:14px;z-index:1}.phc:empty{display:none}
 a.ph:hover .phi,a.ph:focus-within .phi,.phi:focus-visible{opacity:1}@media (hover:none){.phi{opacity:.9}}#mapwrap.big #pmap{height:100vh!important}</style>
-<script src="/static/vendor/leaflet.js"></script><script src="/static/vendor/markercluster.js"></script>
 <script>
+// Mappa delle foto. 3.35.0: Apple Mappe (MapKit JS, stessa chiave della scheda Spedizioni) se configurato, altrimenti Leaflet
+// con OpenStreetMap. Con MapKit i raggruppamenti li calcoliamo qui (celle di ~70 px sulla vista attuale): la vista unica ha
+// ~100.000 foto con posizione, troppe per un'annotazione ciascuna.
 (function(){
   var q = new URLSearchParams(location.search), api = "/api/photo_geo?" + ["person", "album", "year"].map(function(k){ return k + "=" + encodeURIComponent(q.get(k) || ""); }).join("&");
-  var map = L.map("pmap", {worldCopyJump: true}).setView([42, 12.5], 5);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
-  function thumbIcon(id, n){ return L.divIcon({className: "", iconSize: [54, 54], iconAnchor: [27, 27], html: '<div class="pcl"><img loading="lazy" src="/thumb/' + id + '">' + (n > 1 ? "<b>" + n + "</b>" : "") + "</div>"}); }
-  var cl = L.markerClusterGroup({chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 70, zoomToBoundsOnClick: true,
-    iconCreateFunction: function(c){ var m = c.getAllChildMarkers(); return thumbIcon(m[0].options.pid, c.getChildCount()); }});
-  function zone(markers){
-    var ids = markers.map(function(m){ return m.options.pid; }), kinds = markers.map(function(m){ return m.options.vid ? "video" : "image"; });
+  var MAPKIT = {{ 'true' if mapkit else 'false' }}, wrap = document.getElementById("mapwrap"), relayout = function(){};
+  function zone(ids, kinds){
     document.getElementById("zone").hidden = false;
     document.getElementById("zonetitle").textContent = {{ _('In questa zona: ')|tojson }} + ids.length + " " + {{ _('foto')|tojson }};
     document.getElementById("zonegrid").innerHTML = ids.slice(0, 300).map(function(id, i){ return '<a href="/item/' + id + '" data-z="' + i + '" style="display:block;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--fill)"><img loading="lazy" src="/thumb/' + id + '" style="width:100%;height:100%;object-fit:cover"></a>'; }).join("");
     document.querySelectorAll("#zonegrid a").forEach(function(a){ a.addEventListener("click", function(e){ e.preventDefault(); openLB(ids, kinds, +a.dataset.z); }); });
   }
-  cl.on("clusterclick", function(e){ zone(e.layer.getAllChildMarkers()); });
-  cl.on("click", function(e){ zone([e.layer]); openLB([e.layer.options.pid], [e.layer.options.vid ? "video" : "image"], 0); });
-  map.addLayer(cl);
-  fetch(api).then(function(r){ return r.json(); }).then(function(d){
-    var ms = d.points.map(function(p){ return L.marker([p[1], p[2]], {pid: p[0], vid: p[3], icon: thumbIcon(p[0], 1)}); });
-    cl.addLayers(ms); if (ms.length) map.fitBounds(cl.getBounds(), {maxZoom: 12, padding: [20, 20]});
-    document.getElementById("mapcount").textContent = "· " + d.points.length + " " + {{ _('con posizione')|tojson }} + (d.pending ? " · " + d.pending + " " + {{ _('ancora da leggere')|tojson }} : "");
-  });
-  document.getElementById("mapbig").onclick = function(){ document.getElementById("mapwrap").classList.toggle("big"); setTimeout(function(){ map.invalidateSize(); }, 50); };
-  document.addEventListener("keydown", function(e){ if (e.key === "Escape") document.getElementById("mapwrap").classList.remove("big"); });
+  function thumbHTML(id, n){ return '<div class="pcl"><img loading="lazy" src="/thumb/' + id + '" alt="">' + (n > 1 ? "<b>" + n + "</b>" : "") + "</div>"; }
+  function count(d){ document.getElementById("mapcount").textContent = "· " + d.points.length + " " + {{ _('con posizione')|tojson }} + (d.pending ? " · " + d.pending + " " + {{ _('ancora da leggere')|tojson }} : ""); }
+
+  function leaflet(){
+    var map = L.map("pmap", {worldCopyJump: true}).setView([42, 12.5], 5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+    function thumbIcon(id, n){ return L.divIcon({className: "", iconSize: [54, 54], iconAnchor: [27, 27], html: thumbHTML(id, n)}); }
+    var cl = L.markerClusterGroup({chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 70, zoomToBoundsOnClick: true,
+      iconCreateFunction: function(c){ var m = c.getAllChildMarkers(); return thumbIcon(m[0].options.pid, c.getChildCount()); }});
+    var ids = function(ms){ return ms.map(function(m){ return m.options.pid; }); }, kinds = function(ms){ return ms.map(function(m){ return m.options.vid ? "video" : "image"; }); };
+    cl.on("clusterclick", function(e){ var ms = e.layer.getAllChildMarkers(); zone(ids(ms), kinds(ms)); });
+    cl.on("click", function(e){ zone(ids([e.layer]), kinds([e.layer])); openLB(ids([e.layer]), kinds([e.layer]), 0); });
+    map.addLayer(cl);
+    fetch(api).then(function(r){ return r.json(); }).then(function(d){
+      var ms = d.points.map(function(p){ return L.marker([p[1], p[2]], {pid: p[0], vid: p[3], icon: thumbIcon(p[0], 1)}); });
+      cl.addLayers(ms); if (ms.length) map.fitBounds(cl.getBounds(), {maxZoom: 12, padding: [20, 20]}); count(d);
+    });
+    relayout = function(){ map.invalidateSize(); };
+  }
+
+  function apple(){
+    var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, theme = document.documentElement.dataset.theme;
+    if (theme === "dark") dark = true; else if (theme === "light") dark = false;
+    var el = document.getElementById("pmap");
+    var map = new mapkit.Map(el, {showsMapTypeControl: true, showsCompass: mapkit.FeatureVisibility.Hidden, isRotationEnabled: false,
+      colorScheme: dark ? mapkit.Map.ColorSchemes.Dark : mapkit.Map.ColorSchemes.Light,
+      pointOfInterestFilter: mapkit.PointOfInterestFilter.excludingAllCategories, padding: new mapkit.Padding(10, 10, 10, 10)});
+    var pts = [], anns = [], CELL = 70;
+    function factory(coord, opts){ var d = document.createElement("div"); d.innerHTML = thumbHTML(opts.data.ids[0], opts.data.ids.length); d.style.cursor = "pointer"; return d.firstChild; }
+    function cluster(){
+      if (anns.length) map.removeAnnotations(anns); anns = [];
+      if (!pts.length) return;
+      var r = map.visibleMapRect, W = el.clientWidth || 1, H = el.clientHeight || 1, cells = {};
+      for (var i = 0; i < pts.length; i++) {
+        var p = pts[i], x = p.mx - r.origin.x, y = p.my - r.origin.y;
+        if (x < 0) x += 1; else if (x > r.size.width && x - 1 >= 0) x -= 1;   // mappa che gira attorno al mondo
+        if (x < 0 || y < 0 || x > r.size.width || y > r.size.height) continue;
+        var px = x / r.size.width * W, py = y / r.size.height * H, k = Math.floor(px / CELL) + ":" + Math.floor(py / CELL);
+        (cells[k] = cells[k] || {g: [], x: px, y: py}).g.push(p);   // x, y = posizione della prima foto (la più recente)
+      }
+      // le celle vicine al bordo si sovrapporrebbero: si uniscono i gruppi a meno di CELL px, partendo dai più grandi
+      var cs = Object.keys(cells).map(function(k){ return cells[k]; }).sort(function(a, b){ return b.g.length - a.g.length; }), out = [];
+      cs.forEach(function(c){
+        for (var j = 0; j < out.length; j++) { var o = out[j]; if (Math.abs(o.x - c.x) < CELL && Math.abs(o.y - c.y) < CELL) { o.g = o.g.concat(c.g); return; } }
+        out.push(c);
+      });
+      out.forEach(function(c){
+        var g = c.g;
+        anns.push(new mapkit.Annotation(new mapkit.Coordinate(g[0].lat, g[0].lon), factory, {
+          data: {ids: g.map(function(p){ return p.id; }), kinds: g.map(function(p){ return p.vid ? "video" : "image"; }), g: g},
+          anchorOffset: new DOMPoint(0, 0), calloutEnabled: false, animates: false, size: {width: 54, height: 54}}));
+      });
+      map.addAnnotations(anns);
+    }
+    function regionOf(g, pad){
+      var n = -90, s = 90, e = -180, w = 180;
+      g.forEach(function(p){ n = Math.max(n, p.lat); s = Math.min(s, p.lat); e = Math.max(e, p.lon); w = Math.min(w, p.lon); });
+      var dl = Math.max((n - s) * pad, .01), dn = Math.max((e - w) * pad, .01);
+      return new mapkit.BoundingRegion(Math.min(n + dl, 85), Math.min(e + dn, 180), Math.max(s - dl, -85), Math.max(w - dn, -180)).toCoordinateRegion();
+    }
+    map.addEventListener("select", function(ev){
+      var a = ev.annotation; if (!a || !a.data || !a.data.ids) return;
+      setTimeout(function(){ map.selectedAnnotation = null; }, 0);
+      var d = a.data; zone(d.ids, d.kinds);
+      var same = d.g.every(function(p){ return Math.abs(p.lat - d.g[0].lat) < 1e-4 && Math.abs(p.lon - d.g[0].lon) < 1e-4; });
+      if (d.ids.length === 1 || same) openLB(d.ids, d.kinds, 0);
+      else map.setRegionAnimated(regionOf(d.g, .15));
+    });
+    map.addEventListener("region-change-end", cluster);
+    fetch(api).then(function(r){ return r.json(); }).then(function(d){
+      pts = d.points.map(function(p){ var mp = new mapkit.Coordinate(p[1], p[2]).toMapPoint(); return {id: p[0], lat: p[1], lon: p[2], vid: p[3], mx: mp.x, my: mp.y}; });
+      count(d);
+      if (pts.length) map.region = regionOf(pts, .1); else map.region = new mapkit.CoordinateRegion(new mapkit.Coordinate(42, 12.5), new mapkit.CoordinateSpan(12, 12));
+      cluster();
+    });
+    relayout = cluster;
+  }
+
+  document.getElementById("mapbig").onclick = function(){ wrap.classList.toggle("big"); setTimeout(relayout, 80); };
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape" && wrap.classList.contains("big")) { wrap.classList.remove("big"); setTimeout(relayout, 80); } });
+  if (MAPKIT) {
+    window.phMapkitReady = function(){
+      mapkit.init({authorizationCallback: function(done){ fetch("/api/mapkit-token").then(function(r){ return r.text(); }).then(done); }, language: "{{ cur_lang() }}"});
+      apple();
+    };
+    var s = document.createElement("script"); s.src = "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js"; s.crossOrigin = "anonymous"; s.async = true;
+    s.dataset.callback = "phMapkitReady"; s.dataset.libraries = "map,annotations";
+    s.onerror = function(){ MAPKIT = false; loadLeaflet(); };   // Apple non raggiungibile: si torna a OpenStreetMap
+    document.head.appendChild(s);
+  } else loadLeaflet();
+  function loadLeaflet(){
+    if (window.L && L.markerClusterGroup) return leaflet();
+    var c1 = document.createElement("link"); c1.rel = "stylesheet"; c1.href = "/static/vendor/leaflet.css"; document.head.appendChild(c1);
+    var c2 = document.createElement("link"); c2.rel = "stylesheet"; c2.href = "/static/vendor/markercluster.css"; document.head.appendChild(c2);
+    var a = document.createElement("script"); a.src = "/static/vendor/leaflet.js";
+    a.onload = function(){ var b = document.createElement("script"); b.src = "/static/vendor/markercluster.js"; b.onload = leaflet; document.head.appendChild(b); };
+    document.head.appendChild(a);
+  }
 })();
 </script>
 <script>

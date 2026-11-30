@@ -3,7 +3,7 @@
 <div class="hero">
 <section class="card hclock"><div id="hclock" class="hc-time">--:--</div><div id="hdate" class="hc-date"></div></section>
 {% if wx %}<section class="card hwx"><div class="row" style="flex-wrap:nowrap;gap:.8rem"><span class="wx-ic" aria-hidden="true">{{ wx.icon }}</span><div style="min-width:0"><div class="hc-temp">{{ wx.temp }}°</div><div>{{ wx.text }} · {{ wx.place }}</div>
-<div class="mut">{{ _('percepita {a0}°', a0=wx.feels) }} · {{ _('umidità {a0}%', a0=wx.hum) }} · {{ _('vento {a0} km/h', a0=wx.wind) }} · ☀︎ {{ wx.sunrise }}–{{ wx.sunset }}</div></div></div>
+<div class="mut">{{ _('percepita {a0}°', a0=wx.feels) }} · {{ _('umidità {a0}%', a0=wx.hum) }} · {{ _('vento {a0} km/h', a0=wx.wind) }} · ☀︎ {{ wx.sunrise }}–{{ wx.sunset }}{% if wx.source == 'apple' %} · <a class="mut" href="{{ wx.attribution }}" target="_blank" rel="noopener" title="{{ _('Fonti dei dati meteo') }}"> Meteo</a>{% endif %}</div></div></div>
 <div class="wxdays">{% for d in wx.days %}<div class="wxd"><span class="mut">{{ d.name }}</span><span class="wx-ic2">{{ d.icon }}</span><span><b style="font-weight:600">{{ d.max }}°</b> <span class="mut">{{ d.min }}°</span></span>{% if d.rain %}<span class="mut" title="{{ _('probabilità di pioggia') }}">💧{{ d.rain }}%</span>{% endif %}</div>{% endfor %}</div></section>{% endif %}
 </div>
 <script>(function(){ var lang = {{ cur_lang()|tojson }};

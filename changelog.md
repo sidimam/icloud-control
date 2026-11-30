@@ -5,6 +5,28 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.0: Apple Mappe in Foto e meteo con Apple WeatherKit** (richieste di Simone: «Anche su Foto la mappa deve usare
+  apple maps» e, sul meteo del Riepilogo, «anche questo usa il weatherkit»).
+  - **Foto** (`gui/templates/photos.html`, `photos()` passa `mapkit`): con la chiave MapKit JS delle Spedizioni la mappa è
+    Apple Mappe; i gruppi li calcola la pagina (celle di ~70 px sulla vista attuale, unite se si toccano, partendo dalle
+    più grandi) perché la vista unica ha 100.866 foto con posizione, troppe per un'annotazione ciascuna. Clic su un gruppo →
+    avvicina e mostra sotto le foto della zona; foto singola o tutte nello stesso punto → visore. Senza chiave, o se lo
+    script di Apple non si carica, resta Leaflet + markercluster (caricati solo in quel caso). Corretto anche il pulsante ⤢:
+    lo stile `position:relative` scritto sull'elemento batteva `#mapwrap.big{position:fixed}` e la mappa non andava a tutto
+    schermo (errore anche prima, con Leaflet).
+  - **`_photo_scope`**: segnaposto `''` invece di `null` per l'elenco vuoto delle librerie condivise, come nel Riepilogo
+    3.34.0 (`not in (null)` scartava tutto); a casa non cambia niente perché Famiglia c'è.
+  - **Meteo** (`gui/weatherkit.py` nuovo, `weather()` in `gui/app.py`, `templates/_admin_sections.html`, `templates/home.html`,
+    `gui/i18n_en.py`): se in Amministrazione → «Meteo del Riepilogo» ci sono chiave `.p8` WeatherKit, Key ID e identificativo,
+    il meteo viene dall'API REST di WeatherKit (gettone JWT ES256 firmato nel container con openssl, Team ID delle
+    Spedizioni), con i codici delle condizioni tradotti e « Meteo» con il link alle fonti dei dati come chiede Apple; in
+    errore torna da solo a Open-Meteo. **Non ancora attivo**: manca la chiave WeatherKit nel portale Apple.
+  - Provato: container usa e getta (copia dello stato, porta 8799, senza login) nel browser integrato: Apple Mappe in Foto
+    per Simone con 4 gruppi (1.272 Europa, 421 New York, 36 Thailandia, 7 California, come Leaflet), clic sull'Europa →
+    7 gruppi e «In questa zona: 1272 foto», miniature caricate, ⤢ a tutto schermo (1024×768) ed Esc; vista unica 100.866
+    foto in 6 gruppi, sull'Italia 23. Meteo con il client di test: senza chiave Open-Meteo come prima; con WeatherKit
+    simulato testi, icone, umidità, alba/tramonto locali e attribuzione; WeatherKit in errore → Open-Meteo; sezione in
+    Amministrazione presente, Key ID non valido → messaggio.
 - 3.34.9: web service Wallet (bridge 0.5.3).
   - **Cornice chunked:** il corpo chunked che arriva dal tunnel perde la cornice dei blocchi.
   - **Verifica periodica:** `{"logs": []}` non scrive più righe nel log.

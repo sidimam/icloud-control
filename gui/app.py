@@ -69,7 +69,7 @@ def require_login():
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
-    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_reindex", "admin_geocode", "shipments_setup", "shipments_csr"): abort(403)
+    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_reindex", "admin_geocode", "admin_weatherkit", "shipments_setup", "shipments_csr"): abort(403)
     name = (request.view_args or {}).get("name")
     if request.endpoint and request.endpoint.startswith("u_") and name != _own_icloud(): abort(403)
     return None
@@ -940,7 +940,8 @@ def _admin_ctx():
     immich = {"url": imm.get("url"), "libs": [(hosts[h][0], hosts[h][1], bool((imm.get("libs") or {}).get(h, {}).get("key"))) for h in hosts]}
     immich["on"] = any(k for _p, _a, k in immich["libs"]); immich["n"] = sum(1 for _p, _a, k in immich["libs"] if k)
     log_srcs = [("dashboard", "iCloud Control")] + [(n, f"{u.get('label', n)} · {u['container']}") for n, u in cfg()["users"].items()]
-    return dict(immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
+    wk = {**WK.conf(), "ready": WK.ready(_team_id()), "team": _team_id(), "key": os.path.exists(WK.KEY)}
+    return dict(wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
                            idx=idx, idx_last=ago(datetime.datetime.fromtimestamp(last)) if last else "", idx_errs=errs, idx_db=os.path.getsize(SI.DB) if os.path.exists(SI.DB) else 0, fmt_size=_fmt_size)
 @app.route("/admin")
 def admin():
@@ -1004,6 +1005,23 @@ def admin_profile_new():
     elif not accounts.add(name, "admin", f.get("new", "")): flash(_("Il profilo {a0} esiste già", a0=name))
     else: flash(_("Profilo {a0} creato", a0=name) if f.get("new") else _("Profilo {a0} creato: impostagli una password per farlo entrare", a0=name))
     return redirect(url_for("account") + "#amministrazione")
+@app.post("/admin/weatherkit")
+def admin_weatherkit():
+    """3.35.0: chiave Apple WeatherKit per il meteo del Riepilogo (facoltativa, senza resta Open-Meteo)."""
+    _admin_only(); f = request.form; to = url_for("account") + "#amministrazione"
+    if f.get("action") == "off":
+        try: os.remove(WK.CONF)
+        except FileNotFoundError: pass
+        _WX.update(t=0, v=None); flash(_("Meteo: torna a Open-Meteo")); return redirect(to)
+    up = request.files.get("p8")
+    try: WK.save(up.read(4097) if up else b"", f.get("key_id", "").strip().upper(), f.get("service_id", "").strip())
+    except RuntimeError as e: flash(_("WeatherKit: {a0}", a0=str(e))); return redirect(to)
+    if not _team_id(): flash(_("WeatherKit: manca il Team ID (Spedizioni → Configura)")); return redirect(to)
+    try:
+        W = site_conf(); _weather_apple(W); _WX.update(t=0, v=None); flash(_("WeatherKit attivo: il meteo del Riepilogo viene da Apple"))
+    except Exception as e:
+        flash(_("Chiave salvata, ma Apple non risponde: {a0}", a0=f"{type(e).__name__} {str(e)[:150]}"))
+    return redirect(to)
 @app.post("/admin/notify")
 def admin_notify():
     _admin_only(); f = request.form; q = f.get("quiet", "").strip()
@@ -1482,8 +1500,9 @@ def _photo_scope(a):
     """«Tutti», una libreria condivisa (es. Famiglia, visibile a tutti) o una persona (le sue foto personali)."""
     persons = allowed_persons(); shared = shared_albums(); who = a.get("person", "")
     if who in shared: return persons, shared, who, ["kind='photo' and account=?"], [who]
-    if who in persons: return persons, shared, who, [f"kind='photo' and person=? and account not in ({','.join('?' * len(shared)) or 'null'})"], [who] + shared
-    sh = ",".join("?" * len(shared)) or "null"
+    # 3.35.0: segnaposto '' e non null per l'elenco vuoto («not in (null)» vale NULL e scarterebbe tutto, come nel Riepilogo 3.34.0)
+    sh = ",".join("?" * len(shared)) or "''"
+    if who in persons: return persons, shared, who, [f"kind='photo' and person=? and account not in ({sh})"], [who] + shared
     return persons, shared, "", [f"kind='photo' and ((person in ({','.join('?' * len(persons))}) and account not in ({sh})) or account in ({sh}))"], persons + shared + shared
 # ---- ricerca intelligente nelle foto (3.15): la fa Immich (CLIP sulle stesse foto, già analizzate), con una chiave API
 # creata dall'utente in Immich e salvata qui in /app/state/immich.json (600). I percorsi di Immich (/external/…) diventano quelli
@@ -1632,7 +1651,7 @@ def photos():
     finally: con.close()
     more = len(rows) > per; rows = rows[:per]
     for r in rows: r["media"] = "video" if r["ext"] in VID_EXT else ("audio" if r["ext"] in AUD_EXT else "image")
-    return render_template("photos.html", rows=rows, albums=albums, years=years, persons=persons, shared=shared, person=person, album=album, what=what, year=a.get("year", ""), page=page, more=more, exts=exts, q=q, ai=ai is not None, ai_err=ai_err, immich_on=True, fmt_date=_fmt_date, fmt_size=_fmt_size, A=A)
+    return render_template("photos.html", mapkit=SH.mapkit_ready(), rows=rows, albums=albums, years=years, persons=persons, shared=shared, person=person, album=album, what=what, year=a.get("year", ""), page=page, more=more, exts=exts, q=q, ai=ai is not None, ai_err=ai_err, immich_on=True, fmt_date=_fmt_date, fmt_size=_fmt_size, A=A)
 # ---- File manager (3.20): le cartelle di ogni persona sul NAS (/documents/<persona>), con copia, sposta, annulla… (fm.py)
 import fm
 _FMR = {"t": 0, "v": {}}
@@ -2257,10 +2276,37 @@ WMO = {0: ("Sereno", "☀️", "🌙"), 1: ("Poco nuvoloso", "🌤️", "🌙"),
        61: ("Pioggia leggera", "🌦️", "🌧️"), 63: ("Pioggia", "🌧️", "🌧️"), 65: ("Pioggia forte", "🌧️", "🌧️"), 66: ("Pioggia gelata", "🌧️", "🌧️"), 67: ("Pioggia gelata", "🌧️", "🌧️"),
        71: ("Neve leggera", "🌨️", "🌨️"), 73: ("Neve", "🌨️", "🌨️"), 75: ("Neve forte", "❄️", "❄️"), 77: ("Nevischio", "🌨️", "🌨️"), 80: ("Rovesci", "🌦️", "🌧️"), 81: ("Rovesci", "🌧️", "🌧️"),
        82: ("Rovesci forti", "⛈️", "⛈️"), 85: ("Rovesci di neve", "🌨️", "🌨️"), 86: ("Rovesci di neve", "🌨️", "🌨️"), 95: ("Temporale", "⛈️", "⛈️"), 96: ("Temporale con grandine", "⛈️", "⛈️"), 99: ("Temporale con grandine", "⛈️", "⛈️")}
+import weatherkit as WK
+def _team_id():
+    try: return SH.conf()["team_id"]
+    except Exception: return ""
+def _day_name(i, day):
+    return _("Oggi") if i == 0 else _("Domani") if i == 1 else _(("Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom")[datetime.date.fromisoformat(day).weekday()]) + " " + day[-2:]
+def _weather_apple(W):
+    """3.35.0: Apple WeatherKit se c'è la chiave (Amministrazione → Meteo), con gli stessi campi di Open-Meteo."""
+    tz = os.environ.get("TZ", "") or "Europe/Rome"
+    d = WK.fetch(_team_id(), W["lat"], W["lon"], lang=ui.current_lang() or "it", tz=tz)
+    cu = d["currentWeather"]; dl = d["forecastDaily"]["days"]
+    def desc(code, day=True):
+        w = WK.CONDITIONS.get(code, (code or "—", "🌡️", "🌡️")); return _(w[0]), w[1] if day else w[2]
+    now_t, now_i = desc(cu.get("conditionCode"), cu.get("daylight", True))
+    days = []
+    for i, x in enumerate(dl):
+        day = WK.local_date(x["forecastStart"], tz); t, ic = desc(x.get("conditionCode"))
+        days.append({"date": day, "name": _day_name(i, day), "text": t, "icon": ic, "max": round(x["temperatureMax"]), "min": round(x["temperatureMin"]),
+                     "rain": round((x.get("precipitationChance") or 0) * 100)})
+    return {"place": W["place"], "temp": round(cu["temperature"]), "feels": round(cu["temperatureApparent"]), "hum": round(cu["humidity"] * 100),
+            "wind": round(cu["windSpeed"]), "text": now_t, "icon": now_i, "days": days, "source": "apple", "attribution": WK.ATTRIBUTION,
+            "sunrise": WK.local_hm(dl[0].get("sunrise"), tz) if dl else "", "sunset": WK.local_hm(dl[0].get("sunset"), tz) if dl else ""}
 def weather():
     if _WX["v"] and time.time() - _WX["t"] < 900: return _WX["v"]
     WEATHER = site_conf()
     if not (str(WEATHER["lat"]).strip() and str(WEATHER["lon"]).strip()): return None
+    if WK.ready(_team_id()):
+        try:
+            v = _weather_apple(WEATHER); _WX.update(t=time.time(), v=v); return v
+        except Exception as e:
+            print(f"meteo WeatherKit: {type(e).__name__} {str(e)[:200]}: uso Open-Meteo", flush=True)
     import urllib.request
     url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone={tz}&forecast_days=5").format(tz=urllib.parse.quote(os.environ.get("TZ", "") or "auto", safe=""), **WEATHER)
@@ -2273,10 +2319,10 @@ def weather():
         days = []
         for i, day in enumerate(dl["time"]):
             t, ic = desc(dl["weather_code"][i])
-            days.append({"date": day, "name": _("Oggi") if i == 0 else _("Domani") if i == 1 else _(("Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom")[datetime.date.fromisoformat(day).weekday()]) + " " + day[-2:], "text": t, "icon": ic,
+            days.append({"date": day, "name": _day_name(i, day), "text": t, "icon": ic,
                          "max": round(dl["temperature_2m_max"][i]), "min": round(dl["temperature_2m_min"][i]), "rain": dl["precipitation_probability_max"][i]})
         v = {"place": WEATHER["place"], "temp": round(cu["temperature_2m"]), "feels": round(cu["apparent_temperature"]), "hum": cu["relative_humidity_2m"], "wind": round(cu["wind_speed_10m"]),
-             "text": now_t, "icon": now_i, "days": days, "sunrise": dl["sunrise"][0][-5:], "sunset": dl["sunset"][0][-5:]}
+             "text": now_t, "icon": now_i, "days": days, "sunrise": dl["sunrise"][0][-5:], "sunset": dl["sunset"][0][-5:], "source": "open-meteo"}
         _WX.update(t=time.time(), v=v); return v
     except Exception as e:
         print(f"meteo: {e}", flush=True); return _WX["v"]

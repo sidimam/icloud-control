@@ -284,6 +284,10 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
   *Miniature / Miniature grandi / Dettagli* (il Calendario ha già Anno, Mese, Settimana, Giorno, Agenda).
 - **Riepilogo**: ora (che scorre) e data, **meteo** attuale e dei prossimi giorni da Open-Meteo (gratuito, senza chiave;
   `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_PLACE`, default la zona di casa a Roma, in cache 15 minuti).
+  **Dalla 3.35.0 con Apple WeatherKit** se in Amministrazione → «Meteo del Riepilogo» ci sono la chiave `.p8` con il servizio
+  WeatherKit, il Key ID e un identificativo con WeatherKit (Team ID quello delle Spedizioni): `gui/weatherkit.py` firma il
+  gettone JWT nel container, la chiave sta in `/app/wallet-orders/weatherkit.p8` (600) e il Riepilogo mostra « Meteo» con il
+  link alle fonti dei dati, come chiede Apple. Senza chiave, o se Apple non risponde, resta Open-Meteo.
 - Contatti uniti fra più rubriche: un nome vero vince sempre su un numero di telefono.
 - **Selettore dell'account in ogni scheda** (3.26.0 Contatti, dalla 3.27.0 anche Posta, Calendario, Promemoria, Note e Foto): accanto ai filtri un menu con «Tutti gli account», per ogni persona «tutti gli account» (se ne ha più di uno) e ogni account con il numero di elementi (es. «Simone · iCloud», «Simone · Gmail»); nelle Foto si chiama «Libreria» (Personale, Famiglia, Archivio) e sostituisce il vecchio menu degli album. Parametro `acct` (`Persona/Account` o `Persona/`), che si somma alla persona scelta a sinistra, ai filtri e alla ricerca e resta aprendo una cartella o una lista. Nel Calendario un calendario condiviso conta per ogni persona che lo vede; le festività solo con «Tutti». Files resta per cartelle (gli account di una persona sono le sue cartelle: iCloud, Gmail…). Nei Contatti «Presente in» indica persona e account di ogni scheda.
 
@@ -393,7 +397,9 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 - **Foto**: galleria per persona, album, anno, foto o video, 120 per pagina; visualizzatore a schermo intero (frecce, Esc, «i»
   per i metadati; HEIC mostrato come JPEG, video riprodotti dal browser). **Mappa** in stile app Foto: i punti vicini si
   raggruppano in una miniatura con il conteggio (Leaflet.markercluster 1.5.3), il clic avvicina la zona e mostra sotto la griglia
-  delle foto di quel gruppo; si allarga a tutto schermo.
+  delle foto di quel gruppo; si allarga a tutto schermo. **Dalla 3.35.0 con Apple Mappe** (MapKit JS, la stessa chiave della
+  scheda Spedizioni): i gruppi li calcola la pagina, in celle di ~70 px sulla vista attuale unite se si toccano, perché la vista
+  unica ha ~100.000 foto con posizione; senza chiave MapKit, o se Apple non si carica, resta Leaflet con OpenStreetMap.
 - **Coordinate e data di scatto**: un ciclo in background legge con exiftool (`-fast2`, priorità bassa) 400 foto ogni ~10 s
   finché non le ha lette tutte (circa 80 minuti), poi solo le nuove; la data di scatto sostituisce quella del file.
 - **Miniature** con vips (JPEG, HEIC, PNG, TIFF, PDF) e ffmpeg (fotogramma dei video), in cache in `/app/state/thumbs`
