@@ -2402,6 +2402,13 @@ def shipment_wallet(sid):
     name = re.sub(r"[^A-Za-z0-9-]", "", f"{s['carrier_name']}-{s.get('tracking_display') or s['tracking']}") + ".order"
     from flask import Response
     return Response(pkg, mimetype="application/vnd.apple.finance.order", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+@app.route("/shipments/<int:sid>/qr")
+def shipment_qr(sid):
+    """3.32.3: QR di ritiro (generato dal testo o immagine originale dell'email)."""
+    s = _ship(sid); r = SH.qr_image(s)
+    if not r: abort(404)
+    from flask import Response
+    return Response(r[0], mimetype=r[1], headers={"Cache-Control": "private, max-age=300"})
 @app.route("/api/shipments/<int:sid>/route")
 def api_shipment_route(sid):
     s = _ship(sid); pts = []

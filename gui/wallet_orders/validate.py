@@ -97,6 +97,11 @@ def validate(order, images=()):
                 errs.append(f"{w}.shippingType: valore non ammesso")
         elif t == "pickup":
             _req(f, PICKUP_REQUIRED, w, errs)
+            b = f.get("barcode")
+            if b is not None:
+                _req(b, ("format", "message", "messageEncoding"), w + ".barcode", errs)
+                if b.get("format") not in ("qr", "pdf417", "aztec", "code128"):
+                    errs.append(f"{w}.barcode.format: valore non ammesso")
             if f.get("status") and f["status"] not in PICKUP_STATUS:
                 errs.append(f"{w}.status: {f['status']!r} non ammesso per pickup")
         else:

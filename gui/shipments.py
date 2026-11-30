@@ -212,7 +212,7 @@ def run_once(person_container, index, log=print, persons=None):
         t0 = time.time()
         res = BS.scan(ROOT, int(conf()["days"]), persons, None, log=open(os.devnull, "w"), index=index)
         n, skipped, ch1 = BSY.import_scan(store, res)
-        ch2 = BSY.refresh_carriers(store, log=log)
+        ch2 = BSY.refresh_carriers(store, log=log) + BSY.decode_qr(store, ROOT, log)   # 3.32.3: QR di ritiro dalle immagini
         pushed = []
         if ready():
             for oid in sorted(set(ch1 + ch2)):
@@ -402,3 +402,19 @@ def summary(persons):
         by[s["status"]] = by.get(s["status"], 0) + 1
     return {"n": len(rows), "today": by.get("out_for_delivery", 0), "pickup": by.get("available_for_pickup", 0),
             "issue": by.get("exception", 0)}
+
+
+def qr_image(s):
+    """(byte, tipo) del QR di ritiro: generato dal testo (BRT, o letto dall'immagine) oppure l'immagine originale dell'email
+    (Poste, InPost), presa dal file della posta in sola lettura e solo sotto la cartella della posta."""
+    if s.get("qr_text"):
+        import io, qrcode, qrcode.image.svg
+        buf = io.BytesIO()
+        qrcode.make(s["qr_text"], image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2).save(buf)
+        return buf.getvalue(), "image/svg+xml"
+    img = s.get("qr_image") or {}
+    p = os.path.realpath(img.get("path") or "")
+    if not p.startswith(os.path.realpath(ROOT) + os.sep) or not os.path.isfile(p):
+        return None
+    from bridge import mailparse
+    return mailparse.image_part(p, img.get("name", ""), img.get("cid", ""))

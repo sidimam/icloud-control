@@ -1,6 +1,10 @@
 """Traduzioni inglesi della GUI: chiave = testo italiano usato nel codice e nei template (vedi ui.py)."""
 EN = {
     # Spedizioni (3.32.0)
+    'QR per il ritiro': 'Pickup QR code',
+    'Codice di ritiro': 'Pickup code',
+    'Mostra il QR o comunica il codice al punto di ritiro.': 'Show the QR code or tell the code at the pickup point.',
+    "In Wallet c'è il codice nelle note; il QR è quello dell'email.": 'In Wallet the code is in the notes; the QR code is the one from the email.',
     '/v1 non raggiungibile da Internet: email in attesa': '/v1 not reachable from the Internet: emails on hold',
     'Wallet non ancora configurato': 'Wallet not configured yet',
     'Configura Wallet': 'Set up Wallet',

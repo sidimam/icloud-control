@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- 3.32.3: **codici e QR di ritiro** (richiesta: «a volte le spedizioni mandano anche un QR code o un Codice per il ritiro,
+  integralo in wallet e icloud-control»).
+  - **Scheda:** riquadro «Codice di ritiro» con il PIN in grande e il QR, generato dal testo per BRT (libreria `qrcode`)
+    oppure immagine originale dell'email per Poste e InPost. Nuova rotta `/shipments/<id>/qr`, che legge solo file sotto
+    la cartella della posta.
+  - **Wallet:** nel ritiro c'è il barcode QR quando il contenuto è noto, il PIN nelle note sempre.
+  - **Ciclo:** prova a leggere i QR allegati con `zbarimg` se è installato (oggi non c'è: serve l'ok per il pacchetto zbar).
+  - Bridge `707a2a1`.
+  - **Prova** nel container di produzione, su una copia del database in `/tmp` poi cancellata: Sofia Poste PIN e QR
+    BMP serviti, ordine valido con il PIN nelle note, template compilato.
 - 3.32.2: **riquadro Spedizioni nel Riepilogo e mappa più leggera** (richiesta: «manca nel riepilogo il riquadro
   spedizioni. la mappa deve essere a livello semplice senza troppi dettagli per non caricare troppo»).
   - **Riepilogo:** il riquadro mostra quante spedizioni sono da consegnare per la persona scelta (o per tutte), con «N ·

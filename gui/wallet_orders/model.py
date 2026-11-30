@@ -110,6 +110,12 @@ def _pickup(sh):
          "status": "readyForPickup", "displayName": point or f"Punto di ritiro {sh['carrier_name']}",
          "statusDescription": sh.get("status_text") or "Pronta per il ritiro"}
     extra = [x for x in (note.split(" — ")[1] if " — " in note else "", f"{sh['carrier_name']} {sh.get('tracking_display') or sh['tracking']}") if x]
+    code = sh.get("pickup_code") or ""
+    if sh.get("qr_text"):   # lo stesso QR dell'email (letto o decodificato), il PIN sotto come testo leggibile
+        p["barcode"] = {"format": "qr", "message": sh["qr_text"], "messageEncoding": "iso-8859-1",
+                        **({"altText": f"PIN {code}"} if code else {})}
+    if code:
+        extra.insert(0, f"PIN {code}")
     if sh.get("pickup_until"):
         from datetime import datetime
         try:

@@ -32,6 +32,9 @@ class Finding:
     tracking_url: str = ""
     pickup_note: str = ""   # punto di ritiro e scadenza, se scritti
     pickup_until: str = ""  # termine di ritiro (RFC 3339) se scritto nell'email
+    pickup_code: str = ""   # PIN / codice di ritiro scritto nell'email
+    qr_text: str = ""       # contenuto del QR di ritiro, quando si legge senza decodificare immagini (BRT)
+    qr_image: dict = field(default_factory=dict)   # QR allegato come immagine: {"name", "cid", "path"} (Poste, InPost)
     event_time: float = 0.0
     message_id: str = ""
     sender_domain: str = ""
@@ -194,6 +197,38 @@ def pickup_until_of(text, sent):
     return ""
 
 
+PIN_RX = (r"codice PIN\s+([A-Z0-9]{4,12})\b", r"Pin Monouso\s+(\d{4,10})\b", r"Ecco il tuo PIN\s+(\d{4,10})\b",
+          r"Codice di ritiro\s+(\d{4,10})\b", r"\bBRTpin:?\s*(\d{3,10})\b", r"\bPIN:?\s+([A-Z0-9]{4,10})\b")
+
+
+def pickup_code_of(text, subject):
+    flat = re.sub(r"\s+", " ", text[:5000])
+    for rx in PIN_RX:
+        m = re.search(rx, subject) or re.search(rx, flat)
+        if m and re.search(r"\d", m.group(1)):
+            return m.group(1)
+    return ""
+
+
+def qr_of(msg):
+    """(testo del QR, immagine QR allegata). BRT/Vinted: l'immagine del QR è generata da un indirizzo che contiene il testo
+    del QR nel parametro d (letto, mai aperto). Poste/InPost: QR allegato come immagine (qrcode.bmp / qrcode.png)."""
+    from urllib.parse import urlparse, parse_qs
+    for src in msg.img_srcs:
+        try:
+            u = urlparse(src)
+        except ValueError:
+            continue
+        if (u.hostname or "").endswith("pickup-services.com") and "d" in parse_qs(u.query):
+            v = parse_qs(u.query)["d"][0]
+            if 6 <= len(v) <= 400:
+                return v, {}
+    for name, ct, cid in msg.images:
+        if re.search(r"qr", name or cid, re.I):
+            return "", {"name": name, "cid": cid, "path": msg.path}
+    return "", {}
+
+
 def _official_link(code, number, links):
     fixed = C.tracking_url(code, number)   # formato pubblico del corriere, se c'è
     if fixed:
@@ -262,6 +297,7 @@ def parse(msg, catalog=None):
     if not shop and is_fw and not hint:
         shop = _clean_shop(msg.from_name)
     eta, win = eta_of(msg.text)
+    qr = qr_of(msg) if st == "available_for_pickup" else ("", {})
     out = []
     for code in codes:
         for n in _numbers(code, msg.text, msg.links):
@@ -272,6 +308,9 @@ def parse(msg, catalog=None):
                 tracking_url=_official_link(code, n, msg.links),
                 pickup_note=pickup_of(msg.text) if st == "available_for_pickup" else "",
                 pickup_until=pickup_until_of(msg.text, msg.date) if st == "available_for_pickup" else "",
+                pickup_code=pickup_code_of(msg.text, msg.subject) if st == "available_for_pickup" else "",
+                qr_text=qr[0] if st == "available_for_pickup" else "",
+                qr_image=qr[1] if st == "available_for_pickup" else {},
                 event_time=msg.date, message_id=msg.message_id, sender_domain=msg.from_domain,
                 subject_kind=re.sub(r"[\d#]+", "#", msg.subject)[:60], via=["forward"] if is_fw else []))
     if not out and catalog and is_fw:   # generico: un corriere del catalogo Parcel citato per nome + un numero plausibile

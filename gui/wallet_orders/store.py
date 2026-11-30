@@ -27,7 +27,7 @@ create table if not exists tracking_events(
 
 # campi senza colonna propria (in shipments.data): niente testo delle email, solo ciò che serve a Wallet e alla dashboard
 DATA_KEYS = ("items", "source_note", "shipped_at", "eta_window", "direction", "pickup_note", "first_seen", "last_update",
-             "events", "source", "tracking_display", "pickup_until", "carrier_last", "dest")
+             "events", "source", "tracking_display", "pickup_until", "carrier_last", "dest", "pickup_code", "qr_text", "qr_image")
 
 
 class Store:

@@ -48,6 +48,8 @@ def import_scan(store, res):
                               delivered_at=_ts(s.get("delivered_at")), eta_window=s.get("eta_window") or None,
                               direction=s.get("direction"), pickup_note=s.get("pickup_note") or None,
                               pickup_until=s.get("pickup_until") or None, first_seen=s.get("first_seen"),
+                              pickup_code=s.get("pickup_code") or None, qr_text=s.get("qr_text") or None,
+                              qr_image=s.get("qr_image") or None,
                               last_update=s.get("last_update"), events=s.get("events"), source=s.get("source", "email"),
                               tracking_display=s.get("tracking_display"),
                               source_note="Stato letto dalle email: non verificato in tempo reale con il corriere")
@@ -56,6 +58,33 @@ def import_scan(store, res):
         if after != before:
             changed.append(oid)
     return n, skipped, changed
+
+
+def decode_qr(store, root, log=None):
+    """QR allegati come immagine (Poste, InPost) → testo del QR, se c'è zbarimg. Solo file sotto root (la posta). Ritorna gli
+    orderIdentifier cambiati (il QR entra nell'ordine Wallet)."""
+    import os
+    from . import mailparse, qrdecode
+    if not qrdecode.available():
+        return []
+    changed = []
+    base = os.path.realpath(root)
+    for s in store.shipments():
+        img = s.get("qr_image") or {}
+        if s["status"] != "available_for_pickup" or s.get("qr_text") or not img.get("path") or s.get("qr_tried") == img.get("path"):
+            continue
+        store.set_data(s["id"], qr_tried=img["path"])
+        p = os.path.realpath(img["path"])
+        if not p.startswith(base + os.sep) or not os.path.isfile(p):
+            continue
+        part = mailparse.image_part(p, img.get("name", ""), img.get("cid", ""))
+        text = qrdecode.decode(*part) if part else ""
+        if text:
+            store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"], qr_text=text)
+            changed.append(s["order_identifier"])
+            if log:
+                log(f"spedizioni: QR di ritiro letto per {s['carrier_name']}")
+    return changed
 
 
 def refresh_carriers(store, now=None, get=None, log=None):
