@@ -13,6 +13,13 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   `/app/state/bridge/apns/AuthKey.p8` (600) con `devices.save_apns` e `bridge` in settings.json; prova dal container vero:
   Apple accetta chiave e topic `com.sdimambro.icloudcontrol` (risposta `BadDeviceToken` a un token finto). Container non
   aggiornato: aspetta l'ok di Simone.
+- **3.33.0 in produzione** (ok di Simone, 30/11 alle 10:26): push di `b3b29cc`, immagine costruita da GitHub Actions,
+  container aggiornato con `update_container` di Unraid (template di casa invariato, mount `/appdata`, `/photos`,
+  `/documents`); copie `config.json.bak-3.33.0` e `state/settings.json.bak-3.33.0`. Verifiche: nessun codice di
+  installazione e procedura non attiva (la casa ha profili e utenti); destinazioni lette dai mount = `/mnt/user/documents`,
+  `/mnt/user/media/photos`, `/mnt/user/appdata` come prima; bot avviato con le chat di casa; da un client di prova dentro il
+  container, come admin, /, /files, /calendar, /photos, /mail, /shipments, /casa, /devices, /account e /new rispondono 200,
+  con il meteo di Roma; `/api/bridge/v1/status` risponde 401 senza token; festività riscaricate; primo giro delle spedizioni «3 da consegnare» come prima; nessun errore nel log.
 - Copia di `bridge/` da wallet-shipment-bridge 0.4.1 (fuso orario dalla variabile `TZ`): solo codice copiato, nessun
   rilascio a parte (andrà con la prossima versione).
 - 3.33.0: **installabile da zero da chiunque, con procedura guidata di primo avvio** (richiesta di Simone: «se qualcuno
