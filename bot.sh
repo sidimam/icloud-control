@@ -46,8 +46,12 @@ p_days(){ docker exec "$1" cat /config/DAYS_REMAINING 2>/dev/null | tr -dc '0-9-
 p_ok(){ local ck; ck=$(p_cookie "$1"); [ -n "$ck" ] && docker exec "$1" grep -q "X-APPLE-WEBAUTH-USER" "/config/$ck" 2>/dev/null; }
 # ---- iclouddrive (mandarons): la password è nel keyring del container (primo login manuale con "y" a "Save password in keyring?")
 d_running(){ docker exec "$1" sh -c 'pgrep -f "[i]cloud --username" >/dev/null' 2>/dev/null; }
-d_start(){ # $1 container $2 apple id — il codice arriva da una FIFO tenuta aperta in lettura/scrittura (fd 3) così icloud non si blocca
-  docker exec "$1" sh -c "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username=$2 --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=\$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &"; }
+d_start(){ # $1 container $2 apple id [$3=forza] — il codice arriva da una FIFO tenuta aperta in lettura/scrittura (fd 3) così icloud non si blocca
+  # 3.35.4: «forza» accede in /config/session_new (Apple chiede sempre il codice); la sessione buona resta in uso fino al codice accettato (d_finish)
+  local SD=/config/session_data PREP="rm -rf /config/session_new;"
+  [ "$3" = forza ] && { SD=/config/session_new; PREP="$PREP mkdir -p $SD; chown abc:users $SD;"; }
+  docker exec "$1" sh -c "$PREP rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username=$2 --session-directory=$SD <&3 >/tmp/2fa.log 2>&1; echo EXIT=\$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &"; }
+d_finish(){ docker exec "$1" sh -c 'N=/config/session_new; ls $N/* >/dev/null 2>&1 || exit 0; rm -rf /config/session_data.bak; cp -a /config/session_data /config/session_data.bak; cp -p $N/* /config/session_data/; chown -R abc:users /config/session_data; rm -rf $N'; }
 d_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' > /tmp/2fa.fifo"; }
 d_days(){ # giorni alla scadenza del cookie di fiducia Apple (X-APPLE-WEBAUTH-HSA-TRUST, ~90 gg; l'app lo rinnova da sola finche' la sessione vive)
   docker exec "$1" sh -c 'f=$(ls /config/session_data/* 2>/dev/null | grep -v "\.session$" | head -1); [ -n "$f" ] || exit 0; e=$(sed -n "s/^Set-Cookie3: X-APPLE-WEBAUTH-HSA-TRUST=.*expires=\"\([^\"]*\)Z\".*/\1/p" "$f" | head -1); [ -n "$e" ] || exit 0; echo $(( ($(date -u -d "$e" +%s) - $(date +%s)) / 86400 ))' 2>/dev/null; }
@@ -61,7 +65,7 @@ d_outcome(){ # 3.35.3: con la sessione ancora fidata icloud esce con 0 in ~8 s s
   done; echo running; }
 # ---- dispatch per tipo
 running(){ [ "${T[$1]}" = iclouddrive ] && d_running "${C[$1]}" || { [ "${T[$1]}" != iclouddrive ] && p_running "${C[$1]}"; }; }
-start_auth(){ if [ "${T[$1]}" = iclouddrive ]; then d_start "${C[$1]}" "${A[$1]}"; else p_start "${C[$1]}"; fi; }
+start_auth(){ if [ "${T[$1]}" = iclouddrive ]; then d_start "${C[$1]}" "${A[$1]}" "$2"; else p_start "${C[$1]}"; fi; }
 send_code(){ if [ "${T[$1]}" = iclouddrive ]; then d_code "${C[$1]}" "$2"; else p_code "${C[$1]}" "$2"; fi; }
 days(){ if [ "${T[$1]}" = iclouddrive ]; then d_days "${C[$1]}"; else p_days "${C[$1]}"; fi; }
 ok(){ if [ "${T[$1]}" = iclouddrive ]; then d_ok "${C[$1]}"; else p_ok "${C[$1]}"; fi; }
@@ -80,19 +84,22 @@ while true; do
     allowed "$CHAT" || { log "ignoro chat $CHAT ($FROM): $TEXT"; continue; }
     TXT=$(echo "$TEXT" | tr 'A-Z' 'a-z' | sed -E 's/^\s+|\s+$//g')
     case "$TXT" in
-      "#aiuto"|"#help") say "$CHAT" "Comandi iCloud: #stato · #<nome> auth (riautentica) · #<nome> 123456 (codice Apple) · #<nome> log · #<nome> riavvia|ferma|avvia. Nomi: $NAMES (📷 foto, 📁 iCloud Drive; valgono anche gli alias dei container).";;
+      "#aiuto"|"#help") say "$CHAT" "Comandi iCloud: #stato · #<nome> auth (riautentica; «auth forza» chiede un codice nuovo anche con la sessione valida) · #<nome> 123456 (codice Apple) · #<nome> log · #<nome> riavvia|ferma|avvia. Nomi: $NAMES (📷 foto, 📁 iCloud Drive; valgono anche gli alias dei container).";;
       "#stato") M="iCloud, giorni al rinnovo della sessione Apple:"; for n in $NAMES; do d=$(days "$n"); M="$M"$'\n'"$(icon "$n") $n: ${d:-n/d}"; running "$n" && M="$M (autenticazione in corso)"; done; say "$CHAT" "$M";;
       \#*)
         N=${TXT#\#}; N=${N%% *}; ARG=${TXT#* }; N=${U[$N]:-}
         [ -z "$N" ] && { say "$CHAT" "Nome '${TXT#\#}' sconosciuto. Nomi: $NAMES"; continue; }
         CT=${C[$N]}; I=$(icon "$N")
-        if [ "$ARG" = "auth" ]; then
+        if [ "$ARG" = "auth" ] || [ "$ARG" = "auth forza" ]; then
+          FORZA=; [ "$ARG" = "auth forza" ] && FORZA=forza
           if running "$N"; then say "$CHAT" "⏳ $I $N: autenticazione già in corso, aspetto il codice (#$N 123456)."; continue; fi
           [ "${T[$N]}" = iclouddrive ] && [ -z "${A[$N]}" ] && { say "$CHAT" "⚠️ $N: manca l'Apple ID in config.json (campo apple_id)."; continue; }
-          start_auth "$N"; log "$FROM avvia auth su $CT"
+          start_auth "$N" "$FORZA"; log "$FROM avvia auth${FORZA:+ forzata} su $CT"
           if [ "${T[$N]}" = iclouddrive ]; then
             case "$(d_outcome "$CT")" in
-              valid) d=$(days "$N"); say "$CHAT" "✅ $I $N: accesso Apple ancora valido${d:+ (~$d giorni)}: Apple non chiede il codice, non serve fare nulla."; continue;;
+              valid) [ -n "$FORZA" ] && { d_finish "$CT"; docker restart "$CT" >/dev/null 2>&1; }
+                     H=" Per rinnovarlo comunque (codice nuovo, la scadenza riparte da oggi): #$N auth forza"; [ -n "$FORZA" ] && H=
+                     d=$(days "$N"); say "$CHAT" "✅ $I $N: accesso Apple ancora valido${d:+ (~$d giorni)}: Apple non chiede il codice, non serve fare nulla.$H"; continue;;
               error) say "$CHAT" "❌ $I $N: accesso Apple non riuscito. Guarda #$N log o riprova con #$N auth"; continue;;
             esac
           fi
@@ -103,7 +110,7 @@ while true; do
           sleep 20
           if running "$N"; then say "$CHAT" "⏳ $I $N: codice consegnato, Apple sta verificando…"; sleep 25; fi
           if ok "$N"; then
-            [ "${T[$N]}" = iclouddrive ] && docker restart "$CT" >/dev/null 2>&1
+            [ "${T[$N]}" = iclouddrive ] && { d_finish "$CT"; docker restart "$CT" >/dev/null 2>&1; }
             d=$(days "$N"); say "$CHAT" "✅ $I $N: autenticazione riuscita, sessione rinnovata${d:+ (~$d giorni)}. La sincronizzazione riprende da sola."
           else say "$CHAT" "❌ $I $N: autenticazione non riuscita (codice errato o scaduto). Riprova con #$N auth"; fi
         elif [ "$ARG" = "log" ]; then

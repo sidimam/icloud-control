@@ -406,8 +406,19 @@ def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la she
     hit = _AUTH.get(c)   # 3.35.1: tenuto 10 s (un docker exec costa 50 ms per persona a ogni pagina)
     if hit and not fresh and time.time() - hit[0] < 10: return hit[1]
     v = dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0; _AUTH[c] = (time.time(), v); return v
-def d_start_auth(c, apple):
-    _AUTH.pop(c, None); dexec(c, f"rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory=/config/session_data <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
+NEW_SESS = "/config/session_new"   # 3.35.4: accesso forzato in una cartella a parte; la sessione buona resta in uso finché Apple non accetta il codice
+def d_start_auth(c, apple, force=False):
+    sd = NEW_SESS if force else "/config/session_data"
+    prep = f"rm -rf {NEW_SESS}; " + (f"mkdir -p {NEW_SESS}; chown abc:users {NEW_SESS}; " if force else "")
+    _AUTH.pop(c, None); dexec(c, f"{prep}rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory={sd} <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
+def d_finish(c):
+    """Dopo un codice accettato: se l'accesso era forzato, la sessione nuova prende il posto di quella vecchia (copia in session_data.bak)."""
+    dexec(c, D_FINISH)
+D_FINISH = f"ls {NEW_SESS}/* >/dev/null 2>&1 || exit 0; rm -rf /config/session_data.bak; cp -a /config/session_data /config/session_data.bak; cp -p {NEW_SESS}/* /config/session_data/; chown -R abc:users /config/session_data; rm -rf {NEW_SESS}"
+_FORCE = {}   # container → ora dell'ultimo «ancora valido»: un secondo rinnovo entro 2 minuti chiede comunque un codice nuovo
+FORCE_S = 120
+def d_force_wanted(c):
+    t = _FORCE.pop(c, None); return bool(t and time.time() - t < FORCE_S)
 def d_send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' > /tmp/2fa.fifo")
 def d_auth_outcome(c, wait=30):
     """3.35.3: esito dei primi secondi di `icloud --username`. Se la sessione è ancora fidata il comando entra, esce con 0 in
@@ -421,8 +432,12 @@ def d_auth_outcome(c, wait=30):
         if re.search(r"Bad username or password|Failed to verify|RuntimeError", out): return "error", out
         if "EXIT=" in out: return ("valid" if "EXIT=0" in out else "error"), out
     return "running", out
-def d_valid_msg(u):
-    """Testo per «sessione ancora valida»: con la data di scadenza del cookie di fiducia, se si legge."""
+def d_valid_msg(u, again):
+    """Testo per «sessione ancora valida»: con la data di scadenza del cookie di fiducia, se si legge, e come rinnovare comunque
+    (again = nome del pulsante). Apple rifiuta il rinnovo della fiducia senza codice (trust_session → 403, provato il 30/11/2026)."""
+    _FORCE[u["container"]] = time.time()
+    return _d_valid_text(u) + ". " + _("Per rinnovarlo comunque (codice nuovo, la scadenza riparte da oggi) premi di nuovo «{a0}» entro 2 minuti.", a0=again)
+def _d_valid_text(u):
     try:
         d = int(drive_days(host_to_local(mounts(inspect(u["container"], fresh=True) or {}).get("/config", ""))))
     except (TypeError, ValueError, KeyError):
@@ -651,9 +666,10 @@ def u_auth(name):
     c = cfg(); u = c["users"].get(name) or abort(404)
     if utype(u) == "iclouddrive":
         if not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
-        d_start_auth(u["container"], u["apple_id"])
+        force = d_force_wanted(u["container"]); d_start_auth(u["container"], u["apple_id"], force)
         st, out = d_auth_outcome(u["container"])
-        if st == "valid": flash(f"{name}: " + d_valid_msg(u)); return redirect(url_for("account") + f"#acc-{name}")
+        if st == "valid" and force: d_finish(u["container"]); sh(f"docker restart {u['container']}", 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
+        if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Riautentica"))); return redirect(url_for("account") + f"#acc-{name}")
         if st == "error": flash(_("{a0}: accesso Apple non riuscito ({a1})", a0=name, a1=out.replace("EXIT=", "")[-160:].strip())); return redirect(url_for("account") + f"#acc-{name}")
     else: start_auth(u["container"])
     telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: riautenticazione avviata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
@@ -667,7 +683,7 @@ def u_code(name):
     (d_send_code if drive else send_code)(u["container"], code)
     if drive:
         time.sleep(20); rc, out, _ = dexec(u["container"], "cat /tmp/2fa.log 2>/dev/null | tail -3")
-        if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): sh(f"docker restart {u['container']}", 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
+        if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): d_finish(u["container"]); sh(f"docker restart {u['container']}", 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
         else: flash(_("{a0}: esito non ancora confermato ({a1}) — ricontrolla tra poco o riprova «Riautentica»", a0=name, a1=out[-120:]))
         return redirect(url_for("account") + f"#acc-{name}")
     flash(_("Codice consegnato a {a0}: verifica tra ~30 s nei giorni rimanenti", a0=u['container'])); return redirect(url_for("account") + f"#acc-{name}")

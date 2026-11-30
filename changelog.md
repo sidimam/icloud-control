@@ -5,6 +5,22 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.4: rinnovare l'accesso Apple prima della scadenza** (Simone: «e se volessi riautenticarmi in modo da rinnovare la
+  sessione prima?»). Provato prima il rinnovo della fiducia senza codice (`api.trust_session()` di icloudpy sulla sessione
+  valida di Simone, lo stesso che iclouddr fa da solo a 14 giorni): Apple risponde 403 «Session trust failed», scadenza
+  invariata. Serve quindi un accesso nuovo con codice. Con la sessione ancora valida, un secondo «Rinnova accesso Apple»
+  (app) o «Riautentica» (pagina web) entro 2 minuti, o `#nome auth forza` sul bot, avvia `icloud --username` in una cartella
+  vuota `/config/session_new`: Apple chiede sempre il codice e la sessione buona resta in uso. Dopo il codice accettato
+  `d_finish()` (`gui/app.py`, `D_FINISH`; `d_finish` in `bot.sh`) copia `session_data` in `session_data.bak`, mette i file
+  nuovi in `session_data` (`chown abc:users`), toglie `session_new` e riavvia il container. Un tentativo abbandonato non
+  tocca niente: il prossimo avvio cancella `session_new`. `validate_2fa_code` di icloudpy chiama già `trust_session`, quindi
+  la fiducia riparte da quel giorno. Testi: messaggio «ancora valido» con l'invito a ripetere entro 2 minuti; spiegazione
+  dietro la (i) e conferma di «Riautentica» corrette (non invalida più la sessione attuale); `#aiuto`; inglese in
+  `gui/i18n_en.py`; README. Prove: container usa e getta (`telegram` spento): primo POST → «ancora valido… premi di nuovo
+  «Riautentica» entro 2 minuti» (6,4 s); secondo POST → «Riautenticazione avviata» (3,2 s), log «Two-step authentication
+  required», `session_new` con i file nuovi e `session_data` intatta; tentativo chiuso e pulito. `D_FINISH` provato
+  nell'immagine iclouddr su cartelle finte (nuovi in `session_data`, vecchi in `.bak`, esce subito senza `session_new`);
+  `bash -n bot.sh` ok. Non provato con un codice vero: lo inserisce Simone.
 - **3.35.3: «Rinnova accesso Apple» con la sessione ancora valida** (Simone: «ho provato a riautenticare tramite app iphone
   icloud control l'account di iclouddr simone ma non arriva nulla da apple»). Causa: la sessione di Simone è fidata fino al
   15/02/2027, quindi `icloud --username` entra in ~8 s, esce con `EXIT=0` senza chiedere il codice e Apple non manda niente.

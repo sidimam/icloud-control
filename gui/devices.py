@@ -295,11 +295,15 @@ def act_auth(name, u):
     if A.utype(u) == "iclouddrive":
         if not u.get("apple_id"):
             return False, "Manca l'Apple ID in config.json"
-        A.d_start_auth(u["container"], u["apple_id"])
+        force = A.d_force_wanted(u["container"])   # 3.35.4: secondo «Rinnova» entro 2 minuti → codice nuovo comunque
+        A.d_start_auth(u["container"], u["apple_id"], force)
         st, out = A.d_auth_outcome(u["container"])   # 3.35.3: sessione ancora fidata → Apple non manda codici
         if st == "valid":
             _ST.pop(name, None)
-            return True, A.d_valid_msg(u)
+            if force:
+                A.d_finish(u["container"]); A.sh(f"docker restart {u['container']}", 120)
+                return True, A._d_valid_text(u)
+            return True, A.d_valid_msg(u, "Rinnova accesso Apple")
         if st == "error":
             return False, "Accesso Apple non riuscito: " + out.replace("EXIT=", "")[-160:].strip()
     else:
@@ -332,7 +336,7 @@ def act_code(name, u, code):
         if "EXIT=" in out:
             break
     if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I):
-        A.sh(f"docker restart {ct}", 120)
+        A.d_finish(ct); A.sh(f"docker restart {ct}", 120)
         return {"ok": True, "state": "renewed", "message": "Sessione Apple rinnovata, container riavviato"}
     if "EXIT=" in out:
         return {"ok": False, "state": "bad_code", "message": "Apple non ha accettato il codice: riprova «Rinnova accesso Apple»"}
