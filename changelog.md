@@ -5,6 +5,20 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **3.35.5: campo per la password dell'Apple ID cambiata** (Simone: «oltre a rinnova codice, ci dovrebbe essere un campo sia in
+  icloud-control che sull'app iphone ios nel caso in cui un utente cambi la password di icloud»). `d_set_password()` in
+  `gui/app.py`: copia il portachiavi del container (`/config/python_keyring/keyring_pass.cfg` → `.prev`), scrive la password
+  nuova con `keyring.set_password` passandola da stdin (`docker exec -i`, mai sulla riga di comando, nei file o nei log di
+  iCloud Control), poi avvia l'accesso forzato in `session_new` (3.35.4). Se Apple chiede il codice la password è giusta
+  (`.prev` tolto, si continua con «Invia codice»); se la rifiuta torna la vecchia e `session_new` sparisce. Al massimo 5
+  tentativi in 10 minuti per container. Pagina web: riga «Password dell'Apple ID cambiata» con la (i) e campo password nella
+  sezione Sessione Apple (`/u/<nome>/password`, solo per iclouddr). App iPhone: `POST /api/bridge/v1/persons/<nome>/password`
+  `{"password"}` → `{ok, state: code|valid|error|running, message}` (`gui/devices.py`, registro senza password); la schermata
+  dell'app la fa la sessione Apple Kits nel repository `icloud-control-ios`. Inglese in `gui/i18n_en.py`; README. Prove nel
+  container usa e getta (Telegram spento): password sbagliata → «Apple non ha accettato la password: resta quella di prima»
+  in 2,6 s, impronta del portachiavi identica, niente `session_new` né `.prev`; password attuale (letta dal portachiavi del
+  container, mai stampata) dalla pagina web → «Password accettata da Apple: ora arriva il codice» in 4,7 s, `icloud` in attesa
+  del codice; tentativo chiuso e pulito.
 - **3.35.4: rinnovare l'accesso Apple prima della scadenza** (Simone: «e se volessi riautenticarmi in modo da rinnovare la
   sessione prima?»). Provato prima il rinnovo della fiducia senza codice (`api.trust_session()` di icloudpy sulla sessione
   valida di Simone, lo stesso che iclouddr fa da solo a 14 giorni): Apple risponde 403 «Session trust failed», scadenza

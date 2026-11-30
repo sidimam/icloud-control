@@ -415,6 +415,34 @@ def d_finish(c):
     """Dopo un codice accettato: se l'accesso era forzato, la sessione nuova prende il posto di quella vecchia (copia in session_data.bak)."""
     dexec(c, D_FINISH)
 D_FINISH = f"ls {NEW_SESS}/* >/dev/null 2>&1 || exit 0; rm -rf /config/session_data.bak; cp -a /config/session_data /config/session_data.bak; cp -p {NEW_SESS}/* /config/session_data/; chown -R abc:users /config/session_data; rm -rf {NEW_SESS}"
+KEYRING_FILE = "/config/python_keyring/keyring_pass.cfg"   # portachiavi in chiaro di icloudpy dentro iclouddr (XDG_DATA_HOME=/config)
+KEYRING_SYSTEM = "icloudpy://icloud-password"
+_PWTRY = {}
+def d_set_password(c, apple, pw):
+    """3.35.5: la persona ha cambiato la password dell'Apple ID. La nuova va nel portachiavi del container passando da stdin (mai
+    sulla riga di comando, mai nei file o nei log di iCloud Control), poi parte un accesso forzato in session_new: se Apple chiede
+    il codice la password è giusta (il codice arriva dopo il controllo della password); se la rifiuta torna quella di prima.
+    Ritorna (stato, messaggio): "code" | "valid" | "error" | "running"."""
+    if not pw or len(pw) > 256 or any(ch in pw for ch in "\r\n"): return "error", _("Password non valida")
+    now = time.time(); t = _PWTRY[c] = [x for x in _PWTRY.get(c, []) if now - x < 600]
+    if len(t) >= 5: return "error", _("Troppi tentativi: riprova fra qualche minuto")
+    t.append(now)
+    dexec(c, f'pkill -f "[i]cloud --username" 2>/dev/null; [ -f {KEYRING_FILE} ] && cp -p {KEYRING_FILE} {KEYRING_FILE}.prev; true')
+    py = f"import sys,keyring; keyring.set_password({KEYRING_SYSTEM!r}, sys.argv[1], sys.stdin.readline().rstrip(chr(10)))"
+    r = subprocess.run(["docker", "exec", "-i", c, "su-exec", "abc", "python3", "-c", py, apple], input=pw + "\n", capture_output=True, text=True, timeout=60)
+    restore = f'pkill -f "[i]cloud --username" 2>/dev/null; rm -rf {NEW_SESS} /tmp/2fa.fifo; [ -f {KEYRING_FILE}.prev ] && mv -f {KEYRING_FILE}.prev {KEYRING_FILE}; true'
+    if r.returncode != 0:
+        dexec(c, restore); return "error", _("Non riesco a salvare la password nel container: {a0}", a0=(r.stderr or r.stdout)[-200:])
+    d_start_auth(c, apple, force=True)
+    st, out = d_auth_outcome(c)
+    if st == "error":
+        dexec(c, restore); return "error", _("Apple non ha accettato la password: resta quella di prima")
+    if st == "running":
+        return "running", _("Apple non ha ancora risposto: se arriva il codice a 6 cifre scrivilo in «Invia codice», altrimenti riprova")
+    dexec(c, f"rm -f {KEYRING_FILE}.prev")
+    if st == "valid":
+        d_finish(c); sh(f"docker restart {c}", 120); return "valid", _("Password aggiornata: Apple l'ha accettata senza chiedere il codice")
+    return "code", _("Password accettata da Apple: ora arriva il codice a 6 cifre sui dispositivi dell'Apple ID, scrivilo in «Invia codice»")
 _FORCE = {}   # container → ora dell'ultimo «ancora valido»: un secondo rinnovo entro 2 minuti chiede comunque un codice nuovo
 FORCE_S = 120
 def d_force_wanted(c):
@@ -674,6 +702,13 @@ def u_auth(name):
     else: start_auth(u["container"])
     telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: riautenticazione avviata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
     flash(_("Riautenticazione avviata su {a0}: inserisci il codice Apple qui sotto o in Telegram con #{a1} 123456", a0=u['container'], a1=name)); return redirect(url_for("account") + f"#acc-{name}")
+@app.post("/u/<name>/password")
+def u_password(name):
+    c = cfg(); u = c["users"].get(name) or abort(404)
+    if utype(u) != "iclouddrive" or not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
+    st, msg = d_set_password(u["container"], u["apple_id"], request.form.get("pw", ""))
+    if st == "code": telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: password Apple aggiornata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
+    flash(f"{name}: {msg}"); return redirect(url_for("account") + f"#acc-{name}")
 @app.post("/u/<name>/code")
 def u_code(name):
     c = cfg(); u = c["users"].get(name) or abort(404); code = re.sub(r"\D", "", request.form.get("code", ""))

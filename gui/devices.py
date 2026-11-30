@@ -1122,6 +1122,23 @@ def p_auth(name):
     return jsonify(ok=ok, message=msg)
 
 
+@api.post("/v1/persons/<name>/password")
+def p_password(name):
+    """3.35.5: nuova password dell'Apple ID ({"password": "…"}); poi si continua con /code. La password non va nel registro."""
+    u = _person_or_403(name)
+    if A.utype(u) != "iclouddrive" or not u.get("apple_id"):
+        return jsonify(ok=False, state="error", message="Manca l'Apple ID in config.json")
+    st, msg = A.d_set_password(u["container"], u["apple_id"], str(body().get("password") or ""))
+    _ST.pop(name, None)
+    if st == "code":
+        try:
+            A.telegram(u.get("chat_id") or A.cfg().get("default_chat_id"), f"🔐 {name}: password Apple aggiornata dall'app iPhone. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
+        except Exception:   # noqa: BLE001
+            pass
+    audit("password", st in ("code", "valid"), name, request.dev)
+    return jsonify(ok=st in ("code", "valid", "running"), state=st, message=msg)
+
+
 @api.post("/v1/persons/<name>/code")
 def p_code(name):
     u = _person_or_403(name)
