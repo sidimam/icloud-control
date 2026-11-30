@@ -92,6 +92,10 @@ perché Wallet lo segue già da solo. Le spedizioni consegnate, i resi e le vend
 - **Corrieri:** parser deterministici per GLS, BRT, Poste, InPost, UPS e DHL, anche con email inoltrate da Vinted o dai
   negozi. Per GLS ci sono anche gli eventi veri della **pagina pubblica di tracking** (la stessa di «Monitora»): un
   controllo ogni 30–60 minuti, senza login né API private.
+- **Codici e QR di ritiro (3.32.3):** PIN letto dalle email (Poste, InPost, BRT) e QR mostrato nella scheda. Per BRT il
+  QR è generato dal testo che BRT mette nell'immagine; per Poste e InPost è l'immagine originale dell'email. In Wallet il
+  ritiro ha il PIN nelle note e il QR vero quando il contenuto è noto (BRT, oppure Poste e InPost se nel container c'è
+  `zbarimg`).
 - **Wallet Orders:** pacchetti `.order` firmati con il certificato **Order Type ID** del proprio account Apple Developer.
   - Il web service ufficiale di Apple risponde su **`/v1/*`, fuori dal login**: Wallet lo chiama da solo, con un token
     per ordine. Senza configurazione risponde 404.
