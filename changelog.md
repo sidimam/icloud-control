@@ -5,6 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **Scheda iPhone: frase «Rinnova l'accesso iCloud con iCloud Control»** al posto di «…Apple…», come nell'app 1.0.0 (2): Apple scarta le build se i metadati degli App Intents contengono la parola «Apple» (errore 90626). Solo testo di `gui/templates/devices.html`; container non aggiornato (va col prossimo rilascio).
 - 3.34.4: **ripristinata la correzione delle Foto della 3.34.2** (`87613b6`). Il commit della 3.34.3 (`9bbe133`) l'aveva
   annullata per errore in `gui/app.py`: la versione per il commit era stata preparata prima che la sessione principale
   salvasse la 3.34.2 nello stesso clone. `app.py` ora è la 3.34.2 più i soli blocchi MapKit della 3.34.3 (verificato con
