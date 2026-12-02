@@ -167,5 +167,39 @@ class TestParcel(unittest.TestCase):
         self.assertIsNone(sync.parcel_match(ships, {"tracking_number": "123"}))
 
 
+    def test_carrier_date_formats(self):
+        # formati veri visti in Parcel il 2/12/2026 (date inventate)
+        now = time.mktime((2026, 12, 2, 12, 0, 0, 0, 0, -1))
+        P = lambda x: sync._parcel_time(x, now)
+        self.assertEqual(P("30.11.2026 21.00"), "2026-11-30T21:00+01:00")
+        self.assertEqual(P("October 28 2026 15:15"), "2026-10-28T15:15+01:00")
+        self.assertEqual(P("lunedì 30 novembre 12:02"), "2026-11-30T12:02+01:00")
+        self.assertEqual(P("mercoledì 2 dicembre "), "2026-12-02T00:00+01:00")
+        self.assertEqual(P("giovedì 24 dicembre 9:15"), "2025-12-24T09:15+01:00")   # senza anno e nel futuro: anno prima
+        self.assertEqual(P("--//--"), "")
+
+    def test_stale_and_lost(self):
+        now = time.time()
+        fmt = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+        dl = [{"carrier_code": "dhl", "tracking_number": "1111111111", "description": "Vecchia", "status_code": 2,
+               "events": [{"event": "Spedizione ritirata", "date": fmt(now - 35 * 86400)}]},
+              {"carrier_code": "vinted", "tracking_number": "TESTLOST0001", "description": "Persa", "status_code": 2,
+               "events": [{"event": "Pacco smarrito", "date": fmt(now - 3 * 86400)},
+                          {"event": "L'autista ha il pacco", "date": fmt(now - 30 * 86400)}]}]
+        ch, new, merged = sync.merge_parcel(self.st, dl, "Mario", now=now)
+        self.assertEqual((new, merged), (1, 0))
+        s = next(x for x in self.st.shipments() if x["tracking_norm"] == "TESTLOST0001")
+        self.assertEqual(s["status"], "exception")
+        self.assertEqual(s["status_text"], "Pacco smarrito")
+        # una consegna entrata da Parcel si aggiorna con notizie del corriere più nuove, anche se importata dopo
+        dl2 = [{"carrier_code": "bartol", "tracking_number": "TESTBRT00001", "description": "B", "status_code": 2,
+                "events": [{"event": "PARTITA", "date": fmt(now - 2 * 86400)}]}]
+        sync.merge_parcel(self.st, dl2, "Mario", now=now)
+        dl2[0].update(status_code=4, events=[{"event": "IN CONSEGNA", "date": fmt(now - 86400)}] + dl2[0]["events"])
+        ch, new, merged = sync.merge_parcel(self.st, dl2, "Mario", now=now + 600)
+        s = next(x for x in self.st.shipments() if x["tracking_norm"] == "TESTBRT00001")
+        self.assertEqual((s["status"], merged), ("out_for_delivery", 1))
+
+
 if __name__ == "__main__":
     unittest.main()

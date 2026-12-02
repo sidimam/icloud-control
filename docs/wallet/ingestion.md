@@ -64,8 +64,11 @@ in `state/parcel-budget.json`; `bridge/sync.merge_parcel` unisce le consegne:
   dell'altro con almeno 8 caratteri (GLS), confrontato con `tracking_norm`, `ref_tracking` e `order_number`;
 - **già nota**: eventi aggiunti con fonte `parcel`; lo stato cambia solo se diverso, se non è stato messo a mano, se la
   notizia di Parcel non è più vecchia dell'ultima della posta (−60 s) e se non riporterebbe indietro una consegna conclusa;
-- **nuova**: solo se in arrivo (non consegnata, non resa, stato noto) e non Amazon; va alla persona scelta, con
-  descrizione di Parcel come negozio, consegna prevista da `timestamp_expected(_end)`.
+- **nuova**: solo se in arrivo (non consegnata, non resa, stato noto), non Amazon e con l'ultimo evento negli ultimi
+  21 giorni; va alla persona scelta, con descrizione di Parcel come negozio, consegna prevista da `timestamp_expected(_end)`;
+- **date degli eventi** (3.36.1): Parcel le passa come le scrive il corriere («30.11.2026 21.00», «October 28 2026 15:15»,
+  «lunedì 30 novembre 12:02» senza anno); un evento di smarrimento o danno porta lo stato a `exception` anche se Parcel
+  dice «in transito».
 
 Mappa degli stati Parcel (0–8) presa dalla pagina ufficiale. `add-delivery` (20 al giorno) resta in `bridge/parcel.py` ma
 non è usato. Senza chiave tutto funziona come prima, con gli stati delle email.

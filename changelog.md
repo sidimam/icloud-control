@@ -5,6 +5,20 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.36.1: Parcel, date dei corrieri, consegne ferme e pacchi smarriti** (Simone: «Fatto, controlla», dopo aver
+  inserito la chiave). Prima lettura vera (14 consegne, 0 già note: corretto, nessun doppione con la posta; 5 nuove):
+  - Parcel passa la data come la scrive ogni corriere («30.11.2026 21.00», «October 28 2026 15:15», «lunedì 30 novembre
+    12:02» senza anno, «mercoledì 2 dicembre » senza ora, «--//--»); `_parcel_time` capiva solo l'ISO, quindi BRT e DHL
+    entravano senza eventi. Ora li riconosce tutti (anno dedotto: l'ultima data passata).
+  - Due DHL ferme al 28/10 entravano «in viaggio»: le nuove ferme da più di 21 giorni non entrano più (`PARCEL_STALE`,
+    come per la posta). Le due già importate sono state tolte dal database (nessun iPhone registrato).
+  - Un Vinted con ultimo evento «Pacco smarrito» Parcel lo dà «in transito»: con un evento di smarrimento o danno lo
+    stato diventa `exception`.
+  - Per le spedizioni entrate da Parcel il confronto «notizia più vecchia» usa solo l'ora del corriere, non l'ora
+    d'importazione (altrimenti non si aggiornerebbero più).
+  - File: `gui/bridge/sync.py`, `tests/test_sync.py` (formati veri con date inventate, ferme, smarrite, aggiornamento di
+    una consegna da Parcel), `docs/wallet/ingestion.md`. Prove: 3 suite ok; prova a secco nel container con i dati veri di
+    Parcel su una copia del database: 3 nuove (2 BRT, Vinted «exception»), DHL di ottobre escluse, eventi con le date.
 - **3.36.0: spedizioni di Parcel nella scheda e in Wallet, senza doppioni** (Simone: «integra anche le spedizioni di
   parcel app (verifica i duplicati) parcel app sembra gestirle meglio»).
   - `bridge/sync.py`: `parcel_match` (tracking normalizzato, uguale o suffisso di almeno 8 caratteri, anche con

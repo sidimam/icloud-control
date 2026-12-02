@@ -7,7 +7,7 @@
 Ritorna gli orderIdentifier cambiati, a cui chi chiama manda il push APNs.
 """
 import re, time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import adapters
 from wallet_orders import model
@@ -151,24 +151,43 @@ def _norm(t):
     return re.sub(r"[^0-9A-Z]", "", str(t or "").upper())
 
 
-def _parcel_time(s):
-    """Data di un evento di Parcel (stringa senza formato documentato) → ISO con fuso; "" se non si riconosce."""
-    s = (s or "").strip()
-    if not s:
+IT_MONTHS = {m: i + 1 for i, m in enumerate(("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
+                                             "settembre", "ottobre", "novembre", "dicembre"))}
+PARCEL_STALE = 21 * 86400   # come per la posta: una consegna ferma da 3 settimane non è «in arrivo»
+PARCEL_LOST = re.compile(r"smarrit|\blost\b|danneggiat|damaged|distrutt", re.I)
+
+
+def _parcel_time(s, now=None):
+    """Data di un evento di Parcel → ISO con fuso; "" se non si riconosce. Parcel passa la data come la scrive il corriere
+    (2/12/2026, dati veri): «2026-12-01 11:32», «30.11.2026 21.00», «October 28 2026 15:15», «lunedì 30 novembre 12:02»
+    (senza anno: l'ultimo 30 novembre passato), «mercoledì 2 dicembre » (senza ora), «--//--» (nessuna data)."""
+    s = re.sub(r"\s+", " ", (s or "")).strip()
+    if not s or not re.search(r"\d", s):
         return ""
+    d = None
     try:
         d = datetime.fromisoformat(s.replace("Z", "+00:00"))
     except ValueError:
-        d = None
-        for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S", "%d/%m/%Y %H:%M",
-                  "%d/%m/%Y %H:%M:%S", "%B %d, %Y %H:%M", "%b %d, %Y %H:%M", "%d %B %Y %H:%M", "%d %b %Y %H:%M",
-                  "%B %d, %Y, %I:%M %p", "%b %d, %Y, %I:%M %p", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+        for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M", "%d.%m.%Y %H.%M", "%d.%m.%Y %H:%M:%S",
+                  "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%B %d %Y %H:%M", "%B %d, %Y %H:%M", "%b %d, %Y %H:%M",
+                  "%B %d %Y", "%d %B %Y %H:%M", "%d %b %Y %H:%M", "%B %d, %Y, %I:%M %p", "%b %d, %Y, %I:%M %p",
+                  "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
             try:
                 d = datetime.strptime(s, f)
                 break
             except ValueError:
                 continue
-        if d is None:
+    if d is None:
+        m = re.fullmatch(r"(?:[a-zì]+,? )?(\d{1,2}) ([a-z]+)(?: (\d{4}))?(?:,? (\d{1,2})[:.](\d{2}))?", s.lower())
+        if not m or m.group(2) not in IT_MONTHS:
+            return ""
+        now_d = datetime.fromtimestamp(now or time.time())
+        y = int(m.group(3) or now_d.year)
+        try:
+            d = datetime(y, IT_MONTHS[m.group(2)], int(m.group(1)), int(m.group(4) or 0), int(m.group(5) or 0))
+            if not m.group(3) and d > now_d + timedelta(days=2):
+                d = d.replace(year=y - 1)
+        except ValueError:
             return ""
     if d.tzinfo is None:
         from .parsers import TZ
@@ -211,17 +230,21 @@ def merge_parcel(store, deliveries, person, names=None, now=None, log=None):
         st = P.STATUS.get(d.get("status_code"), "unknown")
         evs = []
         for e in d.get("events") or []:
-            t = _parcel_time(e.get("date"))
+            t = _parcel_time(e.get("date"), now)
             if t and e.get("event"):
                 txt = e["event"] + (f" — {e['additional']}" if e.get("additional") else "")
                 evs.append({"t": t, "place": e.get("location") or "", "text": txt, "status": None})
         evs.sort(key=lambda e: e["t"], reverse=True)
         latest = _ts(evs[0]["t"]) if evs else None
-        text = (d.get("events") or [{}])[0].get("event") or ""
+        text = evs[0]["text"] if evs else ((d.get("events") or [{}])[0].get("event") or "")
+        if st in ("label_created", "in_transit", "out_for_delivery") and PARCEL_LOST.search(text):
+            st = "exception"   # Parcel lascia «in transito» anche un pacco smarrito
         s = parcel_match(known, d)
         if s is None:
             if st in ("delivered", "returned", "unknown") or PARCEL_SKIP_NEW.match(code):
                 continue
+            if latest is not None and now - latest > PARCEL_STALE:
+                continue   # ferma da settimane: vecchia consegna rimasta aperta in Parcel
             eta = win = None
             if d.get("timestamp_expected"):
                 eta = datetime.fromtimestamp(int(d["timestamp_expected"])).astimezone().isoformat(timespec="minutes")
@@ -250,7 +273,8 @@ def merge_parcel(store, deliveries, person, names=None, now=None, log=None):
             continue
         if s["status"] in ("delivered", "returned") and st not in ("delivered", "returned"):
             continue   # Parcel indietro rispetto alla posta: lo stato finale resta
-        if latest is not None and latest < max(s.get("last_update") or 0, s.get("carrier_last") or 0) - 60:
+        ref = (s.get("carrier_last") or 0) if s.get("source") == "parcel" else max(s.get("last_update") or 0, s.get("carrier_last") or 0)
+        if latest is not None and latest < ref - 60:
             continue   # notizie di Parcel più vecchie di quelle che abbiamo
         store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"], status=st,
                               status_text=text[:120] or None, carrier_last=latest or now,
