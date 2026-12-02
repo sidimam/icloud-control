@@ -28,6 +28,10 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     produzione: 27 spedizioni identiche, l'unica differenza è l'ordine Apple Store nuovo.
   - File: `gui/bridge/{parsers,carriers,scan,sync}.py`, `gui/wallet_orders/{model,store}.py`, `gui/shipments.py`,
     `tests/test_parsers.py`, `README.md`.
+  - **In produzione** (`6f997fa`, tag v3.35.7, `update_container`, healthz 200): al primo giro «5 da consegnare, 1
+    cambiate», ordine W… di Simone in `shipments.db` come «Ordinato» con articolo e consegna prevista, email con il `.order`
+    inviata a Simone. Pacchetto firmato (4.750 byte): spedizione `processing` «Ordine ricevuto, in preparazione», consegna
+    4/12 09:00 + PT10H, senza corriere né tracking, «Gestisci» sulla pagina dell'ordine.
 - **Immagine predefinita delle persone nuove: iclouddr 0.2.15** (container che si ferma subito: prima ogni `docker stop`
   finiva in SIGKILL dopo 10 s e stanotte Appdata Backup non è riuscito a fermare `iclouddr-sofdimambro`). Cambia solo il
   valore predefinito di `ICLOUDDR_IMAGE` in `gui/app.py` e la riga del README; i container di casa si aggiornano dai loro
