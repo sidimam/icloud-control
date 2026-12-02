@@ -6,7 +6,7 @@
    cadenza prudente; lo stato vince fra email e corriere in base all'evento più recente.
 Ritorna gli orderIdentifier cambiati, a cui chi chiama manda il push APNs.
 """
-import time
+import re, time
 from datetime import datetime
 
 from . import adapters
@@ -141,3 +141,119 @@ def refresh_carriers(store, now=None, get=None, log=None):
                                   status_text=latest["text"][:120], carrier_last=lt)
             changed.append(s["order_identifier"])
     return changed
+
+
+# ---- Parcel (3.36.0, Simone 2/12/2026: «integra anche le spedizioni di parcel app (verifica i duplicati)»)
+PARCEL_SKIP_NEW = re.compile(r"^(amzl|amazon|amship)", re.I)   # Amazon resta escluso (Wallet lo segue già) salvo spedizioni già note
+
+
+def _norm(t):
+    return re.sub(r"[^0-9A-Z]", "", str(t or "").upper())
+
+
+def _parcel_time(s):
+    """Data di un evento di Parcel (stringa senza formato documentato) → ISO con fuso; "" se non si riconosce."""
+    s = (s or "").strip()
+    if not s:
+        return ""
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        d = None
+        for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S", "%d/%m/%Y %H:%M",
+                  "%d/%m/%Y %H:%M:%S", "%B %d, %Y %H:%M", "%b %d, %Y %H:%M", "%d %B %Y %H:%M", "%d %b %Y %H:%M",
+                  "%B %d, %Y, %I:%M %p", "%b %d, %Y, %I:%M %p", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+            try:
+                d = datetime.strptime(s, f)
+                break
+            except ValueError:
+                continue
+        if d is None:
+            return ""
+    if d.tzinfo is None:
+        from .parsers import TZ
+        d = d.replace(tzinfo=TZ)
+    return d.isoformat(timespec="minutes")
+
+
+def parcel_match(shipments, d):
+    """La spedizione già nota che corrisponde a una consegna di Parcel, o None. Stesso numero (anche quello del corriere
+    vero di un ordine Apple Store o il numero d'ordine), oppure uno che finisce con l'altro (GLS con o senza la sede)."""
+    n = _norm(d.get("tracking_number"))
+    if len(n) < 6:
+        return None
+    best = None
+    for s in shipments:
+        keys = {k for k in (_norm(s["tracking"]), _norm(s.get("ref_tracking")), _norm(s.get("order_number"))) if len(k) >= 6}
+        if n in keys:
+            return s
+        if any(len(min(k, n, key=len)) >= 8 and (k.endswith(n) or n.endswith(k)) for k in keys):
+            best = best or s
+        if s["carrier"] == "amzlit" and len(n) >= 17 and _norm(s["tracking"]).startswith(n[:17]):   # Amazon: numero d'ordine
+            best = best or s
+    return best
+
+
+def merge_parcel(store, deliveries, person, names=None, now=None, log=None):
+    """Consegne lette da Parcel (GET deliveries). Se la spedizione c'è già (anche di un'altra persona), Parcel ne aggiorna
+    stato ed eventi, senza doppioni; se non c'è e va ancora consegnata, entra per `person` (il titolare dell'account Parcel).
+    Ritorna (orderIdentifier cambiati, nuove, unite)."""
+    from . import parcel as P
+    now = now or time.time()
+    names = names or {}
+    changed, new, merged = [], 0, 0
+    known = store.shipments()
+    for d in deliveries or []:
+        num = str(d.get("tracking_number") or "").strip()
+        code = str(d.get("carrier_code") or "").strip()
+        if not num or not code:
+            continue
+        st = P.STATUS.get(d.get("status_code"), "unknown")
+        evs = []
+        for e in d.get("events") or []:
+            t = _parcel_time(e.get("date"))
+            if t and e.get("event"):
+                txt = e["event"] + (f" — {e['additional']}" if e.get("additional") else "")
+                evs.append({"t": t, "place": e.get("location") or "", "text": txt, "status": None})
+        evs.sort(key=lambda e: e["t"], reverse=True)
+        latest = _ts(evs[0]["t"]) if evs else None
+        text = (d.get("events") or [{}])[0].get("event") or ""
+        s = parcel_match(known, d)
+        if s is None:
+            if st in ("delivered", "returned", "unknown") or PARCEL_SKIP_NEW.match(code):
+                continue
+            eta = win = None
+            if d.get("timestamp_expected"):
+                eta = datetime.fromtimestamp(int(d["timestamp_expected"])).astimezone().isoformat(timespec="minutes")
+                if d.get("timestamp_expected_end") and int(d["timestamp_expected_end"]) > int(d["timestamp_expected"]):
+                    m = (int(d["timestamp_expected_end"]) - int(d["timestamp_expected"])) // 60
+                    win = f"PT{m // 60}H{m % 60}M"
+            from . import carriers as C
+            oid = store.upsert_shipment(person, code, names.get(code) or C.CARRIERS.get(code, {}).get("name") or code, num,
+                                        shop_name=(d.get("description") or "")[:80] or None, status=st,
+                                        status_text=text[:120] or None, eta=eta, eta_window=win, direction="in",
+                                        tracking_display=C.display(code, num), source="parcel", first_seen=now,
+                                        last_update=now, carrier_last=latest or now,
+                                        source_note="Stato letto da Parcel (dati del corriere)")
+            sid = next(x["id"] for x in store.shipments() if x["order_identifier"] == oid)
+            store.add_events(sid, evs, "parcel")
+            store.set_data(sid, parcel_checked=now)
+            known = store.shipments()
+            changed.append(oid); new += 1
+            if log:
+                log(f"spedizioni: nuova da Parcel ({code})")
+            continue
+        merged += 1
+        store.add_events(s["id"], evs, "parcel")
+        store.set_data(s["id"], parcel_checked=now, parcel_code=code)
+        if s.get("manual_status") or st == "unknown" or s["status"] == st:
+            continue
+        if s["status"] in ("delivered", "returned") and st not in ("delivered", "returned"):
+            continue   # Parcel indietro rispetto alla posta: lo stato finale resta
+        if latest is not None and latest < max(s.get("last_update") or 0, s.get("carrier_last") or 0) - 60:
+            continue   # notizie di Parcel più vecchie di quelle che abbiamo
+        store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"], status=st,
+                              status_text=text[:120] or None, carrier_last=latest or now,
+                              delivered_at=(latest or now) if st == "delivered" else None)
+        changed.append(s["order_identifier"])
+    return changed, new, merged

@@ -109,5 +109,63 @@ class TestSync(unittest.TestCase):
         self.assertFalse(model.recently_delivered(self.st.shipments()[0]))
 
 
+class TestParcel(unittest.TestCase):
+    """Consegne di Parcel (forma di api-view-deliveries.html, dati inventati): unione senza doppioni e spedizioni nuove."""
+    def setUp(self):
+        self.st = Store(os.path.join(tempfile.mkdtemp(), "s.db"))
+        now = time.time()
+        sync.import_scan(self.st, {"shipments": [shipment("ZZ12345678", "in_transit", now - 3600)]})
+
+    def test_merge_without_duplicates(self):
+        now = time.time()
+        fmt = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+        dl = [
+            # stessa GLS, numero senza la sede: si unisce, Parcel dice «in consegna»
+            {"carrier_code": "glsit", "tracking_number": "12345678", "description": "Negozio finto", "status_code": 4,
+             "events": [{"event": "In consegna", "date": fmt(now - 600), "location": "Città Finta"},
+                        {"event": "Partita", "date": fmt(now - 86400)}]},
+            # nuova, da consegnare: entra per il titolare dell'account Parcel
+            {"carrier_code": "ups", "tracking_number": "1Z999AA10123456784", "description": "Altro negozio", "status_code": 2,
+             "timestamp_expected": 1796200000, "timestamp_expected_end": 1796214400, "events": []},
+            # già consegnata e mai vista: non entra
+            {"carrier_code": "dhl", "tracking_number": "1234567890", "description": "x", "status_code": 0, "events": []},
+            # Amazon nuovo: escluso
+            {"carrier_code": "amzlit", "tracking_number": "999-1234567-7654321", "description": "x", "status_code": 2, "events": []},
+        ]
+        changed, new, merged = sync.merge_parcel(self.st, dl, "Mario", {"ups": "UPS"}, now=now)
+        self.assertEqual((new, merged, len(changed)), (1, 1, 2))
+        rows = {s["carrier"]: s for s in self.st.shipments()}
+        self.assertEqual(set(rows), {"glsit", "ups"})
+        self.assertEqual((rows["glsit"]["status"], rows["glsit"]["status_text"]), ("out_for_delivery", "In consegna"))
+        self.assertEqual([e["text"] for e in self.st.events(rows["glsit"]["id"])], ["In consegna", "Partita"])
+        # notizie di Parcel più vecchie della posta: lo stato non torna indietro
+        sync.import_scan(self.st, {"shipments": [shipment("ZZ87654321", "out_for_delivery", now)]})
+        old = {"carrier_code": "glsit", "tracking_number": "ZZ87654321", "status_code": 2, "events": [{"event": "Partita", "date": fmt(now - 86400)}]}
+        self.assertEqual(sync.merge_parcel(self.st, [old], "Mario", now=now)[0], [])
+        rows = {s["carrier"] + s["tracking"]: s for s in self.st.shipments()}
+        self.assertEqual(rows["glsitZZ87654321"]["status"], "out_for_delivery")
+        rows = {s["carrier"]: s for s in self.st.shipments() if s["tracking"] != "ZZ87654321"}
+        u = rows["ups"]
+        self.assertEqual((u["person"], u["status"], u["shop_name"], u["eta_window"], u["source"]),
+                         ("Mario", "in_transit", "Altro negozio", "PT4H0M", "parcel"))
+        # seconda lettura uguale: niente cambiamenti, niente push
+        self.assertEqual(sync.merge_parcel(self.st, dl, "Mario", now=now + 900)[0], [])
+        # Parcel in ritardo su una consegnata dalla posta: lo stato finale resta
+        # consegnata secondo Parcel, poi una lettura in ritardo che dice «in transito»: lo stato finale resta
+        sync.merge_parcel(self.st, [{**dl[0], "status_code": 0, "events": [{"event": "Consegnata", "date": fmt(now)}]}], "Mario")
+        self.assertEqual({s["tracking"]: s["status"] for s in self.st.shipments()}["ZZ12345678"], "delivered")
+        sync.merge_parcel(self.st, [{**dl[0], "status_code": 2}], "Mario")
+        self.assertEqual({s["tracking"]: s["status"] for s in self.st.shipments()}["ZZ12345678"], "delivered")
+
+    def test_match_ref_tracking_and_dates(self):
+        self.assertEqual(sync._parcel_time("2026-12-02 08:10:00"), "2026-12-02T08:10+01:00")
+        self.assertEqual(sync._parcel_time("02.12.2026 08:10"), "2026-12-02T08:10+01:00")
+        self.assertEqual(sync._parcel_time("boh"), "")
+        ships = [{"tracking": "W1234567890", "carrier": "apple", "ref_tracking": "1Z999AA10123456784", "order_number": "W1234567890"}]
+        self.assertIs(sync.parcel_match(ships, {"tracking_number": "1Z999AA10123456784"}), ships[0])
+        self.assertIs(sync.parcel_match(ships, {"tracking_number": "w1234567890"}), ships[0])
+        self.assertIsNone(sync.parcel_match(ships, {"tracking_number": "123"}))
+
+
 if __name__ == "__main__":
     unittest.main()

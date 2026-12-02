@@ -2667,6 +2667,14 @@ def shipments_setup():
             elif a == "mapkit":
                 f = request.files.get("p8")
                 SH.save_mapkit_key(f.read(4097) if f else b"", request.form.get("mapkit_key_id", "").strip().upper()); flash(_("Chiave MapKit JS salvata: la scheda Spedizioni usa Apple Mappe"))
+            elif a == "parcel":
+                k, who = request.form.get("parcel_key", "").strip(), request.form.get("parcel_person", "").strip()
+                if who and who not in SH.wizard()["persons"]: abort(400)
+                if k: SH.save_parcel_key(k, who); flash(_("Chiave di Parcel salvata: le consegne arrivano al prossimo giro"))
+                elif SH.parcel_ready(): SH.save_conf(parcel_person=who); flash(_("Impostazioni salvate"))
+                else: flash(_("Incolla la chiave API generata su web.parcelapp.net"))
+            elif a == "parcel_off":
+                SH.remove_parcel_key(); flash(_("Chiave di Parcel rimossa"))
             elif a == "opts":
                 SH.save_conf(email=request.form.get("email") == "on", days=max(7, min(90, int(request.form.get("days") or 30))),
                              interval=max(300, min(86400, int(request.form.get("interval") or 900)))); flash(_("Impostazioni salvate"))

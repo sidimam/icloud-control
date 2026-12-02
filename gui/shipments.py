@@ -30,11 +30,14 @@ ROOT = os.environ.get("SHIP_ROOT", "/documents")
 CERT, KEY, WWDR = (os.path.join(KIT, f) for f in ("order-type-id.pem", "order-type-id.key", "AppleWWDRCA.pem"))
 CSR = os.path.join(KIT, "order-type-id.csr")
 MAPKIT_KEY = os.path.join(KIT, "mapkit.p8")   # 3.34.3: chiave MapKit JS (Apple Mappe nella scheda), facoltativa
+PARCEL_KEY = os.path.join(KIT, "parcel.key")   # 3.36.0: chiave API di Parcel (Premium), facoltativa; mai in pagina o nei log
+PARCEL_BUDGET = os.path.join(APP_DIR, "state", "parcel-budget.json")
+PARCEL_CATALOG = os.path.join(APP_DIR, "state", "parcel-carriers.json")
 
 # Nessun valore di una casa precisa nel codice (3.32.0): chi installa iCloud Control mette i suoi identificativi Apple e il
 # suo indirizzo pubblico dalla procedura guidata della scheda (settings.json, sezione "shipments") o con le variabili.
 DEFAULTS = {"order_type_id": "", "merchant_id": "", "team_id": "", "public_url": "", "email": True, "days": 30, "interval": 900,
-            "mapkit_key_id": ""}
+            "mapkit_key_id": "", "parcel_person": ""}
 ENV = {"order_type_id": "WALLET_ORDER_TYPE_ID", "merchant_id": "WALLET_MERCHANT_ID", "team_id": "WALLET_TEAM_ID",
        "public_url": "WALLET_URL", "email": "SHIP_EMAIL", "days": "SHIP_DAYS", "interval": "SHIP_INTERVAL"}
 
@@ -214,7 +217,8 @@ def run_once(person_container, index, log=print, persons=None):
         t0 = time.time()
         res = BS.scan(ROOT, int(conf()["days"]), persons, None, log=open(os.devnull, "w"), index=index)
         n, skipped, ch1 = BSY.import_scan(store, res)
-        ch2 = BSY.refresh_carriers(store, log=log) + BSY.decode_qr(store, ROOT, log) + BSY.close_delivered(store)   # 3.34.6: chiusura dopo 7 giorni
+        ch3 = parcel_once(log)   # 3.36.0: spedizioni di Parcel, unite a quelle della posta senza doppioni
+        ch2 = ch3 + BSY.refresh_carriers(store, log=log) + BSY.decode_qr(store, ROOT, log) + BSY.close_delivered(store)   # 3.34.6: chiusura dopo 7 giorni
         pushed = []
         if ready():
             for oid in sorted(set(ch1 + ch2)):
@@ -223,7 +227,8 @@ def run_once(person_container, index, log=print, persons=None):
         mails = send_emails(person_container, log)
         st = {"when": time.time(), "seconds": round(time.time() - t0, 1), "scan": res["stats"], "imported": n, "skipped": skipped,
               "changed": len(set(ch1 + ch2)), "pushes": [p["status"] for p in pushed], "emails": mails, "signing": ready(),
-              "public_v1": _PUB["ok"], "public_why": _PUB["why"]}
+              "public_v1": _PUB["ok"], "public_why": _PUB["why"],
+              "parcel": {k: _PARCEL[k] for k in ("ok", "new", "merged", "n")} if parcel_ready() else None}
         STATE["last"] = st
         try:
             with open(STATUS_FILE + ".tmp", "w") as f:
@@ -345,7 +350,10 @@ def wizard():
             cert = {"problems": [f"certificato illeggibile ({type(e).__name__})"]}
     steps["ok"] = all(steps[k] for k in ("ids", "key", "cert", "wwdr", "url")) and not cert.get("problems")
     steps["maps"] = mapkit_ready()
-    return {"conf": c, "steps": steps, "cert": cert}
+    steps["parcel"] = parcel_ready()
+    persons = mail_persons()
+    return {"conf": c, "steps": steps, "cert": cert, "parcel": dict(_PARCEL), "parcel_person": parcel_person() if steps["parcel"] else "",
+            "persons": persons}
 
 
 def _openssl(*args, data=None):
@@ -429,6 +437,75 @@ def qr_image(s):
         return None
     from bridge import mailparse
     return mailparse.image_part(p, img.get("name", ""), img.get("cid", ""))
+
+
+# ---- Parcel (3.36.0): con la chiave API le consegne dell'app Parcel entrano nella scheda e in Wallet
+_PARCEL = {"when": 0, "ok": None, "why": "", "new": 0, "merged": 0, "n": 0}
+
+
+def parcel_ready():
+    return os.path.exists(PARCEL_KEY)
+
+
+def parcel_person():
+    """Titolare dell'account Parcel: quello scelto nella configurazione, altrimenti la prima persona con la posta."""
+    p = conf()["parcel_person"]
+    if p:
+        return p
+    return (mail_persons() or ["Parcel"])[0]
+
+
+def mail_persons():
+    """Le persone con la posta copiata da iclouddr (stesso criterio della scansione), non le altre cartelle di /documents."""
+    try:
+        return sorted({p for p, _, _ in BS.maildirs(ROOT)})
+    except OSError:
+        return []
+
+
+def parcel_once(log=print):
+    """Una lettura di GET deliveries (filter_mode=recent: anche le consegnate di recente, così le chiude), al massimo ogni
+    10 minuti (limite di Parcel: 20 all'ora). Ritorna gli orderIdentifier cambiati."""
+    if not parcel_ready() or time.time() - _PARCEL["when"] < 600:
+        return []
+    from bridge import parcel as P
+    _PARCEL["when"] = time.time()
+    try:
+        r = P.Client(PARCEL_KEY, PARCEL_BUDGET).deliveries("recent")
+    except Exception as e:
+        r = {"success": False, "error_message": type(e).__name__}
+    if not r.get("success"):
+        _PARCEL.update(ok=False, why=str(r.get("error_message") or "risposta senza esito")[:120])
+        log(f"spedizioni: Parcel non letto ({_PARCEL['why']})")
+        return []
+    try:
+        names = P.catalog(PARCEL_CATALOG)
+    except Exception:
+        names = {}
+    changed, new, merged = BSY.merge_parcel(store, r.get("deliveries") or [], parcel_person(), names, log=log)
+    _PARCEL.update(ok=True, why="", new=new, merged=merged, n=len(r.get("deliveries") or []))
+    log(f"spedizioni: Parcel {_PARCEL['n']} consegne, {merged} già note, {new} nuove")
+    return changed
+
+
+def save_parcel_key(key, person=""):
+    key = (key or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{16,200}", key):
+        raise RuntimeError("la chiave API di Parcel si genera su web.parcelapp.net (serve Parcel Premium)")
+    os.makedirs(KIT, mode=0o700, exist_ok=True)
+    with open(PARCEL_KEY + ".tmp", "w") as f:
+        f.write(key)
+    os.chmod(PARCEL_KEY + ".tmp", 0o600); os.replace(PARCEL_KEY + ".tmp", PARCEL_KEY)
+    save_conf(parcel_person=person)
+    _PARCEL["when"] = 0   # lettura al prossimo giro
+
+
+def remove_parcel_key():
+    try:
+        os.remove(PARCEL_KEY)
+    except OSError:
+        pass
+    _PARCEL.update(when=0, ok=None, why="")
 
 
 # ---- Apple Mappe (MapKit JS) nella scheda (3.34.3): facoltativo, senza chiave resta OpenStreetMap

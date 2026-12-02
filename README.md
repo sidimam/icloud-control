@@ -95,6 +95,18 @@ prevista scritti nell'email, senza corriere né tracking inventati. L'email di s
 **stesso** ordine Wallet (la chiave è il numero d'ordine W…, mai un secondo ordine per il corriere); da lì lo stato arriva
 anche dalla pagina del corriere, quando c'è un adattatore. «Gestisci l'ordine» apre la pagina dell'ordine sull'Apple Store.
 
+**Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si
+incolla la chiave API generata su web.parcelapp.net e si sceglie la persona titolare dell'account. Ogni giro (al massimo
+una lettura ogni 10 minuti; Parcel ne concede 20 all'ora) iCloud Control legge `deliveries?filter_mode=recent`:
+- una consegna che conosce già dalla posta **non diventa un doppione**: il numero di tracking viene confrontato senza
+  spazi né trattini, anche come suffisso (GLS «12345678» = «ZZ12345678») e con il tracking del corriere o il numero
+  d'ordine; prende eventi e stato da Parcel, ma solo se più recenti dell'ultima notizia della posta, e una consegna
+  conclusa non torna indietro; lo stato messo a mano resta;
+- le altre **in arrivo** entrano nella scheda e in Wallet della persona scelta (fonte «Parcel»); le consegne già
+  concluse, quelle senza stato e quelle Amazon (Wallet le segue già) non vengono aggiunte.
+
+La chiave sta in `/app/wallet-orders/parcel.key` (600), non si rilegge dalla pagina e si toglie con «Rimuovi la chiave».
+
 - **Layout come un'app di tracking.** A sinistra l'elenco: icona colorata per stato, nome (negozio o mittente,
   rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:
   - tracking e corriere;

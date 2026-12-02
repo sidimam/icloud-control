@@ -59,6 +59,17 @@
 <form method="post" enctype="multipart/form-data" class="row"><input type="hidden" name="action" value="mapkit"><input name="mapkit_key_id" value="{{ c.mapkit_key_id }}" placeholder="Key ID" maxlength="10" style="max-width:9rem"><input type="file" name="p8" accept=".p8" style="flex:1"><button class="small">{{ icon('map', 14) }}{{ _('Salva') }}</button></form>
 </div></details>
 
+<details class="grp"><summary>{{ _('Facoltativo') }} · {{ _('Spedizioni di Parcel') }} {{ st(s.parcel) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list" style="padding:12px 16px">
+<p style="margin-top:0">{{ _('Chiave API di Parcel') }} {{ info(_("Con Parcel Premium la chiave si genera su web.parcelapp.net. iCloud Control legge le consegne di Parcel ogni 15 minuti (al massimo 20 letture all'ora, il limite di Parcel): quelle che conosce già dalla posta prendono stato ed eventi da Parcel, senza doppioni (stesso numero di tracking, anche se scritto in modo diverso); le altre in arrivo entrano nella scheda e in Wallet della persona scelta. Le consegne già concluse e quelle Amazon non vengono aggiunte. La chiave resta nel container e non si rilegge da questa pagina.")) }}
+{% if s.parcel %}<br><span class="mut">{% if w.parcel.ok %}{{ _('Ultima lettura: {a0} consegne, {a1} già note, {a2} nuove', a0=w.parcel.n, a1=w.parcel.merged, a2=w.parcel.new) }}{% elif w.parcel.ok == False %}{{ _('Ultima lettura non riuscita: {a0}', a0=w.parcel.why) }}{% else %}{{ _('Chiave salvata: lettura al prossimo giro') }}{% endif %}</span>{% endif %}</p>
+<form method="post" class="row"><input type="hidden" name="action" value="parcel">
+<input type="password" name="parcel_key" autocomplete="off" placeholder="{{ _('Chiave già salvata') if s.parcel else _('Chiave API') }}" style="flex:1">
+<select name="parcel_person" aria-label="{{ _('Persona') }}">{% for p in w.persons %}<option value="{{ p }}" {% if p == (w.parcel_person or session.get('user')) %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+<button class="small">{{ _('Salva') }}</button></form>
+{% if s.parcel %}<form method="post" class="row" style="margin-top:8px"><input type="hidden" name="action" value="parcel_off"><button class="small">{{ _('Rimuovi la chiave') }}</button></form>{% endif %}
+</div></details>
+
 <details class="grp"><summary>6 · {{ _('Prova sull\'iPhone') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" style="padding:12px 16px"><p class="mut" style="margin:0">{{ _('Apri la scheda Spedizioni sull\'iPhone, scegli una spedizione e tocca «Aggiungi a Wallet» (oppure apri l\'email con l\'allegato). L\'ordine va in Wallet → Ordini; quando l\'iPhone si registra la scheda mostra «In Wallet (registrata dal dispositivo)» e da lì gli aggiornamenti arrivano da soli.') }}</p></div></details>
 <p class="note"><a href="/shipments">← {{ _('Spedizioni') }}</a></p>

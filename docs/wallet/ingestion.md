@@ -56,11 +56,19 @@ pacchi da ritirare a un punto (mittente `pickup-point@amazon.*`). Wallet li most
 
 ## Parcel per avere eventi veri di tutti i corrieri
 
-`bridge/parcel.py` usa solo le API ufficiali (Premium): `add-delivery` (20 al giorno, contano anche gli errori) e
-`deliveries` (20 all'ora, in cache). Con la chiave in un file 600 (`~/Claude/RestoreMac/wallet-orders/parcel-api-key`,
-mai in chat) il bridge aggiunge a Parcel le spedizioni trovate nella posta e ne legge stato ed eventi del corriere: così
-lo stato smette di essere «solo email». Mappa degli stati Parcel (0–8) presa dalla pagina ufficiale. Senza chiave tutto
-funziona lo stesso, con gli stati delle email.
+Dalla 3.36.0 (2/12/2026) la lettura è in produzione: chiave API in **Configura Wallet › Spedizioni di Parcel**, salvata in
+`/app/wallet-orders/parcel.key` (600, mai in chat né in git). `shipments.parcel_once` chiama `GET deliveries`
+(`filter_mode=recent`, così vede anche le consegne appena concluse) al massimo ogni 10 minuti, con il budget di 20 all'ora
+in `state/parcel-budget.json`; `bridge/sync.merge_parcel` unisce le consegne:
+- **abbinamento** (`parcel_match`): tracking normalizzato (solo lettere e cifre, maiuscole) uguale, oppure suffisso
+  dell'altro con almeno 8 caratteri (GLS), confrontato con `tracking_norm`, `ref_tracking` e `order_number`;
+- **già nota**: eventi aggiunti con fonte `parcel`; lo stato cambia solo se diverso, se non è stato messo a mano, se la
+  notizia di Parcel non è più vecchia dell'ultima della posta (−60 s) e se non riporterebbe indietro una consegna conclusa;
+- **nuova**: solo se in arrivo (non consegnata, non resa, stato noto) e non Amazon; va alla persona scelta, con
+  descrizione di Parcel come negozio, consegna prevista da `timestamp_expected(_end)`.
+
+Mappa degli stati Parcel (0–8) presa dalla pagina ufficiale. `add-delivery` (20 al giorno) resta in `bridge/parcel.py` ma
+non è usato. Senza chiave tutto funziona come prima, con gli stati delle email.
 
 ## Limiti
 

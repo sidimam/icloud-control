@@ -5,6 +5,24 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.36.0: spedizioni di Parcel nella scheda e in Wallet, senza doppioni** (Simone: «integra anche le spedizioni di
+  parcel app (verifica i duplicati) parcel app sembra gestirle meglio»).
+  - `bridge/sync.py`: `parcel_match` (tracking normalizzato, uguale o suffisso di almeno 8 caratteri, anche con
+    `ref_tracking` e numero d'ordine), `_parcel_time` (date degli eventi in più formati), `merge_parcel`: le consegne già
+    note prendono eventi e stato da Parcel solo se più recenti della posta e senza riaprire una consegna conclusa né
+    toccare uno stato messo a mano; le nuove in arrivo (non Amazon, non concluse) entrano per la persona scelta.
+  - `shipments.py`: chiave in `KIT/parcel.key` (600), `parcel_once` nel giro (al massimo ogni 10 minuti, budget 20/h),
+    persona titolare `parcel_person` (default: chi configura; elenco solo delle persone con la posta, non le altre
+    cartelle di /documents), stato dell'ultima lettura nella configurazione e nello stato del giro.
+  - `app.py`, `templates/shipments_setup.html`: sezione «Facoltativo · Spedizioni di Parcel» con chiave (password, mai
+    riletta), persona, «Rimuovi la chiave»; spiegazione dietro la (i). `shipments.html`: la (i) della scheda cita Parcel.
+    `i18n_en.py`: testi in inglese.
+  - README e `docs/wallet/ingestion.md` aggiornati.
+  - Prove: `tests/test_sync.py` (nuova `TestParcel`: GLS abbinato per suffisso, UPS nuova con finestra PT4H0M, consegnata
+    e Amazon non importate, seconda lettura identica senza cambi, notizia più vecchia della posta ignorata, consegnata
+    che resta tale), `test_parsers` e `test_wallet_orders` ok; Flask test client nel container su una copia del codice:
+    pagina 200, chiave corta rifiutata, chiave valida salvata 600 e mai mostrata, persona estranea → 400, un giro con
+    client finto, rimozione della chiave.
 - **3.35.7: ordini dell'Apple Store in Wallet** (Simone: «le spedizioni continuano a non apparire su iphone, solo quelle
   di amazon si integrano perfettamente con wallet… stamattina e ieri ho comprato altre cose su apple store ma non appaiono»).
   Causa: il bridge crea un ordine Wallet solo con corriere e numero di tracking; la conferma dell'Apple Store («Stiamo
