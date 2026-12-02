@@ -37,7 +37,10 @@ def _secret():   # chiave di sessione persistente in /app/state: un riavvio non 
     except FileNotFoundError:
         os.makedirs(os.path.dirname(f), exist_ok=True); k = os.urandom(32); open(f, "wb").write(k); os.chmod(f, 0o600); return k
 app.secret_key = _secret()
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=datetime.timedelta(days=30))
+# 3.36.2: cookie con un nome suo. I cookie non distinguono la porta: con il nome di Flask («session») ogni altra app sullo
+# stesso indirizzo (es. il Raccoglitore su :8592, che lo usa per i messaggi) sovrascriveva la sessione e si usciva da soli.
+app.config.update(SESSION_COOKIE_NAME="icloudcontrol_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  PERMANENT_SESSION_LIFETIME=datetime.timedelta(days=30))
 FAILS = {}   # ip -> [orari dei tentativi falliti]: oltre 10 in 10 minuti l'ip aspetta
 def me(): return session.get("user") if session.get("user") and accounts.get(session["user"]) else None
 def _ip(): return request.headers.get("CF-Connecting-IP") or request.remote_addr
@@ -129,10 +132,10 @@ def prefs():
     """Tema (sistema/chiaro/scuro) e lingua: nel profilo se si è entrati, sempre anche in un cookie (vale per la pagina di accesso)."""
     th = request.form.get("theme"); lg = request.form.get("lang"); resp = redirect(_safe_next(request.form.get("back", "/")))
     if th in ui.THEMES:
-        resp.set_cookie("theme", th, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
+        resp.set_cookie("icloudcontrol_theme", th, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
         if me(): accounts.update(me(), theme=th)
     if lg in ui.LANGS:
-        resp.set_cookie("lang", lg, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
+        resp.set_cookie("icloudcontrol_lang", lg, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
         if me(): accounts.update(me(), lang=lg)
     return resp
 @app.route("/password")

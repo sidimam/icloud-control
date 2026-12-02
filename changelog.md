@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.36.2: la sessione non cade più da sola** (Simone: «se spunto ricordami per 30 giorni deve funzionare e non terminare
+  la sessione dopo tot minuti»). La scadenza lato server era giusta (prova con un profilo temporaneo: con «Ricordami» la
+  sessione resta dopo 30 minuti, 2 ore, 26 ore e 29 giorni d'uso; senza, si chiude dopo un'ora). Causa vera: il cookie si
+  chiamava «session», il nome predefinito di Flask, e i cookie non distinguono la porta. Il Raccoglitore (crm-famiglia,
+  :8592 sullo stesso 192.168.0.100, avviato alle 10:56) usa lo stesso nome per i suoi messaggi e sovrascriveva la sessione
+  di iCloud Control (:8787): alle 10:58 la scheda Spedizioni aperta ha chiesto il gettone MapKit ed era già fuori.
+  - `gui/app.py`: `SESSION_COOKIE_NAME="icloudcontrol_session"`; cookie di tema e lingua `icloudcontrol_theme` e
+    `icloudcontrol_lang` (`gui/ui.py` legge ancora i vecchi `theme`/`lang`). Con il nome nuovo serve un ultimo accesso.
+  - Prove nel container: con la versione precedente un cookie «session» di un'altra app → 302 al login; con la nuova → 200;
+    `/prefs` scrive solo cookie `icloudcontrol_*`; la lingua scelta con il vecchio cookie resta.
+  - Segnalato alla sessione del Raccoglitore (anche lì serve un nome proprio per il cookie dei messaggi).
 - **3.36.1: Parcel, date dei corrieri, consegne ferme e pacchi smarriti** (Simone: «Fatto, controlla», dopo aver
   inserito la chiave). Prima lettura vera (14 consegne, 0 già note: corretto, nessun doppione con la posta; 5 nuove):
   - Parcel passa la data come la scrive ogni corriere («30.11.2026 21.00», «October 28 2026 15:15», «lunedì 30 novembre

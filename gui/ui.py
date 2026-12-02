@@ -20,7 +20,7 @@ def _profile():
 
 def current_lang():
     try:
-        l = (_profile() or {}).get("lang") or request.cookies.get("lang") or "it"
+        l = (_profile() or {}).get("lang") or request.cookies.get("icloudcontrol_lang") or request.cookies.get("lang") or "it"
     except RuntimeError:
         l = "it"
     return l if l in LANGS else "it"
@@ -28,7 +28,7 @@ def current_lang():
 
 def current_theme():
     try:
-        t = (_profile() or {}).get("theme") or request.cookies.get("theme") or "system"
+        t = (_profile() or {}).get("theme") or request.cookies.get("icloudcontrol_theme") or request.cookies.get("theme") or "system"
     except RuntimeError:
         t = "system"
     return t if t in THEMES else "system"
