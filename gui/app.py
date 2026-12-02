@@ -906,7 +906,7 @@ def create_drive(c, f, name, short):
     if inspect(shlex.quote(cont)): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
     # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM: note e promemoria in <persona>/iCloud, account collegati
     # nella cartella della persona.
-    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.14")
+    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.15")
     person_host = pp["person"]; pim_host = pp["pim"]
     for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
         if not h.startswith("/") or not reachable(h):

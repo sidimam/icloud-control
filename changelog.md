@@ -4,6 +4,12 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-02
+- **Immagine predefinita delle persone nuove: iclouddr 0.2.15** (container che si ferma subito: prima ogni `docker stop`
+  finiva in SIGKILL dopo 10 s e stanotte Appdata Backup non è riuscito a fermare `iclouddr-sofdimambro`). Cambia solo il
+  valore predefinito di `ICLOUDDR_IMAGE` in `gui/app.py` e la riga del README; i container di casa si aggiornano dai loro
+  template. Nessuna nuova versione di iCloud Control. File: `gui/app.py`, `README.md`.
+
 ## 2026-11-30
 - **3.35.6: rinnovo con 14 giorni o meno e script del giorno prima** (Simone: «quindi il rinnova accesso apple funziona solo 14
   giorni prima della sua scadenza? se cosi fosse meglio mettere una icona i con il dettaglio»). Il rinnovo funziona sempre; i
