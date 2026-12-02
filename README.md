@@ -68,7 +68,9 @@ In casa: `http://192.168.0.100:8787`. Da fuori (dal 9/11/2026): **https://icloud
 **Durata della sessione (dalla 3.34.0).** Senza «Ricordami per 30 giorni» (ora spento di base) si esce dopo **1 ora senza usare
 la pagina**; con «Ricordami» la sessione dura **30 giorni dall'accesso**, anche usandola ogni giorno. Il controllo è nel server
 (`session_expiry` in `gui/app.py`, costanti `SESSION_IDLE` e `SESSION_REMEMBER`): prima il cookie firmato si rinnovava a ogni
-pagina e non scadeva mai.
+pagina e non scadeva mai. Dalla 3.36.2 il cookie si chiama `icloudcontrol_session` (tema e lingua
+`icloudcontrol_theme`/`icloudcontrol_lang`): i cookie non distinguono la porta, e con il nome predefinito di Flask («session»)
+un'altra app sullo stesso indirizzo, per esempio il Raccoglitore su :8592, sovrascriveva la sessione e si usciva da soli.
 
 La GUI (Flask, nello stesso container) mostra due sezioni con intestazione — 📷 Foto iCloud (icloudpd) sopra, 📁 iCloud Drive sotto — e un riquadro per container: stato del container, giorni al rinnovo del cookie, Apple ID,
 cosa scarica (libreria PrimarySync o SharedSync-…, album), cartella, chat Telegram, ultimo evento. Azioni: **Riautentica**,
@@ -509,7 +511,7 @@ Stanno in `/app/state/profiles.json` (permessi 600): hash scrypt della password,
   delle notifiche.
 - **Password dell'admin dimenticata o telefono perso**: compila `GUI_RESET_PASSWORD` nel template e applica: all'avvio reimposta la
   password dell'admin e gli spegne il 2FA. Poi svuota la variabile, altrimenti lo rifà a ogni riavvio (la GUI lo segnala).
-- Sessione firmata con chiave persistente (`/app/state/gui_secret`), «Ricordami» 30 giorni, cookie `HttpOnly` e `SameSite=Lax`,
+- Sessione firmata con chiave persistente (`/app/state/gui_secret`), «Ricordami» 30 giorni, cookie `icloudcontrol_session` `HttpOnly` e `SameSite=Lax`,
   10 tentativi falliti in 10 minuti per IP (password e codice 2FA insieme), `/healthz` libero per i monitor.
 
 ## Installazione da zero (dalla 3.33)

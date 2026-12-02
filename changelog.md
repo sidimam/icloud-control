@@ -5,6 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- README: durata della sessione e sicurezza con il nome nuovo del cookie (3.36.2, codice nel commit `a2fd654`).
 - **3.36.2: la sessione non cade più da sola** (Simone: «se spunto ricordami per 30 giorni deve funzionare e non terminare
   la sessione dopo tot minuti»). La scadenza lato server era giusta (prova con un profilo temporaneo: con «Ricordami» la
   sessione resta dopo 30 minuti, 2 ore, 26 ore e 29 giorni d'uso; senza, si chiude dopo un'ora). Causa vera: il cookie si
