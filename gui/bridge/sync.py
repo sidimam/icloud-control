@@ -51,7 +51,9 @@ def import_scan(store, res):
                               pickup_code=s.get("pickup_code") or None, qr_text=s.get("qr_text") or None,
                               qr_image=s.get("qr_image") or None,
                               last_update=s.get("last_update"), events=s.get("events"), source=s.get("source", "email"),
-                              tracking_display=s.get("tracking_display"),
+                              tracking_display=s.get("tracking_display"), shop_url=s.get("shop_url") or None,
+                              items=s.get("items") or None, ref_carrier=s.get("ref_carrier") or None,
+                              ref_tracking=s.get("ref_tracking") or None, ref_carrier_name=s.get("ref_carrier_name") or None,
                               source_note="Stato letto dalle email: non verificato in tempo reale con il corriere")
         n += 1
         after = store.order(oid)["updated_at"]
@@ -105,7 +107,8 @@ def refresh_carriers(store, now=None, get=None, log=None):
     now = now or time.time()
     changed = []
     for s in store.shipments():
-        fn = adapters.ADAPTERS.get(s["carrier"])
+        # ordine di un negozio (Apple Store): si segue il corriere vero, quando l'email di spedizione l'ha detto
+        fn = adapters.ADAPTERS.get(s.get("ref_carrier") or s["carrier"]) if (s.get("ref_tracking") or not s.get("ref_carrier")) else None
         if not fn or s["status"] in ("delivered", "returned") or s.get("manual_status"):
             continue
         every = CHECK_EVERY.get(s["status"], DEFAULT_EVERY)
@@ -113,14 +116,15 @@ def refresh_carriers(store, now=None, get=None, log=None):
             continue
         store.set_data(s["id"], carrier_checked=now)
         try:
-            res = fn(s["tracking"], get) if get else fn(s["tracking"])
+            num = s.get("ref_tracking") or s["tracking"]
+            res = fn(num, get) if get else fn(num)
         except Exception as e:   # pagina giù, formato cambiato: si riprova al giro dopo, lo stato resta quello delle email
             store.set_data(s["id"], carrier_error=f"{type(e).__name__}: {str(e)[:120]}")
             if log:
                 log(f"spedizioni: {s['carrier']} non letto ({type(e).__name__})")
             continue
         evs = res.get("events") or []
-        store.add_events(s["id"], evs, s["carrier"])
+        store.add_events(s["id"], evs, s.get("ref_carrier") or s["carrier"])
         store.set_data(s["id"], carrier_error="", dest=res.get("dest") or s.get("dest") or "")
         if not evs:
             continue

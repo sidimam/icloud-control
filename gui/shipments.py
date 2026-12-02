@@ -255,10 +255,10 @@ def status():
 
 
 # ---- dati per la scheda
-STATUS_COLOR = {"label_created": "var(--bad)", "in_transit": "var(--warn)", "out_for_delivery": "var(--ok)",
+STATUS_COLOR = {"ordered": "var(--acc)", "label_created": "var(--bad)", "in_transit": "var(--warn)", "out_for_delivery": "var(--ok)",
                 "available_for_pickup": "var(--acc)", "exception": "var(--bad)", "returned": "var(--mut)",
                 "unknown": "var(--mut)", "detected": "var(--mut)", "delivered": "var(--ok)"}
-STATUS_LABEL = {"label_created": "Etichetta creata", "in_transit": "In viaggio", "out_for_delivery": "In consegna oggi",
+STATUS_LABEL = {"ordered": "Ordinato", "label_created": "Etichetta creata", "in_transit": "In viaggio", "out_for_delivery": "In consegna oggi",
                 "available_for_pickup": "Da ritirare", "exception": "Problema", "returned": "Reso",
                 "unknown": "Da verificare", "detected": "Rilevata", "delivered": "Consegnata"}
 

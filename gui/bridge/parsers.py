@@ -40,6 +40,10 @@ class Finding:
     sender_domain: str = ""
     subject_kind: str = ""  # tipo di email (per la diagnostica, senza dati personali)
     via: list = field(default_factory=list)
+    shop_url: str = ""      # pagina dell'ordine sul sito del negozio (Apple Store)
+    items: list = field(default_factory=list)   # [{"title", "quantity"}] se l'email li elenca (Apple Store)
+    ref_carrier: str = ""   # corriere vero e suo tracking quando la spedizione è un ordine del negozio (Apple Store)
+    ref_tracking: str = ""
 
 
 # ---- stato e direzione dalle parole dell'oggetto e dell'inizio del testo
@@ -344,10 +348,99 @@ def parse_amazon_pickup(msg):
             for o, s, host in pk]
 
 
+APPLE_ORDER = re.compile(r"\b(W\d{8,12})\b")
+APPLE_STATUS = (   # (stato, espressione sull'oggetto) nell'ordine in cui si provano
+    ("delivered", r"consegnat|delivered"),
+    ("available_for_pickup", r"pronto per il ritiro|ready for pick ?up"),
+    ("out_for_delivery", r"in consegna oggi|out for delivery"),
+    ("in_transit", r"spedit|in arrivo|in viaggio|shipped|on (?:its|the) way|sta arrivando"),
+    ("ordered", r"stiamo elaborando|grazie per (?:il tuo )?(?:l')?ordine|abbiamo ricevuto il tuo ordine|conferma (?:dell')?ordine|"
+                r"order (?:confirmation|received)|we're processing|we are processing"),
+)
+APPLE_DAY = r"(?:lun|mar|mer|gio|ven|sab|dom)\w*\.?\s+(\d{1,2})\s+([A-Za-zàé]{3,})"
+
+
+def _apple_eta(text, sent):
+    """«Consegna: Ven 4 Dic» o «Consegna: Ven 4 Dic - Lun 7 Dic» → (eta RFC 3339, finestra ISO 8601). Solo se scritta."""
+    m = re.search(r"Consegna:\s*" + APPLE_DAY + r"(?:\s*[-–]\s*" + APPLE_DAY + r")?", text, re.I)
+    if not m:
+        return "", ""
+    first = _until_day_month(m.group(1), m.group(2), sent)
+    if not first:
+        return "", ""
+    start = datetime.fromisoformat(first).replace(hour=9, minute=0)
+    last = _until_day_month(m.group(3), m.group(4), sent) if m.group(3) else ""
+    end = datetime.fromisoformat(last or first).replace(hour=19, minute=0)
+    hours = max(1, round((end - start).total_seconds() / 3600))
+    return start.isoformat(timespec="seconds"), f"PT{hours}H"
+
+
+def _apple_items(text):
+    """Articoli: la riga prima del prezzo «€ 169,00» (e la quantità subito dopo), nel blocco della spedizione."""
+    lines = [x.strip() for x in text.splitlines()]
+    items = []
+    for i, x in enumerate(lines):
+        if not re.match(r"€\s*\d", x) or i == 0:
+            continue
+        title = next((t for t in reversed(lines[max(0, i - 3):i]) if t and not re.match(r"[-=]{3,}|€|Consegna:|Spedizione|(?:Quantità|Qtà|Quantity)?\s*:?\s*\d{1,3}$", t, re.I)), "")
+        title = re.sub(r"\s+", " ", title).strip()
+        q = re.fullmatch(r"(?:Quantità|Qtà|Quantity)?\s*:?\s*(\d{1,3})", lines[i + 1], re.I) if i + 1 < len(lines) else None
+        qty = q.group(1) if q else "1"
+        if title and len(title) <= 120 and not re.search(r"totale|subtotale|spedizione|iva|€", title, re.I) and \
+                title not in [it["title"] for it in items]:
+            items.append({"title": title, "quantity": int(qty)})
+    return items[:10]
+
+
+def _apple_carrier(msg):
+    """Email di spedizione: corriere (per nome o link ufficiale) e numero di tracking, se scritti."""
+    hosts = {(urlparse(h).hostname or "").lower() for h, _ in msg.links if h.startswith("http")}
+    for code, v in C.CARRIERS.items():
+        if code in ("applestore", "amzlit", "vinted"):
+            continue
+        if not (any(re.search(n, msg.text) for n in v["names"]) or any(x == h or x.endswith("." + h) for x in hosts for h in v["link_hosts"])):
+            continue
+        nums = _numbers(code, msg.text, msg.links)
+        if not nums:
+            m = re.search(r"(?:numero di (?:tracking|tracciamento|spedizione|riferimento)|tracking(?: number)?|n\. ?di tracking)"
+                          r"\D{0,30}\b([0-9A-Z]{8,30})\b", msg.text, re.I)
+            nums = [C.normalize(code, m.group(1))] if m and re.search(r"\d{6}", m.group(1)) and not APPLE_ORDER.fullmatch(m.group(1)) else []
+        if nums:
+            return code, nums[0], _official_link(code, nums[0], msg.links)
+        return code, "", ""
+    return "", "", ""
+
+
+def parse_apple(msg):
+    """Ordini dell'Apple Store (Simone, 2/12/2026: «solo quelle di amazon si integrano con wallet»): l'ordine entra in Wallet
+    dalla conferma («Stiamo elaborando il tuo ordine W…», con articoli e consegna prevista); l'email di spedizione aggiunge
+    corriere e tracking allo STESSO ordine (chiave = numero W…), quella di consegna lo chiude come le altre."""
+    m = APPLE_ORDER.search(msg.subject) or APPLE_ORDER.search(msg.text[:3000])
+    if not m:
+        return []
+    st = next((s for s, rx in APPLE_STATUS if re.search(rx, msg.subject, re.I)), "")
+    if not st:
+        return []
+    order = m.group(1)
+    page = next((h[:300] for h, _ in msg.links if re.match(r"https://(?:store|www|secure\d*)\.apple\.com/.*vieworder/" + order, h)), "")
+    if not page:
+        u = re.search(r"https://store\.apple\.com/\S*vieworder/" + order + r"\S*", msg.text)
+        page = u.group(0)[:300] if u else ""
+    eta, win = _apple_eta(msg.text, msg.date) if st in ("ordered", "in_transit", "out_for_delivery") else ("", "")
+    ref_c, ref_t, ref_url = _apple_carrier(msg) if st != "ordered" else ("", "", "")
+    return [Finding(carrier="applestore", tracking=order, status=st, shop="Apple Store", order_number=order, eta=eta, eta_window=win,
+                    delivered_at=datetime.fromtimestamp(msg.date, TZ).isoformat(timespec="seconds") if st == "delivered" and msg.date else "",
+                    tracking_url=ref_url, shop_url=page, items=_apple_items(msg.text), ref_carrier=ref_c, ref_tracking=ref_t,
+                    event_time=msg.date, message_id=msg.message_id, sender_domain=msg.from_domain,
+                    subject_kind="Apple Store: " + st, via=["apple-store"])]
+
+
 def parse(msg, catalog=None):
     """catalog: {codice: nome} del catalogo Parcel per il riconoscimento generico (facoltativo)."""
     if AMAZON_PICKUP_FROM.match(msg.from_addr or ""):
         return parse_amazon_pickup(msg)
+    if C.APPLE_STORE_FROM.search(msg.from_addr or ""):   # mai come «inoltro» generico: farebbe un secondo ordine in Wallet
+        return parse_apple(msg)
     if C.AMAZON.search(msg.from_domain) or (C.AMAZON_TEXT.search(msg.text[:800]) and not re.search(r"vinted", msg.text[:300], re.I)):
         return []
     hint = _carrier_hint(msg)

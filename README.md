@@ -89,6 +89,12 @@ candidati dall'indice di ricerca), più quelle aggiunte a mano. Amazon è esclus
 perché Wallet lo segue già da solo. L'eccezione sono i pacchi da ritirare a un punto (3.35.2): Wallet di suo non mostra il codice, qui
 arrivano con codice di ritiro e codice a barre Code 128, come nell'email. Le spedizioni consegnate, i resi e le vendite non entrano.
 
+**Ordini dell'Apple Store (3.35.7).** Entrano dalla conferma («Stiamo elaborando il tuo ordine W…», mittente
+`…@orders.apple.com`), prima ancora della spedizione: in Wallet sono «In preparazione», con l'articolo e la consegna
+prevista scritti nell'email, senza corriere né tracking inventati. L'email di spedizione aggiunge corriere e tracking allo
+**stesso** ordine Wallet (la chiave è il numero d'ordine W…, mai un secondo ordine per il corriere); da lì lo stato arriva
+anche dalla pagina del corriere, quando c'è un adattatore. «Gestisci l'ordine» apre la pagina dell'ordine sull'Apple Store.
+
 - **Layout come un'app di tracking.** A sinistra l'elenco: icona colorata per stato, nome (negozio o mittente,
   rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:
   - tracking e corriere;

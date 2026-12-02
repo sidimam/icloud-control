@@ -67,6 +67,9 @@ CARRIERS = {
     # Amazon: solo i pacchi da ritirare a un punto (parsers.parse_amazon_pickup), mai riconosciuto per dominio o per nome.
     # Tracking = numero d'ordine + shipmentId del link «Traccia il pacco» (un ordine può avere più pacchi)
     "amzlit": {"name": "Amazon", "domains": (), "names": (), "tracking": (), "link_hosts": ()},
+    # Apple Store (parsers.parse_apple, 2/12/2026): un ordine = numero d'ordine W…, dall'email «Stiamo elaborando il tuo
+    # ordine» in poi; corriere e tracking dell'email di spedizione entrano nello STESSO ordine Wallet (ref_carrier/ref_tracking)
+    "applestore": {"name": "Apple Store", "domains": (), "names": (), "tracking": (), "link_hosts": ()},
 }
 BARCODE_FORMAT = {"amzlit": "code128"}   # formato del codice dell'email, se non è un QR (Amazon: Code 128 col codice di ritiro)
 
@@ -81,7 +84,8 @@ TRACKING_URL = {
 SITE = {"glsit": "https://www.gls-italy.com/", "bartol": "https://www.brt.it/", "it": "https://www.poste.it/",
         "inpostit": "https://inpost.it/", "ups": "https://www.ups.com/it/it", "dhl": "https://www.dhl.com/it-it/",
         "fedex": "https://www.fedex.com/it-it/", "tntit": "https://www.tnt.it/", "dpditpcode": "https://www.dpd.com/it/",
-        "vinted": "https://vintedgo.com/", "amzlit": "https://www.amazon.it/gp/css/order-history"}
+        "vinted": "https://vintedgo.com/", "amzlit": "https://www.amazon.it/gp/css/order-history",
+        "applestore": "https://www.apple.com/it/shop/order/list"}
 # link delle email che CAMBIANO la consegna (conferma punto di ritiro, personalizza): mai usarli come tracking
 ACTION_LINK = re.compile(r"flexdelivery|bestshop|personaliz|conferma|reschedul|riprogramm|changedelivery|action=", re.I)
 
@@ -102,6 +106,7 @@ FORWARDERS = ("relay.vinted.com", "vinted.it", "sendcloud.com", "sendcloud.sc", 
 # Amazon è già in Wallet da solo (richiesta di Simone del 30/11/2026): queste email non generano spedizioni, tranne i pacchi
 # da ritirare (pickup-point@amazon.*), di cui Wallet non mostra il codice di ritiro (Simone, 30/11/2026 pomeriggio)
 AMAZON = re.compile(r"(^|\.)amazon\.[a-z.]+$|(^|\.)amazon(ses)?\.com$|marketplace\.amazon\.")
+APPLE_STORE_FROM = re.compile(r"@orders\.apple\.com$", re.I)   # your_order_IT@, shipping_notification_IT@ …
 AMAZON_TEXT = re.compile(r"\bAMAZON EU\b|\bAmazon\.it\b|\bAmazon Logistics\b|\bda Amazon\b", re.I)
 
 

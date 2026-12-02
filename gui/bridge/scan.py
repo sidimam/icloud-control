@@ -19,7 +19,7 @@ from . import carriers as C
 from .mailparse import parse_file
 from .parsers import parse
 
-RANK = {"detected": 0, "unknown": 0, "label_created": 1, "in_transit": 2, "exception": 3, "out_for_delivery": 4,
+RANK = {"detected": 0, "unknown": 0, "ordered": 1, "label_created": 1, "in_transit": 2, "exception": 3, "out_for_delivery": 4,
         "available_for_pickup": 5, "returned": 6, "delivered": 7}
 SENDER_HINT = re.compile(r"gls|brt|poste|inpost|easypack|ups\.com|dhl|fedex|tnt|dpd|vinted|sendcloud|shopify|shop\.app|"
                          r"ovs-email|umgstores|orders\.apple|email\.apple|paccofacile|mango|amazon", re.I)
@@ -121,6 +121,9 @@ def aggregate(findings):
             "first_seen": fs[0]["event_time"], "last_update": last or fs[-1]["event_time"],
             "events": [{"t": f["event_time"], "status": f["status"], "kind": f["subject_kind"], "from": f["sender_domain"]} for f in fs],
             "source": "email",
+            "shop_url": pick("shop_url"), "items": pick("items") or [],
+            "ref_carrier": pick("ref_carrier"), "ref_tracking": pick("ref_tracking"),
+            "ref_carrier_name": C.CARRIERS.get(pick("ref_carrier"), {}).get("name", "") if pick("ref_carrier") else "",
         })
     return sorted(out, key=lambda s: -s["last_update"])
 

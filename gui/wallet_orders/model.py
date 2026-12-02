@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 STATUS_MAP = {   # interno → (ShippingFulfillment.status, descrizione italiana mostrata in Wallet)
     "detected": ("open", "Spedizione rilevata dalla posta"),
+    "ordered": ("processing", "Ordine ricevuto, in preparazione"),   # Apple Store: ordine confermato, non ancora spedito
     "label_created": ("processing", "Etichetta creata, in attesa del corriere"),
     "in_transit": ("onTheWay", "In viaggio"),
     "out_for_delivery": ("outForDelivery", "In consegna oggi"),
@@ -23,7 +24,7 @@ STATES = tuple(STATUS_MAP)
 
 
 # giorni senza notizie oltre i quali una spedizione non è più proposta ma va «da verificare» (nessuno stato inventato)
-STALE_DAYS = {"label_created": 21, "in_transit": 21, "exception": 14, "out_for_delivery": 2, "available_for_pickup": 10}
+STALE_DAYS = {"ordered": 30, "label_created": 21, "in_transit": 21, "exception": 14, "out_for_delivery": 2, "available_for_pickup": 10}
 
 
 KEEP_DAYS = 7   # giorni in cui una spedizione consegnata resta in vista (Wallet e scheda)
@@ -91,9 +92,14 @@ def build_order(sh, cfg):
         "fulfillmentIdentifier": "f-" + normalize_tracking(sh["tracking"])[-24:].lower(),
         "status": st,
         "statusDescription": sh.get("status_text") or desc,
-        "carrier": sh["carrier_name"],
-        "trackingNumber": sh.get("tracking_display") or sh["tracking"],
     }
+    if sh.get("ref_carrier"):   # ordine di un negozio: il corriere vero, appena l'email di spedizione lo dice
+        f["carrier"] = sh.get("ref_carrier_name") or sh["ref_carrier"]
+        if sh.get("ref_tracking"):
+            f["trackingNumber"] = sh["ref_tracking"]
+    elif sh.get("carrier") != "applestore":   # ordine non ancora spedito: niente corriere né tracking finti
+        f["carrier"] = sh["carrier_name"]
+        f["trackingNumber"] = sh.get("tracking_display") or sh["tracking"]
     url = public_url(sh)
     if url:
         f["trackingURL"] = url
@@ -105,11 +111,12 @@ def build_order(sh, cfg):
         f["shippedAt"] = rfc3339(sh["shipped_at"])
     if sh.get("status") == "delivered" and sh.get("delivered_at"):
         f["deliveredAt"] = rfc3339(sh["delivered_at"])
-    if sh.get("source_note"):
-        f["notes"] = sh["source_note"]
-    items = [{"title": it["title"], "quantity": int(it.get("quantity", 1))} for it in sh.get("items") or [] if it.get("title")]
-    if items:
-        f["lineItems"] = items
+    # articoli (Apple Store) nelle note: lineItems di Wallet vuole un'immagine per articolo, mai provata sull'iPhone
+    items = [(f"{int(it.get('quantity', 1))}× " if int(it.get("quantity", 1)) > 1 else "") + it["title"]
+             for it in sh.get("items") or [] if it.get("title")]
+    notes = " · ".join(x for x in ("; ".join(items), sh.get("source_note") or "") if x)
+    if notes:
+        f["notes"] = notes
     return _with_order(sh, cfg, f)
 
 
@@ -141,9 +148,11 @@ def _pickup(sh):
 def public_url(sh):
     """Pagina pubblica per «Monitora» e per l'ordine: tracking ufficiale, poi sito del corriere. Mai indirizzi di casa."""
     from bridge import carriers as C   # stesso repository
-    url = sh.get("tracking_url") or C.tracking_url(sh.get("carrier", ""), sh.get("tracking", ""))
+    url = sh.get("tracking_url") or C.tracking_url(sh.get("ref_carrier") or sh.get("carrier", ""), sh.get("ref_tracking") or sh.get("tracking", ""))
     if url and not C.ACTION_LINK.search(url):
         return url
+    if sh.get("shop_url"):   # pagina dell'ordine del negozio (Apple Store)
+        return sh["shop_url"]
     return C.SITE.get(sh.get("carrier", ""), "https://www.poste.it/")
 
 
@@ -166,7 +175,7 @@ def _with_order(sh, cfg, f):
             "merchantIdentifier": cfg["merchantIdentifier"],
             "url": sh.get("shop_url") or pub,
         },
-        "orderManagementURL": pub,
+        "orderManagementURL": sh.get("shop_url") or pub,
         "fulfillments": [f],
     }
     if cfg.get("merchantLogo"):

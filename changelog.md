@@ -5,6 +5,29 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.35.7: ordini dell'Apple Store in Wallet** (Simone: «le spedizioni continuano a non apparire su iphone, solo quelle
+  di amazon si integrano perfettamente con wallet… stamattina e ieri ho comprato altre cose su apple store ma non appaiono»).
+  Causa: il bridge crea un ordine Wallet solo con corriere e numero di tracking; la conferma dell'Apple Store («Stiamo
+  elaborando il tuo ordine W…») non li ha ancora, e le email di `orders.apple.com` passavano dal riconoscimento generico
+  degli inoltri, che non trovava nulla. Di un ordine del 1/12 non c'è nessuna email in nessuna casella copiata da iclouddr.
+  - `bridge/parsers.py`: `parse_apple` per i mittenti `@orders.apple.com` (mai più come inoltro generico, che avrebbe
+    creato un secondo ordine per il corriere). Stato dall'oggetto: conferma → nuovo stato `ordered`, spedito → in viaggio,
+    in consegna oggi, pronto per il ritiro, consegnato. Dall'email: numero W…, pagina dell'ordine (`vieworder`), articoli
+    (riga prima del prezzo, quantità), consegna prevista «Consegna: Ven 4 Dic» (anche «Ven 4 Dic - Lun 7 Dic») come finestra
+    09–19; dall'email di spedizione il corriere (nome o link ufficiale) e il suo tracking (`ref_carrier`, `ref_tracking`).
+  - `bridge/carriers.py`: pseudo-corriere `applestore` (nessun dominio né nome), `APPLE_STORE_FROM`, sito dell'elenco ordini.
+  - `wallet_orders/model.py`: stato `ordered` = spedizione Wallet `processing` «Ordine ricevuto, in preparazione» (resta
+    proposta 30 giorni); niente `carrier`/`trackingNumber` finché non c'è il corriere vero; `orderManagementURL` = pagina
+    dell'ordine del negozio; gli articoli vanno nelle note della spedizione (`lineItems` vorrebbe un'immagine per articolo,
+    mai provata sull'iPhone). `store.py`: chiavi `ref_carrier`, `ref_tracking`, `ref_carrier_name`. `scan.py`/`sync.py`:
+    passano i campi nuovi; `refresh_carriers` segue il corriere vero di un ordine del negozio. Scheda: stato «Ordinato».
+  - **Prove:** `tests/test_parsers.py` 12 (nuova `TestAppleStore`, dati inventati: conferma → spedito con UPS → consegnato
+    nello stesso orderIdentifier e fulfillmentIdentifier, ordine valido per `validate`, un'email TestFlight ignorata),
+    `test_sync.py` 5, `test_wallet_orders.py` 18 ok. Email vera di stamattina: W…, «HomePod mini 2 (RED) - Rosso», consegna
+    4/12 09–19. Scansione dentro `icloud-control` (indice, 30 giorni, sola lettura) con il codice nuovo e con quello in
+    produzione: 27 spedizioni identiche, l'unica differenza è l'ordine Apple Store nuovo.
+  - File: `gui/bridge/{parsers,carriers,scan,sync}.py`, `gui/wallet_orders/{model,store}.py`, `gui/shipments.py`,
+    `tests/test_parsers.py`, `README.md`.
 - **Immagine predefinita delle persone nuove: iclouddr 0.2.15** (container che si ferma subito: prima ogni `docker stop`
   finiva in SIGKILL dopo 10 s e stanotte Appdata Backup non è riuscito a fermare `iclouddr-sofdimambro`). Cambia solo il
   valore predefinito di `ICLOUDDR_IMAGE` in `gui/app.py` e la riga del README; i container di casa si aggiornano dai loro

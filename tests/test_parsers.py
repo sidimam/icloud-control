@@ -176,6 +176,81 @@ class TestParsers(unittest.TestCase):
         self.assertEqual((d.status, d.delivered_at), ("delivered", "2026-12-02T10:42:00+01:00"))
 
 
+APPLE_ORDINE = ("Apple Store <your_order_IT@orders.apple.com>", "Stiamo elaborando il tuo ordine W1000000001", None,
+                "Numero ordine W1000000001 \nhttps://store.apple.com/xc/it/vieworder/W1000000001/mario.rossi@example.com/\n"
+                "Data ordine 02/12/2026\nGrazie per il tuo ordine.\nArticoli da spedire a Mario Rossi\nSpedizione 1:\n"
+                "------------------------------\nSpedizione: 1 giorno lavorativo\nConsegna: Ven 4 Dic con Consegna senza firma\n"
+                "Prodotto finto (RED) - Rosso\n€ 169,00\n1\n € 169,00 \nIndirizzo spedizione\nMario Rossi\nVia Finta 1\n"
+                "Subtotale :\n€ 169,00Spedizione gratuita :€ 0,00Totale ordine :€ 169,00\n")
+APPLE_SPEDITO = ("Apple Store <shipping_notification_IT@orders.apple.com>", "Il tuo ordine W1000000001 è stato spedito",
+                 "<p>Numero ordine W1000000001</p><p>Consegna: Ven 4 Dic</p><p>Prodotto finto (RED) - Rosso</p><p>€ 169,00</p>"
+                 "<p>Corriere: UPS</p><p>Numero di tracking: 1Z999AA10123456784</p>"
+                 "<a href=\"https://www.ups.com/track?loc=it_IT&amp;tracknum=1Z999AA10123456784\">Traccia</a>"
+                 "<a href=\"https://store.apple.com/xc/it/vieworder/W1000000001/mario.rossi@example.com/\">Stato dell'ordine</a>")
+APPLE_CONSEGNATO = ("Apple Store <shipping_notification_IT@orders.apple.com>", "Il tuo ordine W1000000001 è stato consegnato",
+                    "<p>Numero ordine W1000000001</p><p>Corriere: UPS 1Z999AA10123456784</p>")
+TESTFLIGHT = ("Mario Rossi via TestFlight <testflight_no_reply@email.apple.com>", "App finta 1.0 (3) for iOS is now available to test.",
+              "<p>Order W1000000002? No: just a build.</p>")
+
+
+class TestAppleStore(unittest.TestCase):
+    """Ordini dell'Apple Store (2/12/2026): conferma → spedito → consegnato nello stesso ordine Wallet, dati inventati."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="wsb-apple-")
+
+    def test_order_ship_deliver_same_wallet_order(self):
+        from dataclasses import asdict
+        from wallet_orders import model
+        from wallet_orders.store import Store
+        from wallet_orders.validate import validate
+        from bridge import sync
+        dec1 = time.mktime((2026, 12, 2, 7, 15, 0, 0, 0, -1))
+        o = parse(parse_file(msg_file(self.d, APPLE_ORDINE, when=dec1)))
+        self.assertEqual(len(o), 1)
+        o = o[0]
+        self.assertEqual((o.carrier, o.tracking, o.status, o.shop), ("applestore", "W1000000001", "ordered", "Apple Store"))
+        self.assertTrue(o.eta.startswith("2026-12-04T09:00"))
+        self.assertEqual(o.items, [{"title": "Prodotto finto (RED) - Rosso", "quantity": 1}])
+        self.assertIn("vieworder/W1000000001", o.shop_url)
+        self.assertEqual((o.ref_carrier, o.ref_tracking), ("", ""))
+        s = parse(parse_file(msg_file(self.d, APPLE_SPEDITO, when=dec1 + 86400)))
+        self.assertEqual(len(s), 1, "l'email di spedizione non deve creare anche un ordine UPS separato")
+        s = s[0]
+        self.assertEqual((s.carrier, s.tracking, s.status, s.ref_carrier, s.ref_tracking),
+                         ("applestore", "W1000000001", "in_transit", "ups", "1Z999AA10123456784"))
+        self.assertIn("ups.com", s.tracking_url)
+        self.assertEqual(parse(parse_file(msg_file(self.d, TESTFLIGHT))), [])
+        st = Store(os.path.join(self.d, "s.db"))
+        cfg = {"orderTypeIdentifier": "order.example.prova", "merchantIdentifier": "merchant.example.prova",
+               "webServiceURL": "https://example.com/"}
+        # 1) solo la conferma: ordine «in preparazione», senza corriere né tracking finti
+        sync.import_scan(st, {"shipments": scan.aggregate([("Mario", asdict(o))])})
+        key = model.order_identifier("Mario", "applestore", "W1000000001")
+        order = model.build_order(st.order(key), cfg)
+        f = order["fulfillments"][0]
+        self.assertEqual((f["status"], order["merchant"]["displayName"], order["orderNumber"]), ("processing", "Apple Store", "W1000000001"))
+        self.assertNotIn("carrier", f); self.assertNotIn("trackingNumber", f)
+        self.assertTrue(f["notes"].startswith("Prodotto finto (RED) - Rosso · "))
+        self.assertNotIn("lineItems", f)
+        self.assertIn("vieworder/W1000000001", order["orderManagementURL"])
+        self.assertEqual(validate(order), [])
+        oid, fid = order["orderIdentifier"], f["fulfillmentIdentifier"]
+        # 2) spedito: stesso ordine e stessa spedizione in Wallet, con UPS e il suo tracking
+        sync.import_scan(st, {"shipments": scan.aggregate([("Mario", asdict(o)), ("Mario", asdict(s))])})
+        self.assertEqual(len(st.shipments()), 1)
+        order = model.build_order(st.order(key), cfg)
+        f = order["fulfillments"][0]
+        self.assertEqual((order["orderIdentifier"], f["fulfillmentIdentifier"]), (oid, fid))
+        self.assertEqual((f["status"], f["carrier"], f["trackingNumber"]), ("onTheWay", "UPS", "1Z999AA10123456784"))
+        self.assertIn("ups.com", f["trackingURL"])
+        self.assertEqual(validate(order), [])
+        # 3) consegnato
+        c = parse(parse_file(msg_file(self.d, APPLE_CONSEGNATO, when=dec1 + 2 * 86400)))[0]
+        sync.import_scan(st, {"shipments": scan.aggregate([("Mario", asdict(x)) for x in (o, s, c)])})
+        order = model.build_order(st.order(key), cfg)
+        self.assertEqual((order["orderIdentifier"], order["fulfillments"][0]["status"]), (oid, "delivered"))
+
+
 class TestScan(unittest.TestCase):
     def test_scan_dedup_order_and_isolation(self):
         root = tempfile.mkdtemp(prefix="wsb-root-")
