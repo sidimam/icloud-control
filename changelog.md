@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.36.4: Apple Mappe anche nel Calendario** (Simone: «Sì, anche lì», dopo aver chiesto delle mappe Apple nel
+  Calendario). La «Mappa degli appuntamenti» usa MapKit JS con la stessa chiave di Spedizioni e Foto; senza chiave, se lo
+  script di Apple non arriva o se il gettone è rifiutato (evento `error` di mapkit) torna Leaflet con OpenStreetMap.
+  - `gui/templates/calendar.html`: disegnatore unico `M` (Leaflet o Apple) con `clear/add/fit`; segnaposti col colore del
+    calendario, fumetto con titolo, luogo e «Dettagli»; un solo luogo → zoom di quartiere; gli eventi arrivati prima che
+    la mappa sia pronta si ridisegnano. `gui/app.py`: `mapkit=SH.mapkit_ready()` alla pagina.
+  - Prova: pagina generata nel container con i dati veri (MAPKIT attivo, JavaScript valido con `node --check`), poi
+    anteprima locale con gli appuntamenti veri e due luoghi finti: Apple Mappe su Roma con i due segnaposti e il fumetto;
+    con un gettone rifiutato la mappa torna OpenStreetMap con gli stessi segnaposti.
 - **3.36.3: la mappa delle spedizioni torna anche per quelle di Parcel** (Simone: «ha fatto regressione? mancano le mappe
   apple, anche in spedizioni sono sparite»). Apple Mappe funzionava (chiave e gettone accettati da Apple per l'indirizzo
   pubblico e per quello della LAN): le spedizioni in viaggio arrivano ora da Parcel, che scrive i luoghi come sigle di

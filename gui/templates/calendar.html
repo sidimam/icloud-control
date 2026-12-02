@@ -22,7 +22,8 @@
 </div>
 <div class="list" style="padding:.8rem"><div id="cal"></div></div>
 </div>
-<style>.fc{--fc-border-color:var(--sep);--fc-page-bg-color:var(--card);--fc-neutral-bg-color:var(--fill);--fc-today-bg-color:var(--acc-t);--fc-button-bg-color:var(--fill);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--acc-t);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;font-size:14px}.fc .fc-button{border-radius:8px;text-transform:capitalize;font-weight:500}.fc .fc-toolbar-title{font-size:20px;font-weight:600}.fc a{color:inherit}.leaflet-container{background:var(--fill)}</style>
+<style>.mkcall{font:inherit;font-size:.9em;line-height:1.35;max-width:240px;padding:2px 4px}.mkcall a{color:var(--acc)}
+.fc{--fc-border-color:var(--sep);--fc-page-bg-color:var(--card);--fc-neutral-bg-color:var(--fill);--fc-today-bg-color:var(--acc-t);--fc-button-bg-color:var(--fill);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--acc-t);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;font-size:14px}.fc .fc-button{border-radius:8px;text-transform:capitalize;font-weight:500}.fc .fc-toolbar-title{font-size:20px;font-weight:600}.fc a{color:inherit}.leaflet-container{background:var(--fill)}</style>
 <script src="/static/vendor/fullcalendar.js"></script><script src="/static/vendor/fullcalendar-it.js"></script><script src="/static/vendor/luxon.js"></script><script src="/static/vendor/fullcalendar-luxon.js"></script><script src="/static/vendor/leaflet.js"></script>
 <script>
 (function(){
@@ -43,14 +44,60 @@
     document.getElementById("today").textContent = new Intl.DateTimeFormat(lang, {timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric"}).format(d).replace(/^./, function(c){return c.toUpperCase();});
     document.getElementById("nowclock").textContent = new Intl.DateTimeFormat(lang, {timeZone: tz, hour: "2-digit", minute: "2-digit"}).format(d) + " ·"; }
   tick(); setInterval(tick, 30000);
-  var map = L.map("map").setView([41.9, 12.5], 5); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
-  var markers = L.layerGroup().addTo(map), geoCache = {};
+  // 3.36.4: Apple Mappe (MapKit JS, stessa chiave di Spedizioni e Foto) se configurato, altrimenti o se Apple non risponde
+  // Leaflet con OpenStreetMap. M è il disegnatore attivo; gli eventi arrivati prima che la mappa sia pronta si ridisegnano.
+  var MAPKIT = {{ 'true' if mapkit else 'false' }}, M = null, lastEvents = null, geoCache = {};
+  function esc(x){ return (x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function leafletMap(){
+    var map = L.map("map").setView([41.9, 12.5], 5), layer;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+    layer = L.layerGroup().addTo(map);
+    return {clear: function(){ layer.clearLayers(); },
+            add: function(g, color, html){ layer.addLayer(L.circleMarker(g, {radius: 7, color: color, fillOpacity: .8}).bindPopup(html)); },
+            fit: function(pts){ map.fitBounds(pts, {maxZoom: 13, padding: [20, 20]}); }};
+  }
+  function appleMap(){
+    var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, theme = document.documentElement.dataset.theme;
+    if (theme === "dark") dark = true; else if (theme === "light") dark = false;
+    var map = new mapkit.Map("map", {showsMapTypeControl: true, showsCompass: mapkit.FeatureVisibility.Hidden, isRotationEnabled: false,
+      colorScheme: dark ? mapkit.Map.ColorSchemes.Dark : mapkit.Map.ColorSchemes.Light,
+      pointOfInterestFilter: mapkit.PointOfInterestFilter.excludingAllCategories, padding: new mapkit.Padding(10, 10, 10, 10),
+      region: new mapkit.CoordinateRegion(new mapkit.Coordinate(41.9, 12.5), new mapkit.CoordinateSpan(12, 14))}), anns = [];
+    return {map: map,
+            clear: function(){ map.removeAnnotations(anns); anns = []; },
+            add: function(g, color, html){
+              var a = new mapkit.MarkerAnnotation(new mapkit.Coordinate(g[0], g[1]), {color: color || "#007aff",
+                callout: {calloutContentForAnnotation: function(){ var d = document.createElement("div"); d.className = "mkcall"; d.innerHTML = html; return d; }}});
+              anns.push(a); map.addAnnotation(a); },
+            fit: function(pts){
+              if (pts.length === 1) map.region = new mapkit.CoordinateRegion(new mapkit.Coordinate(pts[0][0], pts[0][1]), new mapkit.CoordinateSpan(.03, .03));
+              else map.showItems(anns, {animate: false, padding: new mapkit.Padding(30, 30, 30, 30)}); }};
+  }
+  function useLeaflet(){
+    if (M && M.map) { try { M.map.destroy(); } catch(e) {} }
+    document.getElementById("map").innerHTML = ""; M = leafletMap(); if (lastEvents) placeMarkers(lastEvents);
+  }
+  if (MAPKIT) {
+    window.calMapkitReady = function(){
+      var failed = false;
+      mapkit.addEventListener("error", function(){ if (!failed) { failed = true; useLeaflet(); } });   // gettone rifiutato: OpenStreetMap
+      mapkit.init({authorizationCallback: function(done){ fetch("/api/mapkit-token").then(function(r){ return r.text(); }).then(done); }, language: "{{ cur_lang() }}"});
+      M = appleMap(); if (lastEvents) placeMarkers(lastEvents);
+    };
+    var mks = document.createElement("script"); mks.src = "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js"; mks.crossOrigin = "anonymous"; mks.async = true;
+    mks.dataset.callback = "calMapkitReady"; mks.dataset.libraries = "map,annotations";
+    mks.onerror = useLeaflet;   // Apple non raggiungibile
+    document.head.appendChild(mks);
+  } else M = leafletMap();
   function placeMarkers(events){
-    markers.clearLayers(); var pts = [], pending = [];
+    lastEvents = events; if (!M) return;
+    var D = M; D.clear(); var pts = [], pending = [];
     events.forEach(function(ev){ var p = ev.extendedProps; if (!p.location && !p.geo) return;
-      var add = function(g){ if (!g) return; var m = L.circleMarker(g, {radius: 7, color: ev.backgroundColor || ev.color, fillOpacity: .8}).bindPopup("<b>" + ev.title.replace(/</g,"&lt;") + "</b><br>" + (p.location||"").replace(/</g,"&lt;") + '<br><a href="' + ev.url + '">{{ _("Dettagli") }}</a>'); markers.addLayer(m); pts.push(g); };
+      var html = "<b>" + esc(ev.title) + "</b><br>" + esc(p.location) + '<br><a href="' + ev.url + '">{{ _("Dettagli") }}</a>';
+      var add = function(g){ if (!g || D !== M) return; D.add(g, ev.backgroundColor || ev.color, html); pts.push(g); };
       if (p.geo) add(p.geo); else if (geocodeOn && p.location) pending.push([p.location, add]); });
-    (function next(i){ if (i >= Math.min(pending.length, 15)) { if (pts.length) map.fitBounds(pts, {maxZoom: 13, padding: [20, 20]}); return; }
+    (function next(i){ if (D !== M) return;
+      if (i >= Math.min(pending.length, 15)) { if (pts.length) D.fit(pts); return; }
       var q = pending[i][0], cb = pending[i][1];
       if (q in geoCache) { cb(geoCache[q]); return next(i + 1); }
       fetch("/api/geocode?q=" + encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){ geoCache[q] = d.geo; cb(d.geo); next(i + 1); }).catch(function(){ next(i + 1); }); })(0);

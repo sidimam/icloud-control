@@ -2044,7 +2044,8 @@ def calendar():
                     ds = ev.get("DTSTART").dt; found.append({"id": None, "title": str(ev.get("SUMMARY")), "date": datetime.datetime.combine(ds, datetime.time()).timestamp() if not isinstance(ds, datetime.datetime) else ds.timestamp(),
                                                               "person": "", "x": {"calendar": name, "allday": True, "rrule": "RRULE" in ev}})
     return render_template("calendar.html", cals=cals, found=found, q=q, fmt_date=_fmt_date, persons=persons, person=person, scopes=family_scopes("event"),
-                           scopes_after=[HOLIDAYS] if holidays_cal()[0] else [], geocode=_settings().get("geocode", False), A=A)
+                           scopes_after=[HOLIDAYS] if holidays_cal()[0] else [], geocode=_settings().get("geocode", False), A=A,
+                           mapkit=SH.mapkit_ready())
 @app.post("/calendar/color")
 def calendar_color():
     cid = request.form.get("id", ""); col = request.form.get("color", "")
