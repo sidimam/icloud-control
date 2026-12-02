@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **3.36.3: la mappa delle spedizioni torna anche per quelle di Parcel** (Simone: «ha fatto regressione? mancano le mappe
+  apple, anche in spedizioni sono sparite»). Apple Mappe funzionava (chiave e gettone accettati da Apple per l'indirizzo
+  pubblico e per quello della LAN): le spedizioni in viaggio arrivano ora da Parcel, che scrive i luoghi come sigle di
+  deposito («DPD-GE-SPAGNA, Italy», «CHR-FR NORD, Italy», col paese di destinazione e non del deposito) e senza
+  destinazione; Nominatim non trovava niente e senza luoghi la mappa resta nascosta. Il Calendario non ha mai avuto
+  Apple Mappe (sempre OpenStreetMap): non è una regressione.
+  - `gui/shipments.py`: `place_alternatives()` (sigla del corriere tolta, sigle e nomi dei paesi → «Nord, Francia»,
+    «Spagna»), `route_queries()` le passa come `alts`.
+  - `gui/app.py` (`/api/shipments/<id>/route`): prova `q` e poi le alternative; punti uguali consecutivi una volta sola;
+    se mancano destinazione e ritiro, l'arrivo è casa (posizione del sito della procedura guidata).
+  - Prova nel container con le spedizioni vere: 7 → Spagna, Nord (Francia), Roma; 6 → Spagna, Roma; GLS consegnate come
+    prima; il Vinted smarrito (nessun luogo) resta senza mappa. `tests/test_parsers.py`: `DepotPlaces`; 40 prove ok.
 - README: durata della sessione e sicurezza con il nome nuovo del cookie (3.36.2, codice nel commit `a2fd654`).
 - **3.36.2: la sessione non cade più da sola** (Simone: «se spunto ricordami per 30 giorni deve funzionare e non terminare
   la sessione dopo tot minuti»). La scadenza lato server era giusta (prova con un profilo temporaneo: con «Ricordami» la

@@ -2608,10 +2608,16 @@ def shipment_qr(sid):
     return Response(r[0], mimetype=r[1], headers={"Cache-Control": "private, max-age=300"})
 @app.route("/api/shipments/<int:sid>/route")
 def api_shipment_route(sid):
-    s = _ship(sid); pts = []
-    for q in SH.route_queries(s)[:12]:   # al massimo 12 luoghi: la geocodifica fa una richiesta al secondo
-        g = geocode_q(q["q"])
-        if g: pts.append({"lat": g[0], "lon": g[1], "label": q["label"], "kind": q["kind"], "t": q.get("t", "")})
+    s = _ship(sid); pts = []; qs = SH.route_queries(s)
+    for q in qs[:12]:   # al massimo 12 luoghi: la geocodifica fa una richiesta al secondo
+        g = next((g for g in (geocode_q(x) for x in [q["q"]] + q.get("alts", [])) if g), None)
+        if g and not (pts and [pts[-1]["lat"], pts[-1]["lon"]] == g):
+            pts.append({"lat": g[0], "lon": g[1], "label": q["label"], "kind": q["kind"], "t": q.get("t", "")})
+    # 3.36.3: Parcel non dà la destinazione; se il percorso ha luoghi e manca l'arrivo, l'arrivo è casa (posizione del sito)
+    if pts and not any(q["kind"] in ("dest", "pickup") for q in qs):
+        site = site_conf()
+        try: pts.append({"lat": float(site["lat"]), "lon": float(site["lon"]), "label": site["place"] or _("Casa"), "kind": "dest", "t": ""})
+        except (TypeError, ValueError): pass
     return {"points": pts, "geocode": bool(_settings().get("geocode"))}
 @app.route("/shipments/<int:sid>", methods=["POST"])
 def shipment_action(sid):

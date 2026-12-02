@@ -329,5 +329,16 @@ class TestParcel(unittest.TestCase):
         self.assertEqual(sent[0].get_header("Api-key"), "chiave-di-prova")
 
 
+class DepotPlaces(unittest.TestCase):
+    """3.36.3: luoghi di Parcel scritti come sigle di deposito, che la geocodifica non trova così come sono."""
+    def test_alternatives(self):
+        os.environ.setdefault("APP_DIR", tempfile.mkdtemp())
+        import shipments
+        self.assertEqual(shipments.place_alternatives("CHR-FR NORD, Italy"), ["Nord, Francia", "Francia"])
+        self.assertEqual(shipments.place_alternatives("DPD-GE-SPAGNA, Italy"), ["Spagna"])
+        self.assertEqual(shipments.place_alternatives("BRT-ROMA EST"), ["Roma Est, Italia"])
+        self.assertEqual(shipments.place_alternatives("Ardeatina"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

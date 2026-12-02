@@ -310,8 +310,37 @@ def timeline(s):
     return evs
 
 
+# 3.36.3: sigle dei paesi nei nomi dei depositi (Parcel/BRT scrive «CHR-FR NORD», «DPD-GE-SPAGNA»); il paese dopo la
+# virgola, in quei casi, è quello di destinazione e non del deposito, quindi non si usa.
+_COUNTRY = {"FR": "Francia", "FRANCIA": "Francia", "DE": "Germania", "GERMANIA": "Germania", "ES": "Spagna", "SPAGNA": "Spagna",
+            "NL": "Paesi Bassi", "OLANDA": "Paesi Bassi", "BE": "Belgio", "BELGIO": "Belgio", "PL": "Polonia", "POLONIA": "Polonia",
+            "AT": "Austria", "AUSTRIA": "Austria", "CH": "Svizzera", "SVIZZERA": "Svizzera", "UK": "Regno Unito", "GB": "Regno Unito",
+            "PT": "Portogallo", "PORTOGALLO": "Portogallo", "CN": "Cina", "CINA": "Cina"}
+_DEPOT = re.compile(r"^(?:DPD|CHR|BRT|GLS|UPS|DHL|TNT|SDA|GEO|PNL|CP)[- ]+(.+)$", re.I)
+
+
+def place_alternatives(p):
+    """Altre ricerche per un luogo scritto come sigla di deposito: «CHR-FR NORD, Italy» → «NORD, Francia», «Francia»;
+    «DPD-GE-SPAGNA, Italy» → «Spagna». Lista vuota per i luoghi normali (città, frazioni)."""
+    m = _DEPOT.match(p.split(",")[0].strip())
+    if not m:
+        return []
+    toks = [t for t in re.split(r"[-\s]+", m.group(1).upper()) if t]
+    country = next((_COUNTRY[t] for t in toks if t in _COUNTRY), "")
+    rest = [t.title() for t in toks if t not in _COUNTRY and len(t) >= 3]
+    alts = []
+    if country:
+        if rest:
+            alts.append(f"{' '.join(rest)}, {country}")
+        alts.append(country)
+    elif rest:
+        alts.append(f"{' '.join(rest)}, Italia")
+    return alts
+
+
 def route_queries(s):
-    """Luoghi da mettere in mappa, dal più vecchio: luoghi degli eventi del corriere, poi punto di ritiro o destinazione."""
+    """Luoghi da mettere in mappa, dal più vecchio: luoghi degli eventi del corriere, poi punto di ritiro o destinazione.
+    «alts»: ricerche di riserva se la prima non trova niente (sigle dei depositi, 3.36.3)."""
     qs, seen = [], set()
     for e in reversed(store.events(s["id"])):
         p = (e.get("place") or "").strip()
@@ -319,7 +348,8 @@ def route_queries(s):
             continue
         seen.add(p.lower())
         city = (s.get("dest") or "").split(",")[0].strip()
-        qs.append({"q": f"{p}, {city}, Italia" if city and city.lower() not in p.lower() else f"{p}, Italia", "label": p, "kind": "event", "t": e["t"]})
+        qs.append({"q": f"{p}, {city}, Italia" if city and city.lower() not in p.lower() else f"{p}, Italia", "label": p, "kind": "event", "t": e["t"],
+                   "alts": place_alternatives(p)})
     if s.get("pickup_note"):
         note = s["pickup_note"].split(" — ")[0]   # 3.35.2: dopo « — » ci sono gli orari (Amazon), non l'indirizzo
         street = r"((?:VIA|VIALE|PIAZZA|CORSO|LARGO|Via|Viale|Piazza|Corso|Largo)\b.+)$"
