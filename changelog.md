@@ -5,6 +5,19 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-03
+- **3.39.0: Apple Mappe per i viaggi del Raccoglitore** (Simone, nel Raccoglitore: «integra le mappe di Apple per capire dove è
+  il viaggio ed il suo itinerario»).
+  - `gui/applemaps.py` (nuovo): Maps Server API dal lato server con la chiave MapKit già usata da Spedizioni, Foto e Calendario
+    (`wallet-orders/mapkit.p8`, Key ID e Team ID nelle impostazioni): JWT ES256 firmato con openssl → gettone d'accesso di 30
+    minuti (`/v1/token`, tenuto in memoria) → `/v1/search` (con `poiFilter=Airport` per gli aeroporti) e, se non trova,
+    `/v1/geocode`. Risultati, anche vuoti (riprovati dopo 30 giorni), in `state/applemaps.db` (600). Immagini con Maps Web
+    Snapshots: URL firmato con la stessa chiave (ES256 su percorso e query), segnaposti numerati, linea dell'itinerario,
+    tema chiaro o scuro, al più 40 punti e 640×640.
+  - `gui/app.py`: `GET /api/ext/v1/geocode` (JSON) e `GET /api/ext/v1/map` (PNG) per il Raccoglitore, con la stessa firma di
+    `/api/ext/v1/weather` (`X-Raccoglitore-Firma`, chiave in `state/raccoglitore.key`); 404 senza chiave o senza MapKit, 403
+    con firma sbagliata, 400 per punti non validi. Fuori da `require_login` come il meteo.
+  - Prove: `tests/test_applemaps.py` (3 nuovi, risposte di Apple finte: punti, URL firmato, copia delle coordinate anche per i
+    vuoti e filtro aeroporti) più la suite esistente.
 - **3.38.0: accesso con Pocket ID per tutti i profili** (Simone: «implementa anche su icloud.manieridimambro.it OIDC Pocket
   ID per tutti gli utenti. mappa in icloud.manieridimambro.it gli utenti con Pocket ID»).
   - `gui/oidc.py` (nuovo): OpenID Connect con PKCE, stato e nonce nel cookie firmato, codice scambiato con il segreto del

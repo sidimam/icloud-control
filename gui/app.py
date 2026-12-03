@@ -68,7 +68,7 @@ def session_expiry():
     return None
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "oidc_start", "oidc_callback") or not accounts.any_password(): return None
+    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback") or not accounts.any_password(): return None
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
@@ -122,6 +122,32 @@ def rf_weather():
     if not v: return jsonify({"ok": False}), 503
     keep = ("place", "temp", "feels", "hum", "wind", "text", "icon", "source", "attribution", "sunrise", "sunset")
     return jsonify({"ok": True, **{k: v.get(k) for k in keep if k in v}, "days": (v.get("days") or [])[:5]})
+# 3.39.0: Apple Mappe per i viaggi del Raccoglitore (applemaps.py): coordinate dei luoghi e immagine della mappa dell'itinerario.
+# Stessa firma del meteo; senza chiave MapKit configurata rispondono 404.
+import applemaps as AM
+def _rf_signed():
+    if not RF.key() or not AM.ready(): abort(404)
+    if not RF.check_request(request.headers.get("X-Raccoglitore-Firma", ""), "GET", request.path, request.query_string.decode()): abort(403)
+@app.get("/api/ext/v1/geocode")
+def rf_geocode():
+    _rf_signed()
+    q = request.args.get("q", "").strip()
+    if not q or len(q) > 200: abort(400)
+    try: g = AM.geocode(q, request.args.get("kind", ""))
+    except Exception as e:
+        print(f"raccoglitore: geocodifica non riuscita ({type(e).__name__})", flush=True); return jsonify({"ok": False}), 503
+    return (jsonify({"ok": True, **g}) if g else (jsonify({"ok": False}), 404))
+@app.get("/api/ext/v1/map")
+def rf_map():
+    _rf_signed()
+    try:
+        pts = AM.parse_points(request.args.get("pts", ""))
+        png = AM.snapshot(pts, request.args.get("size", "600x360"), request.args.get("scheme", "light"), request.args.get("line", "1") == "1")
+    except ValueError: abort(400)
+    except Exception as e:
+        print(f"raccoglitore: mappa non riuscita ({type(e).__name__})", flush=True); return jsonify({"ok": False}), 503
+    from flask import Response
+    return Response(png, mimetype="image/png", headers={"Cache-Control": "no-store"})
 # ---- Pocket ID (3.38.0): accesso con la passkey (OIDC, vedi oidc.py). Da fuori casa (icloud.manieridimambro.it, via
 # Cloudflare) solo Pocket ID, come nel Raccoglitore: password, codice e recupero restano dall'indirizzo di rete (casa o VPN).
 import ipaddress

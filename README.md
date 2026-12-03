@@ -101,6 +101,10 @@ anche dalla pagina del corriere, quando c'è un adattatore. «Gestisci l'ordine�
 caratteri) e nel connettore «Spedizioni (iCloud Control)» del Raccoglitore, la voce «iCloud Control» del Raccoglitore entra qui
 con lo stesso profilo (`/sso`, gettone monouso firmato, 60 secondi) e la sua Home mostra il meteo chiesto a
 `/api/ext/v1/weather` (richiesta firmata). Senza chiave le due pagine non esistono.
+Dalla 3.39.0 anche le coordinate dei luoghi dei viaggi (`/api/ext/v1/geocode?q=&kind=`, Maps Server API di Apple con la
+chiave MapKit delle Spedizioni, risultati anche vuoti tenuti in `state/applemaps.db`) e l'immagine della mappa di un viaggio
+(`/api/ext/v1/map?pts=lat,lon,colore,numero|…&size=&scheme=`, Maps Web Snapshots con l'URL firmato, al più 40 punti e 640 px).
+Stesse richieste firmate del meteo; senza chiave del Raccoglitore o senza chiave MapKit rispondono 404.
 
 **Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si
 incolla la chiave API generata su web.parcelapp.net e si sceglie la persona titolare dell'account. Ogni giro (al massimo
