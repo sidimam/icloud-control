@@ -4,7 +4,7 @@ import copy, json, os, re, secrets, subprocess, shutil, shlex, datetime, html, t
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
-from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context
+from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context, jsonify
 
 APP_DIR = os.environ.get("APP_DIR", "/app"); CFG = os.path.join(APP_DIR, "config.json")
 PORT = int(os.environ.get("GUI_PORT", "8787"))
@@ -68,7 +68,7 @@ def session_expiry():
     return None
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static") or not accounts.any_password(): return None
+    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather") or not accounts.any_password(): return None
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
@@ -95,6 +95,33 @@ def _own_icloud():
 def _complete_login(name, remember):
     session.clear(); session["user"] = name; session.permanent = remember; session["login_ts"] = session["seen_ts"] = time.time()
     FAILS.pop(_ip(), None); accounts.update(name, last_login=time.time())
+# ---- Raccoglitore di famiglia (3.37.0): entrare con la stessa identità e il meteo per la sua barra in alto (raccoglitore.py)
+import raccoglitore as RF
+@app.get("/sso")
+def rf_sso():
+    if not RF.key(): abort(404)
+    try:
+        name, to = RF.check_token(request.args.get("t", ""))
+        if not accounts.get(name): raise ValueError("profilo inesistente")
+    except ValueError as e:
+        print(f"raccoglitore: accesso rifiutato ({e}) da {_ip()}", flush=True)
+        flash(_("Il collegamento dal Raccoglitore non vale più: entra con la password o riprova dal Raccoglitore."))
+        return redirect(url_for("login"))
+    _complete_login(name, False)
+    print(f"raccoglitore: accesso di {name} da {_ip()}", flush=True)
+    return redirect(_safe_next(to))
+@app.get("/api/ext/v1/weather")
+def rf_weather():
+    if not RF.key(): abort(404)
+    if not RF.check_request(request.headers.get("X-Raccoglitore-Firma", ""), "GET", request.path, request.query_string.decode()): abort(403)
+    try:
+        lat, lon = request.args.get("lat", ""), request.args.get("lon", "")
+        v = weather_at(float(lat), float(lon)) if lat and lon else weather()
+    except ValueError:
+        abort(400)
+    if not v: return jsonify({"ok": False}), 503
+    keep = ("place", "temp", "feels", "hum", "wind", "text", "icon", "source", "attribution", "sunrise", "sunset")
+    return jsonify({"ok": True, **{k: v.get(k) for k in keep if k in v}, "days": (v.get("days") or [])[:5]})
 @app.route("/login", methods=["GET", "POST"])
 def login():
     nxt = _safe_next(request.values.get("next", "/"))
@@ -2397,13 +2424,27 @@ def _weather_apple(W):
     return {"place": W["place"], "temp": round(cu["temperature"]), "feels": round(cu["temperatureApparent"]), "hum": round(cu["humidity"] * 100),
             "wind": round(cu["windSpeed"]), "text": now_t, "icon": now_i, "days": days, "source": "apple", "attribution": WK.ATTRIBUTION,
             "sunrise": WK.local_hm(dl[0].get("sunrise"), tz) if dl else "", "sunset": WK.local_hm(dl[0].get("sunset"), tz) if dl else ""}
+_WXAT = {}
+def weather_at(lat, lon, place=""):
+    """3.37.0: il meteo di un punto qualsiasi (la posizione del browser del Raccoglitore), con una copia di 15 minuti per zona."""
+    k = (round(float(lat), 2), round(float(lon), 2))
+    hit = _WXAT.get(k)
+    if hit and time.time() - hit[0] < 900: return hit[1]
+    for x in [x for x, (t, _v) in _WXAT.items() if time.time() - t > 900]: _WXAT.pop(x, None)
+    v = _weather_for({"place": place, "lat": k[0], "lon": k[1]}, cache=False)
+    if v: _WXAT[k] = (time.time(), v)
+    return v
 def weather():
     if _WX["v"] and time.time() - _WX["t"] < 900: return _WX["v"]
     WEATHER = site_conf()
     if not (str(WEATHER["lat"]).strip() and str(WEATHER["lon"]).strip()): return None
+    return _weather_for(WEATHER)
+def _weather_for(WEATHER, cache=True):
     if WK.ready(_team_id()):
         try:
-            v = _weather_apple(WEATHER); _WX.update(t=time.time(), v=v); return v
+            v = _weather_apple(WEATHER)
+            if cache: _WX.update(t=time.time(), v=v)
+            return v
         except Exception as e:
             print(f"meteo WeatherKit: {type(e).__name__} {str(e)[:200]}: uso Open-Meteo", flush=True)
     import urllib.request
@@ -2422,9 +2463,10 @@ def weather():
                          "max": round(dl["temperature_2m_max"][i]), "min": round(dl["temperature_2m_min"][i]), "rain": dl["precipitation_probability_max"][i]})
         v = {"place": WEATHER["place"], "temp": round(cu["temperature_2m"]), "feels": round(cu["apparent_temperature"]), "hum": cu["relative_humidity_2m"], "wind": round(cu["wind_speed_10m"]),
              "text": now_t, "icon": now_i, "days": days, "sunrise": dl["sunrise"][0][-5:], "sunset": dl["sunset"][0][-5:], "source": "open-meteo"}
-        _WX.update(t=time.time(), v=v); return v
+        if cache: _WX.update(t=time.time(), v=v)
+        return v
     except Exception as e:
-        print(f"meteo: {e}", flush=True); return _WX["v"]
+        print(f"meteo: {e}", flush=True); return _WX["v"] if cache else None
 @app.route("/")
 def home():
     persons = allowed_persons(); shared = shared_albums()

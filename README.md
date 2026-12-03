@@ -97,6 +97,11 @@ prevista scritti nell'email, senza corriere né tracking inventati. L'email di s
 **stesso** ordine Wallet (la chiave è il numero d'ordine W…, mai un secondo ordine per il corriere); da lì lo stato arriva
 anche dalla pagina del corriere, quando c'è un adattatore. «Gestisci l'ordine» apre la pagina dell'ordine sull'Apple Store.
 
+**Raccoglitore di famiglia (3.37.0, facoltativo).** Con la stessa chiave in `/app/state/raccoglitore.key` (600, almeno 32
+caratteri) e nel connettore «Spedizioni (iCloud Control)» del Raccoglitore, la voce «iCloud Control» del Raccoglitore entra qui
+con lo stesso profilo (`/sso`, gettone monouso firmato, 60 secondi) e la sua Home mostra il meteo chiesto a
+`/api/ext/v1/weather` (richiesta firmata). Senza chiave le due pagine non esistono.
+
 **Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si
 incolla la chiave API generata su web.parcelapp.net e si sceglie la persona titolare dell'account. Ogni giro (al massimo
 una lettura ogni 10 minuti; Parcel ne concede 20 all'ora) iCloud Control legge `deliveries?filter_mode=recent`:

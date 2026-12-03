@@ -4,6 +4,22 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-03
+- **3.37.0: collegamento con il Raccoglitore di famiglia** (Simone: «una sezione che riporta con lo stesso utente (passa
+  l'identità) a icloud-control» e «un'icona piccola con il servizio weatherkit di apple … luogo in cui mi trovo»).
+  - `GET /sso?t=…`: il Raccoglitore firma con HMAC-SHA256 un gettone monouso {u, exp, n, to}; qui si controllano firma,
+    scadenza (al massimo 2 minuti), che non sia già usato (file SQLite `state/raccoglitore-nonces.db`, vale fra i processi) e
+    che il profilo esista, poi si entra come quel profilo (senza «Ricordami») e si va a `to`. Rifiuti e accessi nel log.
+  - `GET /api/ext/v1/weather?lat=&lon=`: il meteo (WeatherKit se configurato, altrimenti Open-Meteo) di un punto qualsiasi o,
+    senza coordinate, del luogo del Riepilogo, per la barra della Home del Raccoglitore. Richiesta firmata con
+    l'intestazione `X-Raccoglitore-Firma` (2 minuti). `weather_at()` tiene una copia di 15 minuti per zona; `weather()`
+    diviso in `_weather_for()` senza cambiare il Riepilogo.
+  - Chiave condivisa in `/app/state/raccoglitore.key` (600) o `RACCOGLITORE_KEY`; senza chiave le due pagine danno 404.
+    Le due pagine sono fuori dal login (`require_login`), perché si difendono da sole con la firma.
+  - File: `gui/raccoglitore.py` (nuovo), `gui/app.py`, `tests/test_raccoglitore.py` (nuovo), `README.md`.
+  - Prove: `tests/test_raccoglitore.py` 3 (gettone valido una volta sola, firma, scadenza, chiave sbagliata o mancante,
+    firma delle richieste). In produzione dopo il deploy: accesso dal Raccoglitore, gettone riusato rifiutato, meteo.
+
 ## 2026-12-02
 - **3.36.4: Apple Mappe anche nel Calendario** (Simone: «Sì, anche lì», dopo aver chiesto delle mappe Apple nel
   Calendario). La «Mappa degli appuntamenti» usa MapKit JS con la stessa chiave di Spedizioni e Foto; senza chiave, se lo
