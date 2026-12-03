@@ -494,6 +494,23 @@ Il ruolo si sceglie dalla scheda Amministrazione; il profilo `admin` resta sempr
 - Ogni messaggio Telegram del bot e della GUI inizia con **`ICLOUD:`** (variabile `TELEGRAM_PREFIX`), così in chat si capisce chi
   scrive: gli altri sistemi di casa usano `HOME ASSISTANT:`, `UNRAID:`, `PROXMOX:`, `UPTIME KUMA:`, `WELLNESS:`.
 
+### Accesso con Pocket ID (dalla 3.38)
+Con tre variabili d'ambiente — `OIDC_ISSUER` (a casa `https://id.manieridimambro.it`), `OIDC_CLIENT_ID` e
+`OIDC_CLIENT_SECRET` — la pagina d'accesso mostra «Accedi con Pocket ID»: si entra con la passkey (Face ID, Touch ID o il
+telefono), senza password né codice a 6 cifre. A casa le variabili stanno in `/boot/config/secrets/icloud-control-oidc.env`
+(600), letto con `--env-file` negli «Extra Parameters» del modello: mai nel modello stesso. `OIDC_LABEL` cambia il nome del
+pulsante; senza le tre variabili la pagina resta quella di sempre.
+
+- Flusso OpenID Connect «authorization code» con PKCE; l'ID token si controlla davvero (firma RS256 verificata in Python puro
+  con le chiavi pubblicate dal provider, emittente, destinatario, scadenza, nonce). Codice in `gui/oidc.py`.
+- Si entra solo nel profilo **collegato** all'utente di Pocket ID (`oidc_sub` in `profiles.json`, per `sub`, mai per nome o
+  email). Si collega da «Il mio profilo › Pocket ID › Collega», dopo essere entrati con la password; da lì anche «Scollega».
+- **Da fuori casa solo Pocket ID**, come nel Raccoglitore: dal nome pubblico (richieste con le intestazioni di Cloudflare)
+  la pagina non mostra profilo e password, il server rifiuta la password (403) e codice e recupero rimandano all'accesso.
+  Da casa o con la VPN, dall'indirizzo di rete, restano password, codice e recupero (l'unica via se Pocket ID è fermo).
+- Client in Pocket ID: «iCloud Control», confidenziale, PKCE, solo gruppo `famiglia`, chiede di nuovo la passkey a ogni
+  accesso; ritorni `https://icloud.manieridimambro.it/login/pocket-id/callback` e `http://192.168.0.100:8787/login/pocket-id/callback`.
+
 ### Accesso con profili e 2FA (dalla 3.0)
 
 La GUI ha un profilo **admin** e, se vuoi, un profilo per persona (fino alla 3.32 l'installazione di casa ne creava quattro di serie; dalla 3.33 nessuno).

@@ -1227,4 +1227,21 @@ EN = {
     'Caldo intenso': 'Hot',
     'Tempesta tropicale': 'Tropical storm',
     'Uragano': 'Hurricane',
+    # Pocket ID (3.38.0)
+    'Accedi con la passkey': 'Sign in with your passkey', 'Accedi con {a0}': 'Sign in with {a0}', 'oppure': 'or',
+    "Da fuori casa (icloud.manieridimambro.it) si entra solo con {a0}. Da casa o con la VPN, dall'indirizzo di rete, ci sono anche profilo, password e codice: da lì si collega {a0} la prima volta, da «Il mio profilo».":
+        'From outside the home (icloud.manieridimambro.it) you can only sign in with {a0}. From home or over the VPN, at the network address, profile, password and code are also available: link {a0} from there the first time, in “My profile”.',
+    'Pocket ID non risponde: riprova fra poco.': 'Pocket ID is not responding: try again shortly.',
+    'Collegamento con Pocket ID non riuscito: riprova.': 'Linking with Pocket ID failed: try again.',
+    'Accesso con Pocket ID non riuscito: riprova.': 'Sign-in with Pocket ID failed: try again.',
+    'Questo utente di Pocket ID è già collegato a un altro profilo.': 'This Pocket ID user is already linked to another profile.',
+    'Pocket ID collegato: dalla prossima volta entri con la passkey.': 'Pocket ID linked: next time you sign in with your passkey.',
+    "Questo utente di Pocket ID non è collegato a nessun profilo di iCloud Control: chiedi all'amministratore.":
+        'This Pocket ID user is not linked to any iCloud Control profile: ask the administrator.',
+    'Pocket ID scollegato da questo profilo': 'Pocket ID unlinked from this profile',
+    'collegato': 'linked', 'non collegato': 'not linked', 'Collega il tuo utente di {a0}': 'Link your {a0} user',
+    "Entri con la passkey di {a0} (Face ID, Touch ID o il telefono), senza password né codice a 6 cifre. Da fuori casa è l'unico modo di entrare; da casa o con la VPN restano anche password e codice.":
+        'You sign in with your {a0} passkey (Face ID, Touch ID or your phone), without password or 6-digit code. From outside the home it is the only way in; from home or over the VPN password and code remain available.',
+    "Ti chiede la passkey di {a0} e collega quell'utente a questo profilo: dalla volta dopo entri con la passkey.":
+        'It asks for your {a0} passkey and links that user to this profile: from then on you sign in with the passkey.',
 }

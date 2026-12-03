@@ -137,6 +137,24 @@ def remove(name):
     return True
 
 
+# ---- Pocket ID (3.38.0): il profilo collegato a un utente del provider, per `sub` (mai per nome o email: si cambiano)
+def by_oidc_sub(sub):
+    if not sub:
+        return None
+    return next((n for n, p in (_read().get("profiles") or {}).items() if p.get("oidc_sub") == sub), None)
+
+
+def link_oidc(name, sub, label=""):
+    other = by_oidc_sub(sub)
+    if other and other != name:
+        raise ValueError(other)
+    return update(name, oidc_sub=sub, oidc_name=(label or "")[:120], oidc_linked=time.time())
+
+
+def unlink_oidc(name):
+    return update(name, oidc_sub="", oidc_name="", oidc_linked=0)
+
+
 def admins():
     return [n for n, p in profiles().items() if p.get("role") == "admin"]
 

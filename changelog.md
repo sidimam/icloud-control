@@ -5,6 +5,25 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-03
+- **3.38.0: accesso con Pocket ID per tutti i profili** (Simone: «implementa anche su icloud.manieridimambro.it OIDC Pocket
+  ID per tutti gli utenti. mappa in icloud.manieridimambro.it gli utenti con Pocket ID»).
+  - `gui/oidc.py` (nuovo): OpenID Connect con PKCE, stato e nonce nel cookie firmato, codice scambiato con il segreto del
+    client, ID token verificato (RS256 in Python puro, senza librerie nuove nell'immagine; emittente, destinatario, scadenza,
+    nonce; chiavi rilette se il provider le ruota). Stesso schema del Raccoglitore (crm/oidc.py).
+  - `gui/app.py`: `/login/pocket-id` e `/login/pocket-id/callback` (fuori dal login); da fuori casa (intestazioni di
+    Cloudflare o nome pubblico) solo Pocket ID: password rifiutata con 403, `/login/2fa` e `/recover` rimandano all'accesso;
+    ritorno in https sul nome pubblico, in http sull'indirizzo di rete. «Il mio profilo» ha la sezione Pocket ID (Collega,
+    Scollega); un utente del provider si collega a un solo profilo.
+  - `gui/accounts.py`: `by_oidc_sub`, `link_oidc`, `unlink_oidc` (campi `oidc_sub`, `oidc_name`, `oidc_linked`).
+  - `gui/templates/login.html`: pulsante «Accedi con Pocket ID» sopra la password, un solo «Ricordami» per i due modi di entrare
+    (un piccolo script lo copia nel modulo di Pocket ID); da fuori solo il pulsante, con il suo «Ricordami».
+  - `gui/templates/account.html`, `gui/i18n_en.py` (testi in inglese), `README.md` (nuova sezione), `tests/test_oidc.py` (nuovo).
+  - Pocket ID: client «iCloud Control» creato via API (confidenziale, PKCE, gruppo `famiglia` con limite attivo, nuova passkey a
+    ogni accesso), chiave API accesa e rispenta; segreto in `/boot/config/secrets/icloud-control-oidc.env` (600), mai stampato.
+  - Prove: `tests/test_oidc.py` 5 (firma vera, falsificata, di un'altra chiave, `alg` none/HS256; claim sbagliate; collega ed
+    entra; un utente di Pocket ID su un solo profilo; non collegato 403; state inventato 400; scollega; da fuori niente password,
+    POST 403, ritorno https); tutte le 48 prove nell'immagine attuale con `TZ=Europe/Rome`. Copia locale nel browser: pagina
+    d'accesso con un solo «Ricordami» che vale anche per Pocket ID, sezione del profilo collegato.
 - **3.37.0: collegamento con il Raccoglitore di famiglia** (Simone: «una sezione che riporta con lo stesso utente (passa
   l'identità) a icloud-control» e «un'icona piccola con il servizio weatherkit di apple … luogo in cui mi trovo»).
   - `GET /sso?t=…`: il Raccoglitore firma con HMAC-SHA256 un gettone monouso {u, exp, n, to}; qui si controllano firma,

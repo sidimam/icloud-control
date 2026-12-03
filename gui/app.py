@@ -68,7 +68,7 @@ def session_expiry():
     return None
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather") or not accounts.any_password(): return None
+    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "oidc_start", "oidc_callback") or not accounts.any_password(): return None
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
@@ -122,11 +122,73 @@ def rf_weather():
     if not v: return jsonify({"ok": False}), 503
     keep = ("place", "temp", "feels", "hum", "wind", "text", "icon", "source", "attribution", "sunrise", "sunset")
     return jsonify({"ok": True, **{k: v.get(k) for k in keep if k in v}, "days": (v.get("days") or [])[:5]})
+# ---- Pocket ID (3.38.0): accesso con la passkey (OIDC, vedi oidc.py). Da fuori casa (icloud.manieridimambro.it, via
+# Cloudflare) solo Pocket ID, come nel Raccoglitore: password, codice e recupero restano dall'indirizzo di rete (casa o VPN).
+import ipaddress
+import oidc as OIDC
+def _internal_host(host):
+    h = (host or "").strip().lower()
+    h = h[1:].split("]", 1)[0] if h.startswith("[") else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+    try: ipaddress.ip_address(h); return True
+    except ValueError: return h in ("", "localhost") or "." not in h or h.endswith((".local", ".lan", ".home.arpa"))
+def from_outside():
+    """Cloudflare mette sempre CF-Ray e CF-Connecting-IP e da Internet non si possono togliere; in casa e in VPN si arriva
+    dall'indirizzo di rete, senza. Un nome pubblico senza quelle intestazioni conta comunque come fuori."""
+    return bool(request.headers.get("Cf-Ray") or request.headers.get("Cf-Connecting-Ip")) or not _internal_host(request.host)
+def pocket_only(): return OIDC.conf() if from_outside() else None
+def _oidc_redirect_uri():
+    proto = "https" if from_outside() else request.scheme   # da Cloudflare il tunnel arriva in http, ma il browser è in https
+    return f"{proto}://{request.host}/login/pocket-id/callback"
+def _login_page(nxt, status=200):
+    c = OIDC.conf()
+    return render_template("login.html", next=nxt, oidc=c, pocket_only=bool(c and from_outside())), status
+@app.get("/login/pocket-id")
+def oidc_start():
+    """Verso Pocket ID: per entrare (profilo già collegato) o, con «link=1» da un profilo già entrato, per collegarlo."""
+    c = OIDC.conf()
+    if not c: abort(404)
+    linking = request.args.get("link") == "1"
+    if linking and not me(): return redirect(url_for("login", next="/account"))
+    try: url, st = OIDC.start(c, _oidc_redirect_uri())
+    except OIDC.OIDCError as e:
+        print(f"pocket id: {e}", flush=True); flash(_("Pocket ID non risponde: riprova fra poco."))
+        return redirect(url_for("account")) if linking else _login_page(_safe_next(request.args.get("next")), 502)
+    st.update(next=_safe_next(request.args.get("next")), remember=request.args.get("remember") == "on", link=me() if linking else "")
+    session["oidc"] = st
+    return redirect(url)
+@app.get("/login/pocket-id/callback")
+def oidc_callback():
+    c = OIDC.conf()
+    if not c: abort(404)
+    st = session.pop("oidc", None); linking = bool(st and st.get("link"))
+    if not linking and _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return _login_page("/", 429)
+    try: claims = OIDC.finish(c, st, request.args.to_dict())
+    except OIDC.OIDCError as e:
+        print(f"pocket id: accesso non riuscito ({e}) da {_ip()}", flush=True)
+        if linking: flash(_("Collegamento con Pocket ID non riuscito: riprova.")); return redirect(url_for("account"))
+        _fail(); flash(_("Accesso con Pocket ID non riuscito: riprova.")); return _login_page(_safe_next((st or {}).get("next")), 400)
+    who = claims.get("preferred_username") or claims.get("name") or claims.get("email") or ""
+    if linking:
+        if me() != st["link"]: return redirect(url_for("login", next="/account"))
+        try: accounts.link_oidc(me(), claims["sub"], who)
+        except ValueError: flash(_("Questo utente di Pocket ID è già collegato a un altro profilo.")); return redirect(url_for("account"))
+        print(f"pocket id: {me()} collegato a {who}", flush=True); flash(_("Pocket ID collegato: dalla prossima volta entri con la passkey.")); return redirect(url_for("account"))
+    name = accounts.by_oidc_sub(claims["sub"])
+    if not name:
+        print(f"pocket id: utente {who} senza profilo collegato, da {_ip()}", flush=True); _fail()
+        flash(_("Questo utente di Pocket ID non è collegato a nessun profilo di iCloud Control: chiedi all'amministratore."))
+        return _login_page(st["next"], 403)
+    _complete_login(name, bool(st.get("remember")))
+    print(f"pocket id: accesso di {name} da {_ip()}", flush=True)
+    return redirect(st["next"])
 @app.route("/login", methods=["GET", "POST"])
 def login():
     nxt = _safe_next(request.values.get("next", "/"))
+    if pocket_only():
+        if request.method == "POST": print(f"login: password da fuori rifiutata ({_ip()})", flush=True); abort(403)
+        return _login_page(nxt)
     if request.method == "POST":
-        if _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("login.html", next=nxt), 429
+        if _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return _login_page(nxt, 429)
         name = request.form.get("user", "").strip().lower(); remember = request.form.get("remember") == "on"
         if accounts.check_password(name, request.form.get("password", "")):
             p = accounts.get(name)
@@ -135,10 +197,11 @@ def login():
                 return redirect(url_for("login_2fa", next=nxt))
             _complete_login(name, remember); return redirect(nxt)
         _fail(); flash(_("Utente o password errati"))
-    return render_template("login.html", next=nxt)
+    return _login_page(nxt)
 @app.route("/login/2fa", methods=["GET", "POST"])
 def login_2fa():
     nxt = _safe_next(request.values.get("next", "/")); name = session.get("pending")
+    if pocket_only(): session.clear(); return redirect(url_for("login", next=nxt))
     if not name or time.time() - session.get("pending_ts", 0) > 300: session.clear(); flash(_("Accedi di nuovo")); return redirect(url_for("login", next=nxt))
     if request.method == "POST":
         if _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("login_2fa.html", next=nxt), 429
@@ -204,6 +267,7 @@ def account():
             if t and time.time() < t["exp"] and f.get("code", "").strip() == t["code"]: accounts.update(name, telegram=t["chat"]); session.pop("tg_new", None); flash(_("Chat Telegram collegata: potrai usarla per recuperare l'accesso"))
             else: flash(_("Codice non valido o scaduto"))
         elif act == "tg_remove": accounts.update(name, telegram=""); flash(_("Chat Telegram scollegata"))
+        elif act == "oidc_unlink": accounts.unlink_oidc(name); flash(_("Pocket ID scollegato da questo profilo"))
         return redirect(url_for("account"))
     sec = session.get("totp_new"); qr = accounts.totp_qr_svg(accounts.totp_uri(name, sec)) if sec else ""
     admin = accounts.is_admin(name) if me() else not accounts.any_password()
@@ -212,7 +276,7 @@ def account():
     person = request.args.get("person", "")
     if person: targets = [n for n in targets if users[n].get("label", n) == person] or targets
     links = [user_view(n, users[n]) for n in targets]
-    return render_template("account.html", name=name, p=accounts.get(name) or {}, totp_new=sec, qr=qr, icloud=_icloud_of(name), tg_pending=bool(session.get("tg_new")),
+    return render_template("account.html", name=name, p=accounts.get(name) or {}, oidc=OIDC.conf(), totp_new=sec, qr=qr, icloud=_icloud_of(name), tg_pending=bool(session.get("tg_new")),
                            links=links, is_admin_page=admin, person=person, **(_admin_ctx() if admin else {}))
 # ---- recupero accesso (3.0): codice a 6 cifre alla chat Telegram privata del profilo, valido 10 minuti, 5 tentativi.
 # La risposta al primo passo è sempre la stessa, così dalla pagina non si capisce quali profili esistono.
@@ -225,6 +289,7 @@ def _security_alert(text):
 @app.route("/recover", methods=["GET", "POST"])
 def recover():
     f = request.form; step = f.get("step", "start")
+    if pocket_only(): return redirect(url_for("login"))   # il recupero da casa o in VPN: da fuori si entra con la passkey
     if request.method == "POST" and _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("recover.html", step="start"), 429
     if request.method == "POST" and step == "start":
         name = f.get("user", "").strip().lower(); p = accounts.get(name)
