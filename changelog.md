@@ -18,7 +18,11 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     Le due pagine sono fuori dal login (`require_login`), perché si difendono da sole con la firma.
   - File: `gui/raccoglitore.py` (nuovo), `gui/app.py`, `tests/test_raccoglitore.py` (nuovo), `README.md`.
   - Prove: `tests/test_raccoglitore.py` 3 (gettone valido una volta sola, firma, scadenza, chiave sbagliata o mancante,
-    firma delle richieste). In produzione dopo il deploy: accesso dal Raccoglitore, gettone riusato rifiutato, meteo.
+    firma delle richieste). Prova locale con l'immagine di prima e i file nuovi: accesso, gettone riusato e profilo inesistente
+    rifiutati, meteo solo con la firma (trovato e corretto `jsonify` mancante). In produzione (commit `38341a0`, revisione
+    dell'immagine uguale; questa riga nel commit successivo): `/healthz` 200, `/sso` senza gettone → login, meteo senza
+    firma 403; dal Raccoglitore 0.2.28 accesso come lo stesso profilo → Spedizioni 200, gettone riusato → login, meteo
+    WeatherKit con 5 giorni. Nessun rinnovo 2FA in corso prima dell'aggiornamento.
 
 ## 2026-12-02
 - **3.36.4: Apple Mappe anche nel Calendario** (Simone: «Sì, anche lì», dopo aver chiesto delle mappe Apple nel
