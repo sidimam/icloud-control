@@ -12,6 +12,10 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   100 punti) per la linea dell'itinerario, indipendente dai segnaposti. Provato contro Apple prima del rilascio (10 segnaposti
   + linea di 14 punti, e 1 segnaposto + linea: PNG). Test: `tests/test_applemaps.py` aggiornato (glifo e limite, linea di 30
   punti), 51 test passati con `TZ=Europe/Rome`.
+  - **In produzione** (3.39.0 `f2ef801` e 3.39.1 `e56b426`, tag; questa nota nel commit successivo): prima di ogni
+    aggiornamento nessun rinnovo 2FA in corso nei 4 iclouddr (niente `/tmp/2fa.fifo` né `icloud --username`); `update_container
+    icloud-control`, etichetta di revisione uguale al commit, nessun traceback. Dal Raccoglitore: coordinate di un aeroporto e
+    mappa di 2 punti (PNG 157 KB) con la 3.39.0; con la 3.39.1 le 56 mappe dei 28 viaggi (riquadri e pagine) sono PNG.
 - **3.39.0: Apple Mappe per i viaggi del Raccoglitore** (Simone, nel Raccoglitore: «integra le mappe di Apple per capire dove è
   il viaggio ed il suo itinerario»).
   - `gui/applemaps.py` (nuovo): Maps Server API dal lato server con la chiave MapKit già usata da Spedizioni, Foto e Calendario
