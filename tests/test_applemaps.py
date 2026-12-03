@@ -33,9 +33,11 @@ class TestAppleMaps(unittest.TestCase):
         pts = AM.parse_points("41.8,12.25,ff9500,1|50.06,19.94")
         self.assertEqual(pts[0], {"lat": 41.8, "lon": 12.25, "color": "FF9500", "glyph": "1"})
         self.assertEqual(pts[1]["color"], "FF3B30")
-        for bad in ("", "91,0", "1,2,ZZZZZZ", "1;2", "41.8,12.25,ff9500,abc"):
+        for bad in ("", "91,0", "1,2,ZZZZZZ", "1;2", "41.8,12.25,ff9500,abc", "41.8,12.25,ff9500,10",
+                    "|".join(["1,2"] * 11)):                        # Apple: glifo di un carattere, al più 10 segnaposti
             with self.assertRaises(ValueError):
                 AM.parse_points(bad)
+        self.assertEqual(len(AM.parse_points("|".join(["1,2"] * 60), AM.MAX_PATH)), 60)
 
     def test_url_firmato(self):
         u = AM.snapshot_url(AM.parse_points("41.8,12.25,FF3B30,1|50.06,19.94,FF3B30,2"), "400x240", "dark")
@@ -52,6 +54,11 @@ class TestAppleMaps(unittest.TestCase):
         self.assertEqual(one["z"], ["11"])
         with self.assertRaises(ValueError):
             AM.snapshot_url(AM.parse_points("1,2"), "2000x10")
+        # l'itinerario completo nella linea, anche con più punti dei segnaposti
+        trail = AM.parse_points("|".join(f"{40 + i / 10},{12 + i / 10}" for i in range(30)), AM.MAX_PATH)
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(AM.snapshot_url(AM.parse_points("40,12,FF3B30,1"), path=trail)).query)
+        self.assertEqual(len(json.loads(q["overlays"][0])[0]["points"]), 30)
+        self.assertEqual(q["center"], ["auto"])
 
     def test_coordinate_una_volta(self):
         calls = []

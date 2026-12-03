@@ -103,7 +103,8 @@ con lo stesso profilo (`/sso`, gettone monouso firmato, 60 secondi) e la sua Hom
 `/api/ext/v1/weather` (richiesta firmata). Senza chiave le due pagine non esistono.
 Dalla 3.39.0 anche le coordinate dei luoghi dei viaggi (`/api/ext/v1/geocode?q=&kind=`, Maps Server API di Apple con la
 chiave MapKit delle Spedizioni, risultati anche vuoti tenuti in `state/applemaps.db`) e l'immagine della mappa di un viaggio
-(`/api/ext/v1/map?pts=lat,lon,colore,numero|…&size=&scheme=`, Maps Web Snapshots con l'URL firmato, al più 40 punti e 640 px).
+(`/api/ext/v1/map?pts=lat,lon,colore,glifo|…&path=lat,lon|…&size=&scheme=`, Maps Web Snapshots con l'URL firmato: al più 10
+segnaposti con glifo di un carattere, limite di Apple; la linea dell'itinerario in `path`, fino a 100 punti; al più 640 px).
 Stesse richieste firmate del meteo; senza chiave del Raccoglitore o senza chiave MapKit rispondono 404.
 
 **Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si

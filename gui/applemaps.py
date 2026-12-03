@@ -7,7 +7,10 @@ impostazioni delle spedizioni). La chiave non esce dal container:
   minuti (`/v1/token`), poi `/v1/search` (luoghi e indirizzi; con `kind="airport"` solo aeroporti) e, se non trova niente,
   `/v1/geocode`. Risultati, anche quelli vuoti, in un piccolo SQLite (`state/applemaps.db`): un luogo si chiede una volta.
 - **Immagine della mappa** (`snapshot`): Maps Web Snapshots, l'URL firmato con la stessa chiave (ES256 sul percorso con la
-  query). Segnaposti numerati e, a richiesta, la linea dell'itinerario nell'ordine dato. Torna il PNG."""
+  query). Segnaposti numerati e, a richiesta, la linea dell'itinerario nell'ordine dato. Torna il PNG.
+
+Limiti di Apple verificati il 3/12/2026: al più 10 segnaposti (11 danno 400 «Bad Request») e glifo di un solo carattere
+(«10» dà 400); la linea accetta molti più punti (provati 60), quindi l'itinerario completo va in `path`."""
 import base64, json, os, re, sqlite3, subprocess, threading, time, urllib.parse, urllib.request
 
 import shipments as SH
@@ -106,13 +109,18 @@ def geocode(q, kind="", lang="it-IT", opener=None, db=None):
             pass
 
 
-_PT = re.compile(r"^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:,([0-9A-Fa-f]{6}))?(?:,([0-9A-Za-z]{1,2}))?$")
+_PT = re.compile(r"^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:,([0-9A-Fa-f]{6}))?(?:,([0-9A-Za-z]))?$")
+MAX_PINS = 10          # Apple: con 11 segnaposti la richiesta è rifiutata
+MAX_PATH = 100
 
 
-def parse_points(s):
-    """«lat,lon[,RRGGBB[,glifo]]» separati da «|», al massimo 40. ValueError se uno non va."""
+def parse_points(s, limit=MAX_PINS):
+    """«lat,lon[,RRGGBB[,glifo di un carattere]]» separati da «|», al massimo `limit`. ValueError se uno non va o sono troppi."""
     pts = []
-    for part in [p for p in (s or "").split("|") if p][:40]:
+    parts = [p for p in (s or "").split("|") if p]
+    if len(parts) > limit:
+        raise ValueError("troppi punti")
+    for part in parts:
         m = _PT.match(part.strip())
         if not m:
             raise ValueError("punto non valido")
@@ -125,28 +133,31 @@ def parse_points(s):
     return pts
 
 
-def snapshot_url(pts, size="600x360", scheme="light", line=True, lang="it-IT"):
-    """L'URL firmato di Maps Web Snapshots con i segnaposti e, se `line`, la linea che li unisce nell'ordine dato."""
+def snapshot_url(pts, size="600x360", scheme="light", line=True, lang="it-IT", path=None):
+    """L'URL firmato di Maps Web Snapshots con i segnaposti e, se `line`, la linea dell'itinerario: i punti di `path` se c'è
+    (anche più dei segnaposti), altrimenti i segnaposti nell'ordine dato."""
     w, h = (int(x) for x in size.split("x"))
     if not (50 <= w <= 640 and 50 <= h <= 640):
         raise ValueError("dimensioni fuori misura")
     c = SH.conf()
     ann = [{"point": f"{p['lat']:.5f},{p['lon']:.5f}", "color": p["color"], "markerStyle": "balloon" if p["glyph"] else "dot",
             **({"glyphText": p["glyph"]} if p["glyph"] else {})} for p in pts]
-    args = {"center": "auto" if len(pts) > 1 else f"{pts[0]['lat']:.5f},{pts[0]['lon']:.5f}", "size": f"{w}x{h}", "scale": "2",
+    trail = [f"{p['lat']:.5f},{p['lon']:.5f}" for p in path] if path else [a["point"] for a in ann]
+    wide = len(pts) > 1 or (line and len(set(trail)) > 1)
+    args = {"center": "auto" if wide else f"{pts[0]['lat']:.5f},{pts[0]['lon']:.5f}", "size": f"{w}x{h}", "scale": "2",
             "colorScheme": "dark" if scheme == "dark" else "light", "lang": lang, "annotations": json.dumps(ann, separators=(",", ":"))}
-    if len(pts) == 1:
+    if not wide:
         args["z"] = "11"
-    if line and len(pts) > 1:
-        args["overlays"] = json.dumps([{"points": [a["point"] for a in ann], "strokeColor": "007AFF", "lineWidth": 3}], separators=(",", ":"))
+    if line and len(set(trail)) > 1:
+        args["overlays"] = json.dumps([{"points": trail, "strokeColor": "007AFF", "lineWidth": 3}], separators=(",", ":"))
     args.update(teamId=c["team_id"], keyId=c["mapkit_key_id"])
     path = "/api/v1/snapshot?" + urllib.parse.urlencode(args)
     sig = base64.urlsafe_b64encode(_sign(path.encode())).rstrip(b"=").decode()
     return SNAP + path + "&signature=" + sig
 
 
-def snapshot(pts, size="600x360", scheme="light", line=True, opener=None):
-    req = urllib.request.Request(snapshot_url(pts, size, scheme, line), headers={"User-Agent": "icloud-control"})
+def snapshot(pts, size="600x360", scheme="light", line=True, opener=None, path=None):
+    req = urllib.request.Request(snapshot_url(pts, size, scheme, line, path=path), headers={"User-Agent": "icloud-control"})
     with (opener or urllib.request.urlopen)(req, timeout=TIMEOUT + 8) as r:
         if not (r.headers.get("Content-Type") or "").startswith("image/"):
             raise OSError("risposta non è un'immagine")

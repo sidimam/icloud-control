@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-03
+- **3.39.1: mappe dei viaggi lunghi** (verifica in produzione della 3.39.0 con il Raccoglitore 0.2.37: i viaggi con più di 10
+  tappe avevano «Mappa non disponibile»). Apple Maps Snapshots risponde 400 con più di 10 segnaposti o con un glifo di due
+  caratteri; la linea accetta molti più punti (provati 60). `applemaps.parse_points` ora rifiuta subito più di 10 segnaposti e
+  glifi più lunghi di un carattere (400 al Raccoglitore invece di 503); nuovo parametro `path` di `/api/ext/v1/map` (fino a
+  100 punti) per la linea dell'itinerario, indipendente dai segnaposti. Provato contro Apple prima del rilascio (10 segnaposti
+  + linea di 14 punti, e 1 segnaposto + linea: PNG). Test: `tests/test_applemaps.py` aggiornato (glifo e limite, linea di 30
+  punti), 51 test passati con `TZ=Europe/Rome`.
 - **3.39.0: Apple Mappe per i viaggi del Raccoglitore** (Simone, nel Raccoglitore: «integra le mappe di Apple per capire dove è
   il viaggio ed il suo itinerario»).
   - `gui/applemaps.py` (nuovo): Maps Server API dal lato server con la chiave MapKit già usata da Spedizioni, Foto e Calendario
