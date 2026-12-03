@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-03
+- **3.40.0: più linee sulla mappa dei viaggi** (Simone, nel Raccoglitore: «la mappa deve indicare una linea tra i vari
+  passaggi in aereo non dei semplici punti 1-2 e 3»). Nuovo parametro `lines` di `/api/ext/v1/map`:
+  `RRGGBB[,spessore][,d]:lat,lon|lat,lon…` separate da `;` (`,d` = tratteggiata), così il Raccoglitore disegna i voli ad arco
+  in blu, treni e traghetti nel loro colore e gli spostamenti via terra grigi tratteggiati. `gui/applemaps.py`:
+  `parse_lines` (al più 10 linee e 80 punti in tutto, almeno 2 punti per linea), `snapshot_url(..., lines=)` con
+  `lineDash [6, 4]`, coordinate a tre decimali (due se l'URL viene troppo lungo) e rifiuto sopra i 4.900 caratteri;
+  `gui/app.py` (`rf_map`) passa `lines`. Limiti di Apple misurati prima del rilascio con richieste vere: due linee di colore
+  diverso e una tratteggiata → PNG; 10 linee sì, 15 → 400; URL di 4.992 caratteri sì, 5.232 → 414. Test:
+  `tests/test_applemaps.py::test_linee` (formato, limiti, tratteggio, caso peggiore sotto il limite), 52 test passati con
+  `TZ=Europe/Rome`.
 - **3.39.1: mappe dei viaggi lunghi** (verifica in produzione della 3.39.0 con il Raccoglitore 0.2.37: i viaggi con più di 10
   tappe avevano «Mappa non disponibile»). Apple Maps Snapshots risponde 400 con più di 10 segnaposti o con un glifo di due
   caratteri; la linea accetta molti più punti (provati 60). `applemaps.parse_points` ora rifiuta subito più di 10 segnaposti e

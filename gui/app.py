@@ -143,7 +143,8 @@ def rf_map():
     try:
         pts = AM.parse_points(request.args.get("pts", ""))
         path = AM.parse_points(request.args["path"], AM.MAX_PATH) if request.args.get("path") else None
-        png = AM.snapshot(pts, request.args.get("size", "600x360"), request.args.get("scheme", "light"), request.args.get("line", "1") == "1", path=path)
+        lines = AM.parse_lines(request.args["lines"]) if request.args.get("lines") else None
+        png = AM.snapshot(pts, request.args.get("size", "600x360"), request.args.get("scheme", "light"), request.args.get("line", "1") == "1", path=path, lines=lines)
     except ValueError: abort(400)
     except Exception as e:
         print(f"raccoglitore: mappa non riuscita ({type(e).__name__})", flush=True); return jsonify({"ok": False}), 503

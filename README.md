@@ -105,6 +105,8 @@ Dalla 3.39.0 anche le coordinate dei luoghi dei viaggi (`/api/ext/v1/geocode?q=&
 chiave MapKit delle Spedizioni, risultati anche vuoti tenuti in `state/applemaps.db`) e l'immagine della mappa di un viaggio
 (`/api/ext/v1/map?pts=lat,lon,colore,glifo|…&path=lat,lon|…&size=&scheme=`, Maps Web Snapshots con l'URL firmato: al più 10
 segnaposti con glifo di un carattere, limite di Apple; la linea dell'itinerario in `path`, fino a 100 punti; al più 640 px).
+Dalla 3.40.0 anche più linee in `lines` (`RRGGBB[,spessore][,d]:lat,lon|…;…`, `,d` = tratteggiata; al più 10 linee e 80
+punti in tutto, limiti di Apple): i voli ad arco, i treni e gli spostamenti via terra di colori diversi.
 Stesse richieste firmate del meteo; senza chiave del Raccoglitore o senza chiave MapKit rispondono 404.
 
 **Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si

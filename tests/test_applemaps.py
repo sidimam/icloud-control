@@ -60,6 +60,27 @@ class TestAppleMaps(unittest.TestCase):
         self.assertEqual(len(json.loads(q["overlays"][0])[0]["points"]), 30)
         self.assertEqual(q["center"], ["auto"])
 
+    def test_linee(self):
+        li = AM.parse_lines("007aff:41.8,12.25|48,12.4|55.62,12.65;8E8E93,2,d:55.62,12.65|55.68,12.57")
+        self.assertEqual([(x["color"], x["width"], x["dash"], len(x["points"])) for x in li],
+                         [("007AFF", 3, False, 3), ("8E8E93", 2, True, 2)])
+        for bad in ("007AFF:1,2", "ZZZZZZ:1,2|3,4", "007AFF:1,2|3", "007AFF,9:1,2|3,4", "007AFF:91,2|3,4",
+                    ";".join(["007AFF:1,2|3,4"] * 11), "007AFF:" + "|".join(["1,2"] * 81)):
+            with self.assertRaises(ValueError):
+                AM.parse_lines(bad)
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(AM.snapshot_url(AM.parse_points("41.8,12.25,007AFF,1"), lines=li)).query)
+        ov = json.loads(q["overlays"][0])
+        self.assertEqual([o["strokeColor"] for o in ov], ["007AFF", "8E8E93"])
+        self.assertNotIn("lineDash", ov[0])
+        self.assertEqual(ov[1]["lineDash"], [6, 4])
+        self.assertEqual(ov[0]["points"][0], "41.800,12.250")
+        self.assertEqual(q["center"], ["auto"])           # un solo segnaposto ma le linee: la mappa le inquadra tutte
+        # il caso peggiore (10 segnaposti, 10 linee tratteggiate, 80 punti) sta sotto il limite di Apple
+        worst = AM.snapshot_url(AM.parse_points("|".join(["41.12345,12.12345,007AFF,1"] * 10)),
+                                lines=AM.parse_lines(";".join(["007AFF,3,d:" + "|".join(["41.123,12.123"] * 8)] * 10)))
+        self.assertLess(len(urllib.parse.urlsplit(worst).path + "?" + urllib.parse.urlsplit(worst).query), 5100)
+        self.assertIn("41.123%2C12.123", worst)
+
     def test_coordinate_una_volta(self):
         calls = []
 
