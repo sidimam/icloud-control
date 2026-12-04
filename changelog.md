@@ -20,6 +20,13 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   - Prove: `tests/test_mail.py` (9: destinatari, oggetto, invio starttls con server finto, spento senza server, errore nel log
     senza password, avviso anche per email, niente email senza server o destinatari, salvataggio dalla scheda e pagina,
     email di prova); tutte le 61 prove nell'immagine attuale con `TZ=Europe/Rome`.
+  - **In produzione** (`0d1ff51`, tag v3.41.0; questa nota nel commit successivo): sul NAS `/boot/config/secrets/icloud-control-smtp.env`
+    (600: smtp.mail.me.com, 587, starttls, utente simone.dimambro@me.com, mittente `iCloud Control <icloud@manieridimambro.it>`,
+    `NOTIFY_EMAIL=simone.dimambro@me.com`; la password specifica per le app copiata da `mealie-smtp.env`, mai in chiaro) con
+    `--env-file` nel template (copia `.bak-20261204-smtp`). Prima dell'aggiornamento nessun rinnovo 2FA nei 4 iclouddr (il primo
+    controllo con `pgrep -f "icloud --username"` dentro `sh -c` trovava se stesso: si controlla con `ps -eo args | grep -c "[i]cloud
+    --username"`). `update_container icloud-control`, etichetta di revisione `0d1ff51`, nessun traceback; email di prova con
+    `mailer.send` dentro il container (codice in `/opt/dispatcher/gui`) → 1 inviata, mittente accettato da iCloud.
 
 ## 2026-12-03
 - **3.40.0: più linee sulla mappa dei viaggi** (Simone, nel Raccoglitore: «la mappa deve indicare una linea tra i vari
