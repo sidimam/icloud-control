@@ -250,6 +250,22 @@ Gli avvisi automatici del dispatcher si impostano dalle variabili del template U
 `TELEGRAM_TOKEN` e `ALLOWED_CHATS` (le chat da cui il bot accetta comandi) restano come prima. Le risposte ai comandi del bot e
 della GUI non passano dalle ore silenziose: arrivano sempre subito alla chat che le ha chieste.
 
+**Avvisi anche per email (dalla 3.41).** Gli stessi avvisi automatici (riavvii e blocchi dei container, stato dei servizi
+esterni) partono anche per posta verso gli indirizzi scelti in Amministrazione → Notifiche → «Email per gli avvisi automatici»
+(o `NOTIFY_EMAIL`, separati da virgola; vuoto = nessuna email). Le email partono subito anche nelle ore silenziose. Il server
+si configura con le variabili qui sotto, meglio in un `--env-file` in `/boot/config/secrets` che nel template; senza `SMTP_HOST`
+o `SMTP_FROM` l'invio è spento. Pulsante «Invia un'email di prova» accanto a quello di Telegram. Codice in `gui/mailer.py`
+(smtplib, in un thread per gli avvisi: un server lento non ferma l'autoheal; gli errori vanno nel log, senza la password).
+
+| Variabile | Default | Effetto |
+|---|---|---|
+| `SMTP_HOST` | vuoto | Server SMTP (iCloud: `smtp.mail.me.com`); vuoto = niente email |
+| `SMTP_PORT` | `587` | Porta |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (porta 465) o `none` |
+| `SMTP_USER` / `SMTP_PASSWORD` | vuoti | Accesso (iCloud: l'Apple ID e una password specifica per le app) |
+| `SMTP_FROM` | vuoto | Mittente, es. `iCloud Control <icloud@tuodominio.it>` (iCloud: un indirizzo del dominio personalizzato o un alias) |
+| `NOTIFY_EMAIL` | vuoto | Destinatari iniziali; quelli salvati nella GUI hanno la precedenza |
+
 ### Chiavi Immich per libreria, dalla scheda dell'utente (dalla 3.19)
 
 - In **Utenti → (persona) → Immich** ci sono le librerie di foto della persona (es. Simone: *Personale* e *Famiglia*), ognuna con

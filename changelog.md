@@ -4,6 +4,23 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-04
+- **3.41.0: avvisi anche per email** (Simone: «implementa smtp in icloud control», dopo la configurazione dell'SMTP di iCloud
+  nelle altre app di casa).
+  - `gui/mailer.py` (nuovo): invio con smtplib (starttls/ssl/none) dalle variabili `SMTP_HOST/PORT/SECURITY/USER/PASSWORD/FROM`;
+    `parse_recipients`, `subject_for` (prima riga dell'avviso, senza «ICLOUD:»), intestazione `Auto-Submitted`, `send_bg` in un
+    thread per gli avvisi con l'errore nel log (mai la password).
+  - `gui/app.py`: `nset()["email"]` (da `NOTIFY_EMAIL` o dalla GUI), `notify_mail` chiamata da `notify` (riavvii e blocchi) e da
+    `svc_check` (stato dei servizi), subito anche nelle ore silenziose; `/admin/notify` salva i destinatari (rifiuta indirizzi non
+    validi); nuovo `POST /admin/notify/test-email` (solo admin).
+  - `gui/templates/_admin_sections.html`: gruppo «Notifiche» (prima «Notifiche Telegram») con il campo email, la spiegazione dietro la
+    (i) e il pulsante «Invia un'email di prova» quando server e destinatari ci sono. `gui/i18n_en.py`: testi inglesi.
+  - `unraid/my-icloud-control.xml`: variabili facoltative `NOTIFY_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_FROM`
+    (utente e password in un `--env-file`). `README.md`: sezione «Avvisi anche per email».
+  - Prove: `tests/test_mail.py` (9: destinatari, oggetto, invio starttls con server finto, spento senza server, errore nel log
+    senza password, avviso anche per email, niente email senza server o destinatari, salvataggio dalla scheda e pagina,
+    email di prova); tutte le 61 prove nell'immagine attuale con `TZ=Europe/Rome`.
+
 ## 2026-12-03
 - **3.40.0: più linee sulla mappa dei viaggi** (Simone, nel Raccoglitore: «la mappa deve indicare una linea tra i vari
   passaggi in aereo non dei semplici punti 1-2 e 3»). Nuovo parametro `lines` di `/api/ext/v1/map`:

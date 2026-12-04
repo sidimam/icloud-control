@@ -26,7 +26,7 @@ def tg_token(): return tg_conf()["token"]
 app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "templates"))
 # ---- accesso (3.0): profili in /app/state/profiles.json (vedi accounts.py), password + 2FA TOTP facoltativo per profilo.
 # GUI_RESET_PASSWORD, se compilata, all'avvio reimposta la password dell'admin e gli spegne il 2FA: poi va svuotata.
-import accounts, ui
+import accounts, ui, mailer as MAIL
 from ui import _
 app.jinja_env.globals.update(_=_, icon=ui.icon, info=ui.info, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
 GUI_USER = accounts.ADMIN; GUI_RESET = os.environ.get("GUI_RESET_PASSWORD", "")
@@ -72,7 +72,7 @@ def require_login():
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
-    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_reindex", "admin_geocode", "admin_weatherkit", "shipments_setup", "shipments_csr"): abort(403)
+    if request.endpoint in ("new", "admin", "admin_profile", "admin_profile_new", "admin_notify", "admin_notify_test", "admin_notify_test_email", "admin_reindex", "admin_geocode", "admin_weatherkit", "shipments_setup", "shipments_csr"): abort(403)
     name = (request.view_args or {}).get("name")
     if request.endpoint and request.endpoint.startswith("u_") and name != _own_icloud(): abort(403)
     return None
@@ -437,6 +437,8 @@ def telegram(chat, text):
 # partono tutti insieme in un solo messaggio appena finiscono.
 NOTIFY_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 NOTIFY_RESTART = os.environ.get("NOTIFY_AUTOHEAL_RESTART", "1") != "0"; NOTIFY_GAVE_UP = os.environ.get("NOTIFY_AUTOHEAL_GAVE_UP", "1") != "0"
+# 3.41.0: gli stessi avvisi automatici anche per email (server in mailer.py, destinatari qui o in Amministrazione › Notifiche).
+NOTIFY_EMAIL = os.environ.get("NOTIFY_EMAIL", "").strip()
 QUIET = os.environ.get("NOTIFY_QUIET_HOURS", "23:00-07:30").strip(); NQ_FILE = os.path.join(APP_DIR, "state", "notify_queue.json")
 # Dalla 3.0 le stesse impostazioni si cambiano anche dalla scheda Amministrazione (/app/state/settings.json): quelle salvate lì
 # hanno la precedenza, le variabili del template restano i valori iniziali.
@@ -445,7 +447,7 @@ def nset():
     try: s = json.load(open(SETTINGS_FILE)).get("notify", {})
     except (FileNotFoundError, ValueError): s = {}
     return {"chat": s.get("chat", NOTIFY_CHAT), "restart": s.get("restart", NOTIFY_RESTART), "gave_up": s.get("gave_up", NOTIFY_GAVE_UP), "quiet": s.get("quiet", QUIET),
-            "services": s.get("services", True)}
+            "services": s.get("services", True), "email": s.get("email", NOTIFY_EMAIL)}
 def save_nset(v):
     try: d = json.load(open(SETTINGS_FILE))
     except (FileNotFoundError, ValueError): d = {}
@@ -459,7 +461,13 @@ def in_quiet(now=None):
 def _nq():
     try: return json.load(open(NQ_FILE))
     except (FileNotFoundError, ValueError): return []
+def notify_emails(): return MAIL.parse_recipients(nset().get("email", ""))[0] if MAIL.ready() else []
+def notify_mail(text):
+    """Copia per email di un avviso automatico. Subito anche nelle ore silenziose: la posta non suona di notte."""
+    to = notify_emails()
+    if to: MAIL.send_bg(to, MAIL.subject_for(text), text + "\n\n— iCloud Control", log=lambda m: print(m, flush=True))
 def notify(c, text):
+    notify_mail(text)
     chat = notify_chat(c)
     if not chat: return
     if in_quiet():
@@ -1162,7 +1170,7 @@ def _admin_ctx():
     immich["on"] = any(k for _p, _a, k in immich["libs"]); immich["n"] = sum(1 for _p, _a, k in immich["libs"] if k)
     log_srcs = [("dashboard", "iCloud Control")] + [(n, f"{u.get('label', n)} · {u['container']}") for n, u in cfg()["users"].items()]
     wk = {**WK.conf(), "ready": WK.ready(_team_id()), "team": _team_id(), "key": os.path.exists(WK.KEY)}
-    return dict(wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
+    return dict(wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
                            idx=idx, idx_last=ago(datetime.datetime.fromtimestamp(last)) if last else "", idx_errs=errs, idx_db=os.path.getsize(SI.DB) if os.path.exists(SI.DB) else 0, fmt_size=_fmt_size)
 @app.route("/admin")
 def admin():
@@ -1247,14 +1255,27 @@ def admin_weatherkit():
 def admin_notify():
     _admin_only(); f = request.form; q = f.get("quiet", "").strip()
     if q and not re.fullmatch(r"\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}", q): flash(_("Ore silenziose: usa il formato 23:00-07:30, oppure lascia vuoto")); return redirect(url_for("account") + "#amministrazione")
+    ok, bad = MAIL.parse_recipients(f.get("email", ""))
+    if bad: flash(_("Indirizzi email non validi: {a0}", a0=", ".join(bad))); return redirect(url_for("account") + "#amministrazione")
     save_nset({"chat": f.get("chat", "").strip(), "restart": f.get("restart") == "on", "gave_up": f.get("gave_up") == "on", "quiet": q,
-               "services": f.get("services") == "on"}); flash(_("Notifiche salvate"))
+               "services": f.get("services") == "on", "email": ", ".join(ok)}); flash(_("Notifiche salvate"))
     return redirect(url_for("account") + "#amministrazione")
 @app.post("/admin/notify/test")
 def admin_notify_test():
     _admin_only(); chat = notify_chat(cfg())
     if not tg_token() or not chat: flash(_("Manca il token del bot o la chat")); return redirect(url_for("account") + "#amministrazione")
     telegram(chat, f"🧪 Prova di iCloud Control da {me() or 'admin'}: le notifiche arrivano qui."); flash(_("Messaggio di prova inviato"))
+    return redirect(url_for("account") + "#amministrazione")
+@app.post("/admin/notify/test-email")
+def admin_notify_test_email():
+    _admin_only(); to = notify_emails()
+    if not MAIL.ready(): flash(_("Invio email non configurato: mancano SMTP_HOST o SMTP_FROM")); return redirect(url_for("account") + "#amministrazione")
+    if not to: flash(_("Nessun destinatario: scrivi almeno un indirizzo e salva")); return redirect(url_for("account") + "#amministrazione")
+    try:
+        MAIL.send(to, "iCloud Control: email di prova", f"Prova di iCloud Control da {me() or 'admin'}: gli avvisi automatici arrivano anche a questo indirizzo.\n\n— iCloud Control")
+        flash(_("Email di prova inviata a {a0}", a0=", ".join(to)))
+    except Exception as e:  # noqa: BLE001
+        flash(_("Email non inviata: {a0}", a0=f"{type(e).__name__} {str(e)[:200]}"))
     return redirect(url_for("account") + "#amministrazione")
 
 # ---- ricerca e schede dei dati (3.6): database «iclouddb» (SQLite FTS5) in /app/state/iclouddb.db, vedi search_index.py
@@ -2352,6 +2373,8 @@ def svc_check(c=None, st=None, users=None, send=None):
     os.makedirs(os.path.dirname(SVC_ALERT_FILE), exist_ok=True); json.dump(new, open(SVC_ALERT_FILE, "w"), ensure_ascii=False)
     if msgs and nset().get("services", True):
         chat = svc_private_chat()
+        if not send:
+            for m in msgs: notify_mail(m)
         for m in msgs:
             if send: send(chat, m)
             elif chat:

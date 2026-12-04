@@ -1,5 +1,15 @@
 """Traduzioni inglesi della GUI: chiave = testo italiano usato nel codice e nei template (vedi ui.py)."""
 EN = {
+    # Email per gli avvisi (3.41.0)
+    'Notifiche': 'Notifications', 'Email per gli avvisi automatici': 'Email for automatic alerts',
+    'Gli stessi avvisi della chat arrivano anche a questi indirizzi, separati da virgola; vuoto = nessuna email. Le email partono subito anche nelle ore silenziose. Le invia il server SMTP delle variabili del template (SMTP_HOST, SMTP_FROM…): {a0}.':
+        'The same alerts as the chat also go to these addresses, separated by commas; empty = no email. Emails are sent right away, even during quiet hours. They go through the SMTP server set in the template variables (SMTP_HOST, SMTP_FROM…): {a0}.',
+    'mittente {a0}': 'sender {a0}', 'non configurato, quindi per ora nessuna email': 'not configured, so no email for now',
+    'vuota = nessuna email': 'empty = no email', "Invia un'email di prova": 'Send a test email',
+    'Indirizzi email non validi: {a0}': 'Invalid email addresses: {a0}',
+    'Invio email non configurato: mancano SMTP_HOST o SMTP_FROM': 'Email sending not configured: SMTP_HOST or SMTP_FROM missing',
+    'Nessun destinatario: scrivi almeno un indirizzo e salva': 'No recipient: enter at least one address and save',
+    'Email di prova inviata a {a0}': 'Test email sent to {a0}', 'Email non inviata: {a0}': 'Email not sent: {a0}',
     # Spedizioni (3.32.0)
     'Facoltativo': 'Optional', 'Mappe Apple nella scheda': 'Apple Maps in the tab',
     'Spedizioni di Parcel': 'Parcel deliveries', 'Chiave API di Parcel': 'Parcel API key', 'Chiave già salvata': 'Key already saved',
