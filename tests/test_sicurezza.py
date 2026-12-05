@@ -1,0 +1,155 @@
+"""Prove delle correzioni di sicurezza della 3.45.0 (audit del 5/12/2026): C1 (Apple ID → comandi), A2 (nessuna password),
+M5 (profili nuovi). Solo dati SINTETICI. Si lanciano nell'immagine (servono Flask, pyotp, qrcode):
+docker run --rm -v "$PWD":/src -w /src --entrypoint python3 ghcr.io/sidimam/icloud-control:latest -m unittest discover -s tests"""
+import json, os, shutil, stat, subprocess, sys, tempfile, unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GUI = os.path.join(ROOT, "gui")
+sys.path.insert(0, GUI)
+
+MALEVOLI = ["x$(touch /tmp/pwned)@icloud.com", "a`id`@icloud.com", "a@icloud.com; reboot", "a@icloud.com\nreboot",
+            "a@icloud.com' || true '", 'a"@icloud.com', "a @icloud.com", "--help", "", "a@b", "$(id)", "a@icloud.com&"]
+BUONI = ["simone.dimambro@icloud.com", "Nome.Cognome+x@me.com", "a_b-c@mail.example.co.uk", "+393331234567", "3331234567"]
+
+
+def _app():
+    if "app" not in sys.modules:
+        os.environ.setdefault("APP_DIR", tempfile.mkdtemp())
+        os.makedirs(os.path.join(os.environ["APP_DIR"], "state"), exist_ok=True)
+        cj = os.path.join(os.environ["APP_DIR"], "config.json")
+        if not os.path.exists(cj):
+            shutil.copy(os.path.join(GUI, "config.example.json"), cj)
+    import app as A
+    return A
+
+
+class TestAppleID(unittest.TestCase):
+    def test_validazione(self):
+        A = _app()
+        for a in BUONI:
+            self.assertTrue(A.valid_apple(a), a)
+        for a in MALEVOLI:
+            self.assertFalse(A.valid_apple(a), repr(a))
+
+    def test_bot_sh_stessa_regola(self):
+        """bot.sh ha la sua valid_apple in bash: stesse risposte di quella in Python."""
+        fn = [l for l in open(os.path.join(ROOT, "bot.sh")) if l.startswith("valid_apple()")]
+        self.assertEqual(len(fn), 1)
+        for a, atteso in [(x, True) for x in BUONI] + [(x, False) for x in MALEVOLI]:
+            r = subprocess.run(["bash", "-c", fn[0] + '\nvalid_apple "$1"', "_", a], capture_output=True)
+            self.assertEqual(r.returncode == 0, atteso, repr(a))
+
+    def test_start_auth_rifiuta_prima_di_eseguire(self):
+        A = _app(); chiamate = []
+        orig = A.sh
+        A.sh = lambda *a, **k: chiamate.append(a) or (0, "", "")
+        try:
+            for a in MALEVOLI:
+                with self.assertRaises(ValueError):
+                    A.d_start_auth("iclouddr-prova", a)
+            self.assertEqual(chiamate, [])
+            st, _msg = A.d_set_password("iclouddr-prova", "x$(id)@icloud.com", "una-password")
+            self.assertEqual(st, "error"); self.assertEqual(chiamate, [])
+        finally:
+            A.sh = orig
+
+    def test_start_auth_apple_id_come_argomento(self):
+        """L'Apple ID non sta mai nel testo del comando: arriva a «sh -c» come $1, separato."""
+        A = _app(); chiamate = []
+        orig = A.sh
+        A.sh = lambda args, *a, **k: chiamate.append(args) or (0, "", "")
+        try:
+            A.d_start_auth("iclouddr-prova", "persona@icloud.com", force=True)
+        finally:
+            A.sh = orig
+        self.assertEqual(len(chiamate), 1)
+        args = chiamate[0]
+        self.assertIsInstance(args, list)
+        self.assertEqual(args[:5], ["docker", "exec", "iclouddr-prova", "sh", "-c"])
+        self.assertNotIn("persona@icloud.com", args[5])
+        self.assertEqual(args[6:], ["sh", "persona@icloud.com", A.NEW_SESS])
+
+
+class TestSenzaShell(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        # finto «docker»: «docker exec <container> prog args…» esegue prog args… qui, come farebbe dentro il container
+        fake = os.path.join(self.d, "docker")
+        with open(fake, "w") as h:
+            h.write('#!/bin/sh\n[ "$1" = exec ] || exit 0\nshift; shift\nexec "$@"\n')
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        self.path = os.environ["PATH"]; os.environ["PATH"] = self.d + os.pathsep + self.path
+
+    def tearDown(self):
+        os.environ["PATH"] = self.path; shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_sh_rifiuta_le_stringhe(self):
+        A = _app()
+        with self.assertRaises(TypeError):
+            A.sh("echo ciao")
+
+    def test_argomenti_mai_eseguiti(self):
+        """Un valore con $(…), backtick, ; e a capo passa a «sh -c» come $1: viene scritto così com'è, non eseguito."""
+        A = _app(); segno = os.path.join(self.d, "eseguito")
+        for v in (f"x$(touch {segno})", f"x`touch {segno}`", f"x; touch {segno}", f"x\ntouch {segno}"):
+            out = os.path.join(self.d, "out")
+            rc, _o, _e = A.dexec("finto", 'printf "%s" "$1" > "$2"', args=(v, out))
+            self.assertEqual(rc, 0)
+            self.assertFalse(os.path.exists(segno), repr(v))
+            self.assertEqual(open(out).read(), v)
+
+    def test_nome_container_non_e_comando(self):
+        A = _app(); segno = os.path.join(self.d, "eseguito")
+        A.sh(["docker", "restart", f"c; touch {segno}"])
+        A.inspect(f"c$(touch {segno})", fresh=True)
+        self.assertFalse(os.path.exists(segno))
+
+
+class TestProfili(unittest.TestCase):
+    def setUp(self):
+        A = _app(); self.A = A; acc = A.accounts
+        self.old = acc.FILE; self.d = tempfile.mkdtemp()
+        acc.FILE = os.path.join(self.d, "profiles.json"); acc._CACHE.update(k=None, d={}, broken=False)
+        self.wiz = A.setup_wizard.active; A.setup_wizard.active = lambda: False
+
+    def tearDown(self):
+        acc = self.A.accounts; acc.FILE = self.old; acc._CACHE.update(k=None, d={}, broken=False)
+        self.A.setup_wizard.active = self.wiz; shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_file_rovinato_chiude_tutto(self):
+        open(self.A.accounts.FILE, "w").write("{non è json")
+        c = self.A.app.test_client()
+        for p in ("/", "/files", "/account", "/login"):
+            self.assertEqual(c.get(p).status_code, 503, p)
+        self.assertEqual(c.get("/healthz").status_code, 200)
+
+    def test_avvio_non_riscrive_il_file_rovinato(self):
+        f = self.A.accounts.FILE
+        with open(f, "w") as h:
+            h.write("{non è json")
+        self.A.accounts.bootstrap("")
+        self.assertEqual(open(f).read(), "{non è json")
+
+    def test_nessuna_password_chiude_tutto(self):
+        json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": ""}}}, open(self.A.accounts.FILE, "w"))
+        c = self.A.app.test_client()
+        for p in ("/", "/files", "/mail", "/account"):
+            self.assertEqual(c.get(p).status_code, 503, p)
+
+    def test_installazione_nuova_solo_procedura(self):
+        json.dump({"seeded": True, "profiles": {}}, open(self.A.accounts.FILE, "w"))
+        self.A.setup_wizard.active = lambda: True
+        c = self.A.app.test_client()
+        r = c.get("/files"); self.assertEqual(r.status_code, 302); self.assertIn("/setup", r.headers["Location"])
+        self.assertNotEqual(c.get("/setup/welcome").status_code, 503)
+
+    def test_profilo_nuovo_utente(self):
+        acc = self.A.accounts
+        json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}}}, open(acc.FILE, "w"))
+        self.assertTrue(acc.add("nuovo"))
+        self.assertEqual(acc.get("nuovo")["role"], "user")
+        self.assertEqual(acc._blank()["role"], "user")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,25 +24,34 @@ ROLES = {"admin": "Amministratore", "user": "Utente"}   # utente: vede e gestisc
 ISSUER = "iCloud Control"
 
 
-def _blank(role="admin"):
+def _blank(role="user"):   # 3.45.0 (M5): un profilo nuovo è «Utente»; l'admin lo crea bootstrap con role="admin"
     return {"role": role, "pw": "", "totp": "", "totp_on": False, "recovery": [], "telegram": "", "created": time.time(), "last_login": 0}
 
 
-_CACHE = {"k": None, "d": {}}   # 3.35.1: file letto una volta e riletto solo se cambia (prima: centinaia di letture per pagina)
+_CACHE = {"k": None, "d": {}, "broken": False}   # 3.35.1: file letto una volta e riletto solo se cambia (prima: centinaia di letture per pagina)
 
 
 def _read():
     try:
         st = os.stat(FILE); k = (st.st_ino, st.st_mtime_ns, st.st_size)
     except FileNotFoundError:
+        _CACHE["broken"] = False
         return {}
     if _CACHE["k"] != k:
         try:
-            d = json.load(open(FILE))
-        except (FileNotFoundError, ValueError):
-            d = {}
-        _CACHE.update(k=k, d=d)
+            d = json.load(open(FILE)); bad = not isinstance(d, dict)
+        except FileNotFoundError:
+            d, bad = {}, False
+        except (OSError, ValueError):
+            d, bad = {}, True
+        _CACHE.update(k=k, d=d if not bad else {}, broken=bad)
     return _CACHE["d"]
+
+
+def broken():
+    """3.45.0 (A2): profiles.json c'è ma non si legge. Prima valeva come «nessuna password» e l'app si apriva a tutti."""
+    _read()
+    return _CACHE["broken"]
 
 
 def load():
@@ -66,9 +75,12 @@ def save(d):
 
 def bootstrap(reset_password=""):
     """Crea admin e profili predefiniti una sola volta; applica GUI_RESET_PASSWORD all'admin."""
-    d = load()
+    if broken():   # 3.45.0 (A2): un file illeggibile non si riscrive mai con profili vuoti (si perderebbero password e 2FA)
+        print(f"GUI: {FILE} non si legge: accesso chiuso, file lasciato com'è", flush=True)
+        return
+    d = load(); prima = copy.deepcopy(d)
     if not d.get("seeded"):
-        admin = d["profiles"].setdefault(ADMIN, _blank())
+        admin = d["profiles"].setdefault(ADMIN, _blank("admin"))
         if not admin["pw"]:
             try:
                 admin["pw"] = open(OLD_PW_FILE).read().strip()
@@ -77,12 +89,13 @@ def bootstrap(reset_password=""):
         for name in DEFAULT_PROFILES:
             d["profiles"].setdefault(name, _blank())
         d["seeded"] = True
-    d["profiles"].setdefault(ADMIN, _blank())
+    d["profiles"].setdefault(ADMIN, _blank("admin"))
     if reset_password:
         a = d["profiles"][ADMIN]
         a.update(pw=generate_password_hash(reset_password), totp="", totp_on=False)
         print(f"GUI: password di {ADMIN} reimpostata e 2FA spento da GUI_RESET_PASSWORD (svuota la variabile e riavvia)", flush=True)
-    save(d)
+    if d != prima:
+        save(d)
 
 
 def profiles():
@@ -116,7 +129,7 @@ def set_password(name, pw):
     return update(name, pw=generate_password_hash(pw))
 
 
-def add(name, role="admin", pw=""):
+def add(name, role="user", pw=""):
     d = load()
     if name in d["profiles"]:
         return False

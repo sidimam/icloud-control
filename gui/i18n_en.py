@@ -1319,4 +1319,12 @@ EN = {
     "Percentuale dell'ambito": 'Percentage of the area',
     'Confronto con iCloud, cestino e ripristino': 'Compare with iCloud, bin and restore',
     'iCloud Drive': 'iCloud Drive',
+    'Apple ID non valido: correggilo nelle impostazioni della persona': "Invalid Apple ID: fix it in the person's settings",
+    "{a0}: l'Apple ID salvato non è valido, correggilo nelle impostazioni della persona": "{a0}: the saved Apple ID is not valid, fix it in the person's settings",
+    "Apple ID non valido: scrivi l'indirizzo email (o il numero di telefono) dell'account Apple": 'Invalid Apple ID: enter the email address (or phone number) of the Apple Account',
+    'Nome o nome breve non validi (lettere, numeri, . _ -)': 'Invalid name or short name (letters, digits, . _ -)',
+    'Chat Telegram non valida': 'Invalid Telegram chat',
+    'I profili di iCloud Control non si leggono (state/profiles.json): accesso chiuso finché il file non torna leggibile.': 'iCloud Control cannot read its profiles (state/profiles.json): access is closed until the file is readable again.',
+    'Nessun profilo ha una password: accesso chiuso. Imposta GUI_RESET_PASSWORD nel template e riavvia il container.': 'No profile has a password: access is closed. Set GUI_RESET_PASSWORD in the template and restart the container.',
+    'Apple ID non valido: correggilo nel passo «Persona»': 'Invalid Apple ID: fix it in the "Person" step',
 }

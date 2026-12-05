@@ -138,7 +138,7 @@ def _person():
 
 
 def _session_days(u):
-    info = A.inspect(shlex.quote(u["container"]))
+    info = A.inspect(u["container"])
     if not info:
         return None, False
     conf = A.host_to_local(A.mounts(info).get("/config", ""))
@@ -354,6 +354,8 @@ def _post(step):
             pw = f.get("password", "")
             if not pw:
                 flash(A._("Scrivi la password dell'Apple ID")); return _go("apple")
+            if not A.valid_apple(u.get("apple_id", "")):   # 3.45.0
+                flash(A._("Apple ID non valido: correggilo nel passo «Persona»")); return _go("person")
             # La password va nel portachiavi del container (lo stesso che usa iclouddr) passando da stdin: mai sulla riga di comando,
             # mai nei file di iCloud Control. Poi parte lo stesso accesso della riautenticazione, che chiede solo il codice.
             py = f"import sys,keyring; keyring.set_password({KEYRING_SYSTEM!r}, sys.argv[1], sys.stdin.readline().rstrip(chr(10)))"
@@ -375,7 +377,7 @@ def _post(step):
                 if st in ("ok", "error"):
                     break
             if st == "ok":
-                A.sh(f"docker restart {shlex.quote(cont)}", 120)
+                A.sh(["docker", "restart", cont], 120)
                 flash(A._("{a0}: accesso Apple riuscito, il container riparte e comincia a scaricare", a0=u.get("label", n)))
                 return _go("accounts") if active() else redirect(url_for("setup_step", step="apple", u=n))
             flash(A._("Accesso non ancora confermato: controlla lo stato qui sotto")); return redirect(url_for("setup_step", step="apple", u=n))

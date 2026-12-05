@@ -5,6 +5,29 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.45.0: correzioni C1, A2 e M5 dell'audit di sicurezza del 5/12/2026 (passo 3 del piano, ok di Simone).**
+  - **C1, Apple ID → comandi sull'host**: l'Apple ID entrava nel testo di `docker exec … sh -c "…"` e i comandi passavano da
+    una shell; chi poteva scrivere l'Apple ID (impostazioni della persona, procedura guidata, `#nome auth` del bot) poteva
+    eseguire comandi con il socket Docker, cioè da root sul NAS. Ora `sh()` accetta solo liste (una stringa → TypeError),
+    `dexec()` passa i valori come `$1…`, `sh_grep()` sostituisce le pipe con `grep`; `valid_apple()` (email o telefono, ≤254)
+    in GUI, procedura guidata, bridge dell'iPhone e `bot.sh`, controllata anche prima di usare l'Apple ID già salvato.
+    `telegram()` e il bot passano il token a curl con `-K -`. File: `gui/app.py`, `gui/devices.py`, `gui/setup_wizard.py`, `bot.sh`.
+  - **A2, nessuna password = tutto aperto**: un `profiles.json` illeggibile valeva «nessun profilo» e la GUI si apriva a
+    chiunque, e all'avvio `bootstrap()` lo riscriveva con profili vuoti (password e 2FA persi). Ora file illeggibile → 503 su
+    tutto tranne `/healthz` e il file non si riscrive; nessuna password → solo la procedura guidata di un'installazione nuova,
+    altrimenti 503; `bootstrap()` scrive solo se qualcosa cambia. File: `gui/accounts.py`, `gui/app.py`.
+  - **M5**: un profilo nuovo è «Utente» se non si sceglie (prima amministratore); scelta del ruolo in «Nuovo profilo».
+    I profili esistenti non cambiano (in produzione sono tutti amministratori). File: `gui/accounts.py`,
+    `gui/templates/_admin_sections.html`. Traduzioni inglesi in `gui/i18n_en.py`; README › Sicurezza.
+  - **Prove**: `tests/test_sicurezza.py` (nuovo, 13 test con dati sintetici: Apple ID buoni e malevoli in Python e in `bot.sh`,
+    niente esecuzione di `$(…)`, backtick, `;`, a capo e nomi di container malevoli con un finto `docker`, 503 con file rovinato
+    e senza password, avvio che non riscrive il file, procedura guidata, ruolo del profilo nuovo); tutte le prove
+    nell'immagine 3.44.0 con `TZ=Europe/Rome`: 90, 89 ok, 1 fallimento già presente
+    (`test_sync.test_carrier_updates_status_with_cadence_and_errors`). Controllo in sola lettura della produzione: tutti i
+    profili hanno una password, i 4 Apple ID salvati passano la nuova regola. Prova end-to-end della GUI nuova su una copia
+    dello stato (senza miniature) su 127.0.0.1:8789: login, 11 pagine a 200, Apple ID malevolo salvato non eseguito e
+    segnalato, profilo nuovo «Utente», utente 403 sull'amministrazione, 503 con file rovinato anche a sessione aperta e
+    senza password, ritorno a 200; `curl -K -` con il token vero (solo `getMe`). Copia dello stato cancellata dopo la prova.
 - **3.44.0: immagine aggiornata (passo 2 del piano di sicurezza del 5/12/2026, ok di Simone).** Base
   `alpine:3.25.0` fissata per digest al posto di `docker:cli` senza versione; CLI docker 29.10.1 dal pacchetto di Alpine
   (spariscono i plugin buildx e compose, mai usati, con le loro CVE); `apk upgrade` a ogni build. Librerie Python: pyotp

@@ -245,7 +245,7 @@ def clock_check(force=False):
                 continue
             # l'ora si legge alla fine di «docker exec» (dopo l'avvio di Python), quindi si confronta con l'ora del NAS subito dopo:
             # resta solo il tempo di uscita del comando, pochi millisecondi (busybox date non ha i nanosecondi)
-            rc, out, _e = A.sh(f"docker exec {c} python3 -S -c 'import time; print(time.time())'", 15)
+            rc, out, _e = A.sh(["docker", "exec", c, "python3", "-S", "-c", "import time; print(time.time())"], 15)
             t1 = time.time()
             try:
                 d = round((float(out.strip()) - t1) * 1000)
@@ -295,13 +295,15 @@ def act_auth(name, u):
     if A.utype(u) == "iclouddrive":
         if not u.get("apple_id"):
             return False, "Manca l'Apple ID in config.json"
+        if not A.valid_apple(u["apple_id"]):   # 3.45.0
+            return False, "L'Apple ID salvato non è valido: correggilo in iCloud Control"
         force = A.d_force(u)   # 3.35.4: secondo «Rinnova» entro 2 minuti → codice nuovo; 3.35.6: anche se mancano ≤ 14 giorni
         A.d_start_auth(u["container"], u["apple_id"], force)
         st, out = A.d_auth_outcome(u["container"])   # 3.35.3: sessione ancora fidata → Apple non manda codici
         if st == "valid":
             _ST.pop(name, None)
             if force:
-                A.d_finish(u["container"]); A.sh(f"docker restart {u['container']}", 120)
+                A.d_finish(u["container"]); A.sh(["docker", "restart", u['container']], 120)
                 return True, A._d_valid_text(u)
             return True, A.d_valid_msg(u, "Rinnova accesso Apple")
         if st == "error":
@@ -336,7 +338,7 @@ def act_code(name, u, code):
         if "EXIT=" in out:
             break
     if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I):
-        A.d_finish(ct); A.sh(f"docker restart {ct}", 120)
+        A.d_finish(ct); A.sh(["docker", "restart", ct], 120)
         return {"ok": True, "state": "renewed", "message": "Sessione Apple rinnovata, container riavviato"}
     if "EXIT=" in out:
         return {"ok": False, "state": "bad_code", "message": "Apple non ha accettato il codice: riprova «Rinnova accesso Apple»"}
@@ -347,7 +349,7 @@ def act_sync(name, u, restart=False):
     A._pim_kick(u)
     msg = "Note, promemoria, posta, calendari e contatti ripartono entro un minuto"
     if restart:
-        rc, _o, err = A.sh(f"docker restart {u['container']}", 120)
+        rc, _o, err = A.sh(["docker", "restart", u['container']], 120)
         msg += "; Drive e Foto ripartono ora" if rc == 0 else f"; riavvio non riuscito ({err[-120:]})"
     _ST.pop(name, None)
     return True, msg

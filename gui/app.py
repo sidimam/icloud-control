@@ -4,7 +4,7 @@ import copy, json, os, re, secrets, subprocess, shutil, shlex, datetime, html, t
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
-from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context, jsonify
+from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context, jsonify, Response
 
 APP_DIR = os.environ.get("APP_DIR", "/app"); CFG = os.path.join(APP_DIR, "config.json")
 PORT = int(os.environ.get("GUI_PORT", "8787"))
@@ -66,9 +66,20 @@ def session_expiry():
         return None
     if now - seen > 60: session["seen_ts"] = now   # niente cookie nuovo a ogni richiesta
     return None
+LOGIN_FREE = ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback") or not accounts.any_password(): return None
+    # 3.45.0 (A2 dell'audit del 5/12/2026): prima, se nessun profilo aveva una password (anche per un profiles.json rovinato,
+    # letto come vuoto) tutte le pagine erano aperte a chiunque. Ora: file illeggibile → 503; nessuna password → entra solo la
+    # procedura guidata di un'installazione nuova (che chiede il codice scritto nel log del container), il resto risponde 503.
+    if request.endpoint in ("static", "healthz"): return None
+    if accounts.broken(): return Response(_("I profili di iCloud Control non si leggono (state/profiles.json): accesso chiuso finché il file non torna leggibile."), 503, mimetype="text/plain")
+    if not accounts.any_password():
+        if setup_wizard.active():
+            if request.endpoint in setup_wizard.PUBLIC or (request.endpoint or "").startswith("setup"): return None
+            return redirect(url_for("setup_step", step="welcome"))
+        return Response(_("Nessun profilo ha una password: accesso chiuso. Imposta GUI_RESET_PASSWORD nel template e riavvia il container."), 503, mimetype="text/plain")
+    if request.endpoint in LOGIN_FREE: return None
     if not me(): return redirect(url_for("login", next=request.full_path if request.method == "GET" else "/"))
     # Ruoli (3.4): l'amministratore vede tutto; l'utente solo il proprio container iCloud e il proprio profilo.
     if accounts.is_admin(me()): return None
@@ -351,16 +362,42 @@ def page_ctx():
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
-_DOCKER_CHANGE = re.compile(r"\bdocker (start|stop|restart|kill|rm|create|run|update|rename|compose)\b")
-def sh(cmd, timeout=60):
-    if _DOCKER_CHANGE.search(cmd): _INSPECT.clear()   # 3.35.1: dopo un avvio/arresto la pagina deve vedere lo stato nuovo
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout); return r.returncode, r.stdout.strip(), r.stderr.strip()
-def dexec(c, cmd, timeout=60): return sh(f"docker exec {c} sh -c {json.dumps(cmd)}", timeout)
+# 3.45.0 (C1 dell'audit del 5/12/2026): nessun comando passa più dalla shell di questo container. Prima sh() usava shell=True e
+# dexec() metteva il comando fra virgolette doppie (json.dumps): un Apple ID come x$(…) veniva eseguito qui, da root e con il
+# socket di Docker, cioè root sul NAS. Ora sh() vuole un elenco di argomenti e dexec() passa il comando a «sh -c» DENTRO il
+# container iclouddr; i valori variabili (Apple ID, cartella della sessione) arrivano come argomenti posizionali ($1, $2).
+_DOCKER_CHANGE = {"start", "stop", "restart", "kill", "rm", "create", "run", "update", "rename", "compose"}
+APPLE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|\+?[0-9]{6,15}")
+def valid_apple(a):
+    """Apple ID accettato: un indirizzo email o un numero di telefono, niente spazi, virgolette, $, ; o a capo."""
+    return isinstance(a, str) and len(a) <= 254 and bool(APPLE_RE.fullmatch(a))
+def sh(args, timeout=60, merge=False, input=None):
+    """Esegue un programma senza shell. args: elenco di argomenti (una stringa è un errore). merge: stderr unito a stdout."""
+    if isinstance(args, str): raise TypeError("sh() vuole un elenco di argomenti, non una stringa")
+    args = [str(a) for a in args]
+    if len(args) > 1 and args[0] == "docker" and args[1] in _DOCKER_CHANGE: _INSPECT.clear()   # 3.35.1: stato nuovo dopo un avvio/arresto
+    if merge:
+        r = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout, input=input)
+        return r.returncode, (r.stdout or "").strip(), ""
+    r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, input=input); return r.returncode, r.stdout.strip(), r.stderr.strip()
+def sh_grep(args, pattern, timeout=60):
+    """args | grep -E pattern, senza shell (i log dei container sono grandi: il filtro resta a grep). Ritorna come sh()."""
+    p1 = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        r = subprocess.run(["grep", "-E", "--", pattern], stdin=p1.stdout, capture_output=True, text=True, timeout=timeout)
+    finally:
+        p1.stdout.close()
+        try: p1.wait(10)
+        except subprocess.TimeoutExpired: p1.kill()
+    return r.returncode, r.stdout.strip(), r.stderr.strip()
+def dexec(c, cmd, timeout=60, args=()):
+    """Comando di shell DENTRO il container c; args diventano $1, $2… (mai dentro il testo del comando)."""
+    return sh(["docker", "exec", c, "sh", "-c", cmd, "sh", *args], timeout)
 _INSPECT = {}   # 3.35.1: la stessa pagina chiedeva fino a 4 volte lo stesso container (20 ms a volta): risposta tenuta 3 s
 def inspect(c, fresh=False):
     hit = _INSPECT.get(c)
     if hit and not fresh and time.time() - hit[0] < 3: return copy.deepcopy(hit[1])
-    rc, out, _ = sh(f"docker inspect {c}"); v = json.loads(out)[0] if rc == 0 and out else None
+    rc, out, _ = sh(["docker", "inspect", "--type", "container", c]); v = json.loads(out)[0] if rc == 0 and out else None
     _INSPECT[c] = (time.time(), v); return copy.deepcopy(v)
 def env_of(info): return dict(e.split("=", 1) for e in info["Config"]["Env"] if "=" in e)
 def mounts(info): return {m["Destination"]: m["Source"] for m in info.get("Mounts", [])}
@@ -431,7 +468,9 @@ def telegram(chat, text):
     if TG_PREFIX and not text.startswith(TG_PREFIX): text = f"{TG_PREFIX} {text}"
     # shlex.quote e non json.dumps: json.dumps scriveva emoji e a capo come \ud83d… e \n letterali (visti su Telegram l'8/11/2026)
     TOKEN = tg_token()
-    if TOKEN and chat: sh(f"curl -s -X POST https://api.telegram.org/bot{TOKEN}/sendMessage -d chat_id={shlex.quote(str(chat))} --data-urlencode text={shlex.quote(text)} >/dev/null", 20)
+    # 3.45.0: niente shell e token fuori dalla riga di comando (visibile con ps): curl legge l'indirizzo da stdin (-K -)
+    if TOKEN and chat: sh(["curl", "-s", "-o", "/dev/null", "-K", "-", "-X", "POST", "-d", f"chat_id={chat}", "--data-urlencode", f"text={text}"], 20,
+                          input=f'url = "https://api.telegram.org/bot{TOKEN}/sendMessage"\n')
 # ---- notifiche automatiche (2.6): chat, tipi e ore silenziose dalle variabili del template. Le risposte ai comandi del bot e della GUI
 # non passano di qui e arrivano sempre subito. Nelle ore silenziose gli avvisi si accodano in /app/state/notify_queue.json e
 # partono tutti insieme in un solo messaggio appena finiscono.
@@ -539,9 +578,13 @@ def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la she
     v = dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0; _AUTH[c] = (time.time(), v); return v
 NEW_SESS = "/config/session_new"   # 3.35.4: accesso forzato in una cartella a parte; la sessione buona resta in uso finché Apple non accetta il codice
 def d_start_auth(c, apple, force=False):
+    if not valid_apple(apple): raise ValueError("Apple ID non valido")   # 3.45.0: ultima difesa, i chiamanti lo controllano prima
     sd = NEW_SESS if force else "/config/session_data"
     prep = f"rm -rf {NEW_SESS}; " + (f"mkdir -p {NEW_SESS}; chown abc:users {NEW_SESS}; " if force else "")
-    _AUTH.pop(c, None); dexec(c, f"{prep}rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username={apple} --session-directory={sd} <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &")
+    _AUTH.pop(c, None)
+    dexec(c, prep + "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud"
+             " --username=\"$1\" --session-directory=\"$2\" <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' sh \"$1\" \"$2\""
+             " >/dev/null 2>&1 &", args=(apple, sd))
 def d_finish(c):
     """Dopo un codice accettato: se l'accesso era forzato, la sessione nuova prende il posto di quella vecchia (copia in session_data.bak)."""
     dexec(c, D_FINISH)
@@ -555,6 +598,7 @@ def d_set_password(c, apple, pw):
     il codice la password è giusta (il codice arriva dopo il controllo della password); se la rifiuta torna quella di prima.
     Ritorna (stato, messaggio): "code" | "valid" | "error" | "running"."""
     if not pw or len(pw) > 256 or any(ch in pw for ch in "\r\n"): return "error", _("Password non valida")
+    if not valid_apple(apple): return "error", _("Apple ID non valido: correggilo nelle impostazioni della persona")
     now = time.time(); t = _PWTRY[c] = [x for x in _PWTRY.get(c, []) if now - x < 600]
     if len(t) >= 5: return "error", _("Troppi tentativi: riprova fra qualche minuto")
     t.append(now)
@@ -572,7 +616,7 @@ def d_set_password(c, apple, pw):
         return "running", _("Apple non ha ancora risposto: se arriva il codice a 6 cifre scrivilo in «Invia codice», altrimenti riprova")
     dexec(c, f"rm -f {KEYRING_FILE}.prev")
     if st == "valid":
-        d_finish(c); sh(f"docker restart {c}", 120); return "valid", _("Password aggiornata: Apple l'ha accettata senza chiedere il codice")
+        d_finish(c); sh(["docker", "restart", c], 120); return "valid", _("Password aggiornata: Apple l'ha accettata senza chiedere il codice")
     return "code", _("Password accettata da Apple: ora arriva il codice a 6 cifre sui dispositivi dell'Apple ID, scrivilo in «Invia codice»")
 _FORCE = {}   # container → ora dell'ultimo «ancora valido»: un secondo rinnovo entro 2 minuti chiede comunque un codice nuovo
 FORCE_S = 120
@@ -623,7 +667,7 @@ def ago(t):
     m = int((datetime.datetime.now() - t).total_seconds() // 60)
     return _("adesso") if m < 1 else _("{a0} min fa", a0=m) if m < 120 else _("{a0} h {a1} min fa", a0=m // 60, a1=f"{m % 60:02d}") if m < 2880 else _("{a0} giorni fa", a0=m // 1440)
 def container_logs(c, n=300):
-    rc, out, err = sh(f"docker logs --tail {int(n)} {c} 2>&1", 60)
+    rc, out, err = sh(["docker", "logs", "--tail", int(n), c], 60, merge=True)
     return [ANSI.sub("", l) for l in (out or err).splitlines()]
 def last_activity(c):
     for l in reversed(container_logs(c, 20)):
@@ -639,7 +683,7 @@ def drive_log_lines(c):
     if hit and now - hit[0] < 15: return hit[1]
     # 3.35.1: dopo la prima lettura (72 ore, ~250 ms) si chiedono a Docker solo le righe nuove dall'ultima volta
     inc = bool(hit and now - hit[0] < 3600)
-    rc, out, _ = sh(f"docker logs --since {int(hit[0]) - 2 if inc else '72h'} {c} 2>&1 | grep -E {json.dumps(DRIVE_PAT)}", 60)
+    rc, out, _ = sh_grep(["docker", "logs", "--since", int(hit[0]) - 2 if inc else "72h", c], DRIVE_PAT, 60)
     new = ANSI.sub("", out).splitlines()
     if inc and rc == 0:
         recent = set(hit[1][-300:]); lines = hit[1] + [l for l in new if l not in recent]
@@ -817,7 +861,7 @@ def photos_view(name, u):
              photos_host=mounts(info).get("/home/user/iCloud", ""), config_host=mounts(info).get("/config", ""), image=info["Config"]["Image"])
     if v["running"]:
         v["days"] = dexec(c, "cat /config/DAYS_REMAINING 2>/dev/null")[1]; v["auth"] = auth_running(c)
-        rc, last, _ = sh(f"docker logs --since 72h {c} 2>&1 | grep -E 'Downloaded /|Check successful|New files detected|Waiting for' | tail -1", 30); v["last"] = re.sub(r"^\S+ \S+ +\w+ +", "", ANSI.sub("", last))[:120]
+        rc, last, _ = sh_grep(["docker", "logs", "--since", "72h", c], "Downloaded /|Check successful|New files detected|Waiting for", 30); last = (last.splitlines() or [""])[-1]; v["last"] = re.sub(r"^\S+ \S+ +\w+ +", "", ANSI.sub("", last))[:120]
         v["activity"] = ago(last_activity(c))
     return v
 
@@ -831,9 +875,10 @@ def u_auth(name):
     c = cfg(); u = c["users"].get(name) or abort(404)
     if utype(u) == "iclouddrive":
         if not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
+        if not valid_apple(u["apple_id"]): flash(_("{a0}: l'Apple ID salvato non è valido, correggilo nelle impostazioni della persona", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
         force = d_force(u); d_start_auth(u["container"], u["apple_id"], force)
         st, out = d_auth_outcome(u["container"])
-        if st == "valid" and force: d_finish(u["container"]); sh(f"docker restart {u['container']}", 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
+        if st == "valid" and force: d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
         if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Riautentica"))); return redirect(url_for("account") + f"#acc-{name}")
         if st == "error": flash(_("{a0}: accesso Apple non riuscito ({a1})", a0=name, a1=out.replace("EXIT=", "")[-160:].strip())); return redirect(url_for("account") + f"#acc-{name}")
     else: start_auth(u["container"])
@@ -855,7 +900,7 @@ def u_code(name):
     (d_send_code if drive else send_code)(u["container"], code)
     if drive:
         time.sleep(20); rc, out, _ = dexec(u["container"], "cat /tmp/2fa.log 2>/dev/null | tail -3")
-        if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): d_finish(u["container"]); sh(f"docker restart {u['container']}", 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
+        if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
         else: flash(_("{a0}: esito non ancora confermato ({a1}) — ricontrolla tra poco o riprova «Riautentica»", a0=name, a1=out[-120:]))
         return redirect(url_for("account") + f"#acc-{name}")
     flash(_("Codice consegnato a {a0}: verifica tra ~30 s nei giorni rimanenti", a0=u['container'])); return redirect(url_for("account") + f"#acc-{name}")
@@ -863,7 +908,7 @@ def u_code(name):
 def u_power(name, action):
     """Azioni rapide sul container: avvia, ferma, riavvia (il riavvio fa partire subito un giro di sincronizzazione)."""
     if action not in ("start", "stop", "restart"): abort(404)
-    u = cfg()["users"].get(name) or abort(404); rc, out, err = sh(f"docker {action} {u['container']}", 120); _log_cache.pop(u["container"], None)
+    u = cfg()["users"].get(name) or abort(404); rc, out, err = sh(["docker", action, u["container"]], 120); _log_cache.pop(u["container"], None)
     done = {"start": _("{a0} avviato"), "stop": _("{a0} fermato"), "restart": _("{a0} riavviato: il giro di sincronizzazione riparte subito")}[action]
     flash(done.format(a0=u['container']) if rc == 0 else _("{a0}: docker {a1} non riuscito ({a2})", a0=u['container'], a1=action, a2=err[-200:]))
     back = request.form.get("back", ""); return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
@@ -951,17 +996,20 @@ def u_sync(name):
 def u_settings(name):
     c = cfg(); u = c["users"].get(name) or abort(404); f = request.form; info = inspect(u["container"]) or abort(404)
     if utype(u) == "iclouddrive":
+        new_apple = f.get("apple_id", "").strip()
+        if new_apple and not valid_apple(new_apple):   # 3.45.0: solo email o numero di telefono
+            flash(_("Apple ID non valido: scrivi l'indirizzo email (o il numero di telefono) dell'account Apple")); return redirect(url_for("account") + f"#acc-{name}")
         y = os.path.join(host_to_local(mounts(info).get("/config", "")), "config.yaml")
         if f.get("sync_interval", "").strip().isdigit(): yaml_set(y, "sync_interval", f["sync_interval"].strip())
         yaml_set(y, "remove_obsolete", "true" if f.get("remove_obsolete") == "on" else "false")
         u["label"] = f.get("label", u.get("label", name)).strip() or name; u["chat_id"] = f.get("telegram_chat_id", "").strip(); u["apple_id"] = f.get("apple_id", u.get("apple_id", "")).strip() or u.get("apple_id", ""); save(c)
-        sh(f"docker restart {u['container']}", 120); flash(_("{a0}: config.yaml aggiornato, container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
+        sh(["docker", "restart", u['container']], 120); flash(_("{a0}: config.yaml aggiornato, container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
     upd = {k: f.get(k, "").strip() for k in ("photo_library", "photo_album", "folder_structure", "telegram_chat_id", "notification_days")}
     upd = {k: v for k, v in upd.items() if v != "" or k in ("photo_album",)}
     write_conf(conf_path(info), upd)
     for k, v in upd.items(): tpl_set(u["container"], k, v)
     u["label"] = f.get("label", u.get("label", name)).strip() or name; u["chat_id"] = f.get("telegram_chat_id", "").strip(); save(c)
-    sh(f"docker restart {u['container']}", 120); flash(_("{a0}: impostazioni salvate (conf + template Unraid), container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
+    sh(["docker", "restart", u['container']], 120); flash(_("{a0}: impostazioni salvate (conf + template Unraid), container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
 @app.post("/u/<name>/delete")
 def u_delete(name):
     _admin_only()
@@ -1028,13 +1076,17 @@ def create_drive(c, f, name, short):
     apple = f.get("apple_id", "").strip(); chat = f.get("chat_id", "").strip()
     label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "", f.get("label", name)).strip(" .") or name
     if not name or not short or not apple or name in c["users"]: return False, _("Dati mancanti o nome già usato")
+    if not valid_apple(apple): return False, _("Apple ID non valido: scrivi l'indirizzo email (o il numero di telefono) dell'account Apple")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,40}", short) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}", name):
+        return False, _("Nome o nome breve non validi (lettere, numeri, . _ -)")
+    if chat and not re.fullmatch(r"-?\d{4,20}", chat): return False, _("Chat Telegram non valida")
     pp = person_paths(label, short); d = c.get("defaults", {}); uid, gid = int(d.get("user_id", 99)), int(d.get("group_id", 100))
     tz = os.environ.get("TZ") or d.get("tz") or "UTC"
     dest_host = (f.get("drive_dest", "") or pp["drive"]).strip().rstrip("/")
     photos = f.get("photos") == "on"; photos_host = (f.get("photos_dest", "") or pp["photos"]).strip().rstrip("/")
     ignore = [x.strip() for x in f.get("ignore", "").split(",") if x.strip()]
     cont = f"iclouddr-{short.lower()}"; host_appdata = pp["appdata"]
-    if inspect(shlex.quote(cont)): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
+    if inspect(cont): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
     # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM: note e promemoria in <persona>/iCloud, account collegati
     # nella cartella della persona.
     image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.15")
@@ -1059,10 +1111,12 @@ def create_drive(c, f, name, short):
                               photos_cfg=ICLOUDDR_TPL_PHOTOS.format(photos=X(photos_host)) if photos else "")
     try: open(tpl_path(cont), "w").write(tpl)
     except OSError as e: print(f"template Unraid di {cont} non scritto: {e}", flush=True)   # fuori da Unraid la cartella dei template può mancare
-    q = shlex.quote; photos_mount = f" -v {q(photos_host + ':/icloud/photos/personale/all')}" if photos else ""
-    rc, out, err = sh(f"docker run -d --name {cont} --restart unless-stopped --label net.unraid.docker.managed=dockerman -e PUID={uid} -e PGID={gid} -e TZ={q(tz)}"
-                      f" -e ENV_CONFIG_FILE_PATH=/config/config.yaml -v {q(host_appdata + ':/config')} -v {q(dest_host + ':/icloud/drive')}{photos_mount}"
-                      f" -v {q(pim_host + ':/icloud/pim')} -v {q(person_host + ':/icloud/persona')} -e PIM_ENABLED=1 --label net.unraid.docker.icon={icon} {q(image)}", 300)
+    photos_mount = ["-v", photos_host + ":/icloud/photos/personale/all"] if photos else []
+    rc, out, err = sh(["docker", "run", "-d", "--name", cont, "--restart", "unless-stopped", "--label", "net.unraid.docker.managed=dockerman",
+                       "-e", f"PUID={uid}", "-e", f"PGID={gid}", "-e", f"TZ={tz}", "-e", "ENV_CONFIG_FILE_PATH=/config/config.yaml",
+                       "-v", host_appdata + ":/config", "-v", dest_host + ":/icloud/drive", *photos_mount,
+                       "-v", pim_host + ":/icloud/pim", "-v", person_host + ":/icloud/persona", "-e", "PIM_ENABLED=1",
+                       "--label", f"net.unraid.docker.icon={icon}", image], 300)
     if rc != 0: return False, _("docker run fallito: {a0}", a0=err[-300:])
     c["users"][name] = {"type": "iclouddrive", "container": cont, "label": label, "chat_id": chat, "apple_id": apple}; c.setdefault("aliases", {})[short.lower() + "-drive"] = name; save(c)
     return True, _("{a0} creato. Manca il primo accesso Apple: dalla scheda della persona («Primo accesso Apple») oppure dal terminale di Unraid con docker exec -it {a1} accesso-apple. Poi #{a2} auth e #{a2} 123456 funzionano anche dal bot.", a0=cont, a1=cont, a2=name)
@@ -1086,7 +1140,7 @@ def ah_counters(c):
     o un filo di keep-alive non devono far sembrare vivo un giro appeso (visto il 5/11/2026: ~1 KB/s con il giro fermo da 2 h)."""
     import shlex
     cmd = "cat /proc/net/dev; for p in /proc/[0-9]*; do grep -qs src/main.py $p/cmdline && cat $p/stat; done"
-    rc, out, _ = sh(f"docker exec {c} sh -c {shlex.quote(cmd)}", 30)
+    rc, out, _ = dexec(c, cmd, 30)
     rx = next((int(l.split(":", 1)[1].split()[0]) for l in out.splitlines() if l.strip().startswith("eth0:")), None)
     cpu = 0; found = False
     for l in out.splitlines():
@@ -1129,7 +1183,7 @@ def ah_check(name, u, c):
             ah_log({"ts": now, "container": ct, "action": "gave_up", "reason": reason})
             if nset()["gave_up"]: notify(c, f"⚠️ {name}: {ct} si blocca di continuo ({len(recent)} riavvii automatici in 6 ore, ultimo motivo: {reason}). Per 6 ore non lo riavvio più in automatico: guarda iCloud Control (📜 Log).")
         return
-    rc, _, err = sh(f"docker restart {ct}", 120); _ah_samples.pop(ct, None); _log_cache.pop(ct, None)
+    rc, _, err = sh(["docker", "restart", ct], 120); _ah_samples.pop(ct, None); _log_cache.pop(ct, None)
     ah_log({"ts": now, "container": ct, "action": "restart", "reason": reason, "ok": rc == 0})
     print(f"autoheal: {ct} riavviato ({reason})" if rc == 0 else f"autoheal: {ct} riavvio fallito: {err[-200:]}", flush=True)
     if nset()["restart"]: notify(c, f"🔁 {name}: {ct} riavviato in automatico ({reason})." if rc == 0 else f"❌ {name}: riavvio automatico di {ct} non riuscito.")
@@ -1186,7 +1240,7 @@ def admin_logs():
     if src == "dashboard": ct = os.environ.get("HOSTNAME", "icloud-control")
     else: ct = (cfg()["users"].get(src) or abort(404))["container"]
     since = LOG_SINCE.get(a.get("since", "24h"), "24h"); n = min(max(int(a.get("n", "500") or 500), 50), 5000)
-    rc, out, err = sh(f"docker logs --since {since} --tail 200000 {shlex.quote(ct)} 2>&1", 90)
+    rc, out, err = sh(["docker", "logs", "--since", since, "--tail", "200000", ct], 90, merge=True)
     lines = [ANSI.sub("", l) for l in (out or err).splitlines()]
     lvl_f = a.get("level", ""); part = LOG_PARTS.get(a.get("part", "")); q = a.get("q", "").strip(); noise = a.get("noise") == "1"
     try: qre = re.compile(q, re.I) if q and a.get("regex") == "1" else None
@@ -1231,7 +1285,8 @@ def admin_profile_new():
     _admin_only(); f = request.form; name = f.get("name", "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,31}", name): flash(_("Nome profilo non valido (lettere minuscole, numeri, . _ -)"))
     elif f.get("new") and len(f["new"]) < 8: flash(_("La password deve avere almeno 8 caratteri"))
-    elif not accounts.add(name, "admin", f.get("new", "")): flash(_("Il profilo {a0} esiste già", a0=name))
+    elif f.get("role", "user") not in accounts.ROLES: abort(400)
+    elif not accounts.add(name, f.get("role", "user"), f.get("new", "")): flash(_("Il profilo {a0} esiste già", a0=name))   # 3.45.0 (M5): «Utente» se non si sceglie
     else: flash(_("Profilo {a0} creato", a0=name) if f.get("new") else _("Profilo {a0} creato: impostagli una password per farlo entrare", a0=name))
     return redirect(url_for("account") + "#amministrazione")
 @app.post("/admin/weatherkit")
@@ -2461,7 +2516,7 @@ def _du(paths):
     """Byte occupati da ogni percorso (du a priorità bassa); i percorsi che non esistono valgono 0."""
     paths = [p for p in paths if os.path.isdir(p)]
     if not paths: return {}
-    rc, out, _e = sh("nice -n 19 du -sb " + " ".join(shlex.quote(p) for p in paths) + " 2>/dev/null", 1800)
+    rc, out, _e = sh(["nice", "-n", "19", "du", "-sb", "--", *paths], 1800)
     res = {}
     for l in out.splitlines():
         n, _t, p = l.partition("\t")

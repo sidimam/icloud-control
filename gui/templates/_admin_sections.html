@@ -29,6 +29,7 @@
 {% endfor %}
 <details class="li col" style="display:block"><summary style="list-style:none;display:flex;align-items:center;gap:.7rem;cursor:pointer"><span class="badge b-green">{{ icon('plus', 17) }}</span><span class="k">{{ _('Nuovo profilo') }}</span><span class="v">{{ icon('chevron', 15, 'ic chev') }}</span></summary>
 <form method="post" action="/admin/profile/new" style="padding:.6rem 0;display:grid;gap:.5rem"><label class="f" for="np">{{ _('Nome (es. il nome breve del container iclouddr)') }}</label><input id="np" name="name" autocapitalize="none" required>
+<label class="f" for="npr">{{ _('Ruolo') }}</label><select id="npr" name="role">{% for k, l in roles.items() %}<option value="{{ k }}" {% if k == 'user' %}selected{% endif %}>{{ _(l) }}{% if k == 'user' %} — {{ _('vede solo il proprio container') }}{% endif %}</option>{% endfor %}</select>
 <label class="f" for="npw">{{ _('Password (facoltativa, almeno 8 caratteri)') }}</label><input id="npw" name="new" type="password" autocomplete="new-password" minlength="8"><div><button class="small">{{ _('Crea') }}</button></div></form></details>
 </div></details>
 

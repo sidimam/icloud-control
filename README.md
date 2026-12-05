@@ -653,6 +653,13 @@ restano in «Il mio profilo» → Amministrazione → Installazione; «Primo acc
 - Il primo avvio chiede il codice di installazione scritto nel log, così chi apre per primo la pagina non può prendersi l'installazione.
 - I comandi sono accettati solo dalle chat ammesse (procedura guidata o `ALLOWED_CHATS`).
 - Il codice 2FA transita in chiaro nella chat Telegram: è monouso e vale pochi minuti.
+- Dalla 3.45.0 nessun comando passa da una shell: GUI e bot chiamano `docker` con gli argomenti in lista, e l'Apple ID arriva a
+  `docker exec … sh -c` come `$1`, mai dentro il testo del comando. L'Apple ID si accetta solo se è un indirizzo email o un
+  numero di telefono (stessa regola in Python e in `bot.sh`), anche quando è già scritto in `config.json`.
+- Dalla 3.45.0, se `state/profiles.json` non si legge (rovinato, permessi) la GUI risponde 503 a ogni pagina tranne `/healthz`
+  e all'avvio non riscrive il file; se nessun profilo ha una password entra solo la procedura guidata di un'installazione
+  nuova, altrimenti 503 con l'indicazione di impostare `GUI_RESET_PASSWORD`. Un profilo nuovo è «Utente» se non si sceglie
+  il ruolo (prima era amministratore). Il token Telegram passa a curl dallo standard input (`-K -`), non dalla riga di comando.
 
 Licenza MIT.
 

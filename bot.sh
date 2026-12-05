@@ -33,7 +33,7 @@ load_cfg(){ C=(); T=(); A=(); U=()
 load_cfg
 log(){ echo "$(date '+%F %T') $*"; }
 NOISE="ObjectNotFoundException|Could not find document|File not found in iCloud Drive|not found on server\. Skipping"   # errori innocui ripetuti a ogni giro (come NOISE nella GUI)
-say(){ curl -s -X POST "$API/sendMessage" -d chat_id="$1" --data-urlencode text="${TELEGRAM_PREFIX:-ICLOUD:} $2" >/dev/null; }   # ogni risposta inizia con il mittente
+say(){ printf 'url = "%s"\n' "$API/sendMessage" | curl -s -K - -X POST -d chat_id="$1" --data-urlencode text="${TELEGRAM_PREFIX:-ICLOUD:} $2" >/dev/null; }   # 3.45.0: token non visibile con ps   # ogni risposta inizia con il mittente
 allowed(){ case ",${ALLOWED_CHATS}," in *",$1,"*) return 0;; *) return 1;; esac; }
 icon(){ [ "${T[$1]}" = iclouddrive ] && echo "📁" || echo "📷"; }
 # ---- icloudpd (foto)
@@ -50,7 +50,10 @@ d_start(){ # $1 container $2 apple id [$3=forza] — il codice arriva da una FIF
   # 3.35.4: «forza» accede in /config/session_new (Apple chiede sempre il codice); la sessione buona resta in uso fino al codice accettato (d_finish)
   local SD=/config/session_data PREP="rm -rf /config/session_new;"
   [ "$3" = forza ] && { SD=/config/session_new; PREP="$PREP mkdir -p $SD; chown abc:users $SD;"; }
-  docker exec "$1" sh -c "$PREP rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username=$2 --session-directory=$SD <&3 >/tmp/2fa.log 2>&1; echo EXIT=\$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' >/dev/null 2>&1 &"; }
+  # 3.45.0 (C1): Apple ID controllato e passato come argomento ($1 dentro il container), mai dentro il testo del comando
+  valid_apple "$2" || { log "Apple ID non valido per $1: accesso non avviato"; return 1; }
+  docker exec "$1" sh -c "$PREP"' rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c '"'"'exec 3<>/tmp/2fa.fifo; su-exec abc icloud --username="$1" --session-directory="$2" <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo'"'"' sh "$1" "$2" >/dev/null 2>&1 &' sh "$2" "$SD"; }
+valid_apple(){ [ ${#1} -le 254 ] && [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$ || "$1" =~ ^\+?[0-9]{6,15}$ ]]; }
 d_finish(){ docker exec "$1" sh -c 'N=/config/session_new; ls $N/* >/dev/null 2>&1 || exit 0; rm -rf /config/session_data.bak; cp -a /config/session_data /config/session_data.bak; cp -p $N/* /config/session_data/; chown -R abc:users /config/session_data; rm -rf $N'; }
 d_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' > /tmp/2fa.fifo"; }
 d_days(){ # giorni alla scadenza del cookie di fiducia Apple (X-APPLE-WEBAUTH-HSA-TRUST, ~90 gg; l'app lo rinnova da sola finche' la sessione vive)
@@ -75,7 +78,7 @@ while true; do
   if [ "$TELEGRAM_TOKEN" != "$LAST_TOKEN" ]; then echo 0 > "$OFF"; LAST_TOKEN=$TELEGRAM_TOKEN; log "token del bot cambiato"; fi
   [ -n "$TELEGRAM_TOKEN" ] || { sleep 30; continue; }
   OFFSET=$(( $(cat "$OFF") + 1 ))
-  R=$(curl -s --max-time 70 "$API/getUpdates" -d offset="$OFFSET" -d timeout=50 -d allowed_updates='["message"]') || { sleep 5; continue; }
+  R=$(printf 'url = "%s"\n' "$API/getUpdates" | curl -s --max-time 70 -K - -d offset="$OFFSET" -d timeout=50 -d allowed_updates='["message"]') || { sleep 5; continue; }
   echo "$R" | jq -e '.ok' >/dev/null 2>&1 || { log "risposta non valida: ${R:0:120}"; sleep 10; continue; }
   while IFS=$'\t' read -r UPD CHAT TEXT FROM; do
     [ -z "$UPD" ] && continue
@@ -95,6 +98,7 @@ while true; do
           if [ "${T[$N]}" = iclouddrive ]; then dd=$(days "$N"); [ -n "$dd" ] && [ "$dd" -le 14 ] && FORZA=forza; fi   # 3.35.6: a ≤ 14 giorni subito il codice
           if running "$N"; then say "$CHAT" "⏳ $I $N: autenticazione già in corso, aspetto il codice (#$N 123456)."; continue; fi
           [ "${T[$N]}" = iclouddrive ] && [ -z "${A[$N]}" ] && { say "$CHAT" "⚠️ $N: manca l'Apple ID in config.json (campo apple_id)."; continue; }
+          [ "${T[$N]}" = iclouddrive ] && ! valid_apple "${A[$N]}" && { say "$CHAT" "⚠️ $N: l'Apple ID salvato non è valido, correggilo in iCloud Control."; continue; }
           start_auth "$N" "$FORZA"; log "$FROM avvia auth${FORZA:+ forzata} su $CT"
           if [ "${T[$N]}" = iclouddrive ]; then
             case "$(d_outcome "$CT")" in
