@@ -40,7 +40,38 @@ app.secret_key = _secret()
 # 3.36.2: cookie con un nome suo. I cookie non distinguono la porta: con il nome di Flask («session») ogni altra app sullo
 # stesso indirizzo (es. il Raccoglitore su :8592, che lo usa per i messaggi) sovrascriveva la sessione e si usciva da soli.
 app.config.update(SESSION_COOKIE_NAME="icloudcontrol_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                  PERMANENT_SESSION_LIFETIME=datetime.timedelta(days=30))
+                  PERMANENT_SESSION_LIFETIME=datetime.timedelta(days=30), CSRF_PROTEZIONE=True)
+# ---- 3.48.0: CSRF e header di sicurezza (punti dell'audit del 5/12/2026) -----------------------------------------------
+# CSRF: ogni richiesta che cambia qualcosa (POST, PUT, PATCH, DELETE) e porta Origin o Referer deve venire da questo stesso
+# indirizzo (pubblico dietro Cloudflare o di casa): i browser mandano sempre Origin in un POST, quindi un modulo o un fetch
+# partito da un altro sito riceve 403 prima di toccare qualunque cosa. Senza né Origin né Referer non è un browser (curl,
+# script) e non ha il cookie di nessuno. Origin «null» (iframe isolati, redirect fra siti) si rifiuta. Insieme a
+# SameSite=Lax. L'app iPhone (/api/bridge) e Wallet (/v1) non passano da qui: sono app WSGI montate davanti a Flask.
+UNSAFE = frozenset(("POST", "PUT", "PATCH", "DELETE"))
+def origin_ok(origin, referer, host):
+    src = origin or referer
+    if not src: return True
+    if src.strip().lower() == "null": return False
+    try: netloc = urllib.parse.urlsplit(src).netloc.lower()
+    except ValueError: return False
+    return bool(netloc) and netloc == (host or "").lower()
+@app.before_request
+def csrf_origine():
+    if request.method in UNSAFE and not origin_ok(request.headers.get("Origin"), request.headers.get("Referer"), request.host):
+        print(f"sicurezza: richiesta da un altro sito rifiutata ({request.method} {request.path}, Origin {request.headers.get('Origin') or '-'}, ip {_ip()})", flush=True)
+        return Response(_("Richiesta rifiutata: non arriva da una pagina di iCloud Control."), 403, mimetype="text/plain")
+    return None
+@app.after_request
+def header_sicurezza(r):
+    """Su ogni risposta: niente incorniciamento da altri siti (le anteprime di PDF e mail sono cornici di iCloud Control
+    stesso: SAMEORIGIN), niente tipo dei file indovinato, indirizzi interni non mandati ai siti esterni."""
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    r.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    csp = r.headers.get("Content-Security-Policy", "")
+    if "frame-ancestors" not in csp:
+        r.headers["Content-Security-Policy"] = (csp.rstrip("; ") + "; " if csp else "") + "frame-ancestors 'self'"
+    return r
 FAILS = {}   # ip -> [orari dei tentativi falliti]: oltre 10 in 10 minuti l'ip aspetta
 def me(): return session.get("user") if session.get("user") and accounts.get(session["user"]) else None
 def _ip(): return request.headers.get("CF-Connecting-IP") or request.remote_addr

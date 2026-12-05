@@ -52,7 +52,7 @@ def _icloud_control(f):
                   "Presenti in ogni risposta." if hdr_ok else "Le pagine non dicono al browser di non incorniciarle né di non indovinare il tipo dei file.",
                   "" if hdr_ok else "Punto dell'audit ancora da fare (CSRF e header): si propone a parte."))
     out.append(_c(A, "csrf", "Protezione dalle pagine esterne (CSRF)", OK if f.get("csrf") else WARN, 2,
-                  "Ogni modifica richiede un token della pagina." if f.get("csrf") else
+                  "Ogni modifica deve arrivare da una pagina di iCloud Control (controllo dell'origine), oltre a SameSite=Lax." if f.get("csrf") else
                   "Una pagina esterna aperta da un browser già entrato potrebbe inviare un modulo; SameSite=Lax ne blocca la maggior parte.",
                   "" if f.get("csrf") else "Punto dell'audit ancora da fare (CSRF e header): si propone a parte."))
     out.append(_c(A, "server", "Server web di produzione", WARN if f.get("dev_server") else OK, 1,

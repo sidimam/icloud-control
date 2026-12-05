@@ -5,6 +5,21 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.48.0: protezione CSRF e header di sicurezza** (Simone: «CSRF non è corretto come anche gli header di sicurezza anti
+  incorniciamento nosniff», proposta approvata con «Sì, procedi»). Punti dell'audit del 5/12 rimasti aperti.
+  - `gui/app.py`: `csrf_origine()` (before_request) rifiuta con 403 ogni POST/PUT/PATCH/DELETE il cui `Origin` (o, se manca,
+    `Referer`) non ha lo stesso host:porta della richiesta, e `Origin: null`; senza né Origin né Referer passa (non è un
+    browser e non ha il cookie di nessuno). Scelto il controllo dell'origine invece di un token nei 105 moduli e nei fetch:
+    copre tutto senza toccare le pagine. `CSRF_PROTEZIONE=True` per il livello di sicurezza.
+  - `header_sicurezza()` (after_request): `X-Frame-Options: SAMEORIGIN` e `frame-ancestors 'self'` (aggiunto anche alle CSP
+    già presenti delle anteprime), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+    SAMEORIGIN e non DENY: le anteprime di PDF e mail sono cornici di iCloud Control stesso.
+  - `gui/posture.py`: testo del controllo CSRF; `gui/i18n_en.py`: messaggio del 403.
+  - App iPhone (`/api/bridge`) e Wallet (`/v1`) sono app WSGI montate davanti a Flask: non passano dal controllo.
+  - Prove: `test_csrf_origine_e_header` (altro sito, `null`, Referer esterno, host simile, porta diversa → 403; stesso
+    indirizzo pubblico, IP di casa con porta, nessuna intestazione → OK; header presenti); suite nell'immagine OK tranne
+    `test_sync` (già noto); prova end-to-end su Unraid con copia dello stato: controlli «header» e «csrf» ok (91, alto),
+    POST da altro sito 403, moduli e fetch JSON dallo stesso indirizzo OK, tutte le pagine 200.
 - **3.47.4: iclouddr 0.4.2 come immagine attesa.** `ICLOUDDR_DEFAULT_IMAGE` (container nuovi e controllo «Immagine
   aggiornata» del livello di sicurezza) passa a `ghcr.io/sidimam/iclouddr:0.4.2`, la versione che legge calendari e contatti
   di Gmail con le API in sola lettura (CalDAV/CardDAV di Google vogliono la scrittura). I 4 container iclouddr sono già su

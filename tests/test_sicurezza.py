@@ -154,6 +154,31 @@ class TestProfili(unittest.TestCase):
         self.assertIn("Limited Use", c.get("/privacy").get_data(as_text=True))
         self.assertEqual(c.get("/account").status_code, 302)
 
+    def test_csrf_origine_e_header(self):
+        """3.48.0: un POST con la sessione deve venire da questo indirizzo; header di sicurezza su ogni risposta."""
+        A = self.A
+        json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}}}, open(A.accounts.FILE, "w"))
+        c = A.app.test_client()
+        with c.session_transaction() as s:
+            s.update(user="admin", login_ts=__import__("time").time(), seen_ts=__import__("time").time())
+        host = "icloud.example.com"
+        dati = {"lang": "en", "back": "/privacy"}
+        for hdr in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Referer": "https://evil.example/pagina"},
+                    {"Origin": "https://icloud.example.com.evil.example"}, {"Origin": "http://icloud.example.com:8080"}):
+            r = c.post("/prefs", data=dati, headers=hdr, base_url="https://" + host)
+            self.assertEqual(r.status_code, 403, hdr)
+        for hdr in ({"Origin": "https://icloud.example.com"}, {"Referer": "https://icloud.example.com/account"}, {}):
+            r = c.post("/prefs", data=dati, headers=hdr, base_url="https://" + host)
+            self.assertEqual(r.status_code, 302, hdr)
+        r = c.post("/prefs", data=dati, headers={"Origin": "http://192.168.0.100:8787"}, base_url="http://192.168.0.100:8787")
+        self.assertEqual(r.status_code, 302)   # in casa, indirizzo IP con la porta
+        self.assertEqual(c.get("/privacy", headers={"Origin": "https://evil.example"}).status_code, 200)   # le letture passano
+        r = c.get("/privacy")
+        self.assertEqual(r.headers["X-Frame-Options"], "SAMEORIGIN"); self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("frame-ancestors 'self'", r.headers["Content-Security-Policy"])
+        self.assertTrue(A.app.config["CSRF_PROTEZIONE"])
+        self.assertFalse(A.origin_ok("https://a.example", None, "b.example")); self.assertTrue(A.origin_ok(None, None, "b.example"))
+
     def test_profilo_nuovo_utente(self):
         acc = self.A.accounts
         json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}}}, open(acc.FILE, "w"))

@@ -1438,4 +1438,6 @@ EN = {
     'Questo è un segreto di Google (comincia con GOCSPX-): va nel blocco Google': 'This is a Google secret (it starts with GOCSPX-): it goes in the Google block',
     'Hai incollato il «Secret ID»: serve la colonna «Value» del segreto (Certificates & secrets)': 'You pasted the "Secret ID": the secret\'s "Value" column is needed (Certificates & secrets)',
     'Collegato di nuovo: in attesa del primo giro. Gli errori di prima non contano più.': 'Linked again: waiting for the first run. Earlier errors no longer count.',
+    # 3.48.0: CSRF
+    'Richiesta rifiutata: non arriva da una pagina di iCloud Control.': 'Request refused: it does not come from an iCloud Control page.',
 }

@@ -614,6 +614,10 @@ Stanno in `/app/state/profiles.json` (permessi 600): hash scrypt della password,
   password dell'admin e gli spegne il 2FA. Poi svuota la variabile, altrimenti lo rifà a ogni riavvio (la GUI lo segnala).
 - Sessione firmata con chiave persistente (`/app/state/gui_secret`), «Ricordami» 30 giorni, cookie `icloudcontrol_session` `HttpOnly` e `SameSite=Lax`,
   10 tentativi falliti in 10 minuti per IP (password e codice 2FA insieme), `/healthz` libero per i monitor.
+- Dalla 3.48.0: ogni POST/PUT/PATCH/DELETE con `Origin` o `Referer` deve arrivare dallo stesso indirizzo della pagina
+  (pubblico o di casa), altrimenti 403 e riga «sicurezza: richiesta da un altro sito rifiutata» nel log (CSRF); `Origin: null`
+  rifiutato. Su ogni risposta `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. App iPhone e Wallet non cambiano.
 
 ## Installazione da zero (dalla 3.33)
 
