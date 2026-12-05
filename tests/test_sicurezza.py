@@ -149,6 +149,7 @@ class TestProfili(unittest.TestCase):
         c = self.A.app.test_client()
         r = c.get("/privacy"); self.assertEqual(r.status_code, 200)
         self.assertIn("Uso limitato", r.get_data(as_text=True))
+        self.assertNotIn("Profilo e amministrazione", r.get_data(as_text=True))   # 3.47.2: niente menu senza login
         r = c.post("/prefs", data={"lang": "en", "back": "/privacy"}); self.assertTrue(r.headers["Location"].endswith("/privacy"))
         self.assertIn("Limited Use", c.get("/privacy").get_data(as_text=True))
         self.assertEqual(c.get("/account").status_code, 302)

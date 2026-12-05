@@ -5,6 +5,9 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.47.2: `/privacy` senza il menu per chi non è entrato.** In produzione la 3.47.1 mostrava a un visitatore anonimo la
+  barra con Riepilogo, Files… (i link portavano al login, nessun dato) e caricava `_cleanup.html`. `base.html`: `privacy`
+  come `login`/`recover`. Prova: `test_privacy_pubblica` controlla anche che il menu non ci sia; suite nell'immagine.
 - **3.47.1: informativa sulla privacy pubblica in `/privacy`** (Simone: «si aggiungi la pagina di privacy»). Google non
   lascia pubblicare l'app OAuth «In produzione» senza home page e link alle norme sulla privacy, su un dominio autorizzato.
   Nuovo `gui/templates/privacy.html` e route `privacy` in `LOGIN_FREE`: testo fisso, nessun dato dell'installazione (né
