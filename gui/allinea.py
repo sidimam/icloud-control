@@ -39,7 +39,13 @@ PIM_SCOPES = ("note", "promemoria", "calendario", "contatti")
 QDIR = ".cancellati-da-icloud"
 TRASH_DIR = ".cestino-icloud"
 RESTORED_DIR = "Ripristinati"
-DEFAULTS = {"retention_days": 30, "soglia_n": 20, "soglia_pct": 2}
+DEFAULTS = {"retention_days": 30, "soglia_n": 20, "soglia_pct": 2, "avvisi": "giorno"}
+# 3.47.0: avvisi delle novità pronte per «Allinea» come riepilogo, non a ogni giro (Simone: «troppi messaggi su telegram per il
+# confronto»). Prima partiva un messaggio ogni volta che il numero di pronti saliva rispetto a 10 minuti prima: un elenco
+# incompleto lo faceva scendere e risalire, e gli stessi elementi venivano annunciati di nuovo.
+AVVISI = {"giorno": 86400, "settimana": 7 * 86400, "mai": None}
+AVVISI_ORA = 9           # il riepilogo parte dalle 9 in poi (le ore silenziose di notify valgono comunque)
+ANNUNCI_GIORNI = 60      # un elemento già annunciato non si riannuncia per 60 giorni, anche se sparisce e ricompare
 PLAN_TTL = 1800
 DROP_RATIO = 0.7
 
@@ -92,6 +98,8 @@ class Store:
             create index if not exists trash_state on trash(state, person, scope);
             create table if not exists keep(person text, scope text, path text, "when" real, primary key(person, scope, path));
             create table if not exists jobs(id text primary key, "when" real, who text, kind text, person text, scope text, n int, detail text);
+            create table if not exists annunci(person text, scope text, path text, "when" real, primary key(person, scope, path));
+            create table if not exists meta(k text primary key, v text);
             """)
 
     def c(self):
@@ -167,6 +175,8 @@ class Engine:
         v["retention_days"] = clamp_days(v["retention_days"])
         v["soglia_n"] = max(1, int(v.get("soglia_n") or DEFAULTS["soglia_n"]))
         v["soglia_pct"] = max(0.1, float(v.get("soglia_pct") or DEFAULTS["soglia_pct"]))
+        if v.get("avvisi") not in AVVISI:
+            v["avvisi"] = DEFAULTS["avvisi"]
         return v
 
     def _keep(self, person, scope):
@@ -384,7 +394,7 @@ class Engine:
 
     def compare(self, persons=None):
         """Riepilogo per persona e ambito, con i totali. Senza elenchi degli elementi (vedi items())."""
-        out, grand = [], _new_counts()
+        out, grand, ready = [], _new_counts(), {}
         for p in persons or self.ctx.persons():
             scopes, tot = [], _new_counts()
             for key, (label, color, icon) in SCOPES.items():
@@ -398,11 +408,54 @@ class Engine:
                     continue
                 summ, subs, _items = r
                 _add(tot, summ)
+                ready[(p, key)] = {x["path"] for x in _items.get("solo_nas", []) if x.get("pronto")}
                 scopes.append({"key": key, "label": label, "color": color, "icon": icon, **summ,
                                "sotto": [{"key": k, **v} for k, v in sorted(subs.items(), key=lambda kv: (-kv[1]["solo_nas"], kv[0].lower()))]})
             _add(grand, tot)
             out.append({"persona": p, "ambiti": scopes, "totale": tot})
-        return {"persone": out, "totale": grand, "quando": time.time()}
+        # "_pronti": quali elementi sono pronti, per il riepilogo degli avvisi (digest); non esce mai dalle API
+        return {"persone": out, "totale": grand, "quando": time.time(), "_pronti": ready}
+
+    # -- riepilogo delle novità (3.47.0)
+    def _meta(self, k, v=None):
+        with self.s.c() as c:
+            if v is not None:
+                c.execute("insert or replace into meta values(?,?)", (k, str(v)))
+                return v
+            r = c.execute("select v from meta where k=?", (k,)).fetchone()
+            return r["v"] if r else None
+
+    def digest(self, v, now=None):
+        """Testo del riepilogo delle novità pronte per «Allinea a iCloud», o None se non è il momento o non c'è niente di nuovo.
+        Al più uno al giorno (o alla settimana, o mai: impostazione «avvisi»), dalle AVVISI_ORA in poi, e solo con elementi
+        mai annunciati negli ultimi ANNUNCI_GIORNI giorni. Alla prima chiamata segna come già annunciati i pronti di adesso
+        senza mandare niente (gli avvisi di prima li avevano già detti)."""
+        now = now or time.time()
+        ready = v.get("_pronti") or {}
+        every = AVVISI.get(self.settings()["avvisi"])
+        last = self._meta("avvisi_ultimo")
+        with self.s.c() as c:
+            c.execute('delete from annunci where "when" < ?', (now - ANNUNCI_GIORNI * 86400,))
+            seen = {(r["person"], r["scope"], r["path"]) for r in c.execute("select person, scope, path from annunci")}
+        new = {k: sorted(x for x in paths if (k[0], k[1], x) not in seen) for k, paths in ready.items()}
+        new = {k: xs for k, xs in new.items() if xs}
+        def mark():
+            with self.s.c() as c:
+                c.executemany("insert or replace into annunci values(?,?,?,?)",
+                              [(p, sc, x, now) for (p, sc), xs in new.items() for x in xs])
+        if last is None:
+            mark(); self._meta("avvisi_ultimo", now)
+            return None
+        # un'ora di tolleranza: il riepilogo quotidiano non slitta in avanti di 10 minuti ogni giorno
+        if not every or not new or now - float(last) < every - 3600 or time.localtime(now).tm_hour < AVVISI_ORA:
+            return None
+        mark(); self._meta("avvisi_ultimo", now)
+        tot = sum(len(xs) for xs in ready.values())
+        lines = [f"• {p} · {SCOPES.get(sc, (sc,))[0]}: {len(xs)} nuovi" for (p, sc), xs in sorted(new.items())]
+        quando = "domani" if every == 86400 else "fra una settimana"
+        return ("☁️ Confronto con iCloud: novità pronte per «Allinea a iCloud»\n" + "\n".join(lines)
+                + f"\nIn tutto, pronti da decidere: {tot}. Niente viene spostato da solo: decidi tu da iCloud Control › Confronto."
+                + f"\nProssimo riepilogo al più presto {quando} (Confronto › Impostazioni › Avvisi).")
 
     def items(self, person, scope, which="solo_nas", sub=None, offset=0, limit=200):
         r = self.scope_data(person, scope)

@@ -15,6 +15,16 @@
   }
   load(false);
 })();</script>
+{% if sec %}{% set lv = {'alto': ('ok', _('Alto')), 'medio': ('warn', _('Medio')), 'basso': ('bad', _('Basso'))}[sec.livello] %}
+<details class="grp" data-k="adm-sec" id="sicurezza" open><summary>{{ icon('shield', 15) }}{{ _('Livello di sicurezza') }} <span class="tag {{ lv[0] }}" style="text-transform:none">{{ lv[1] }} · {{ sec.punteggio }}/100</span>{{ icon('chevron', 15, 'ic chev') }}</summary>
+<div class="list"><div class="li col" style="display:grid;gap:.5rem">
+<div class="row" style="justify-content:space-between;align-items:center"><span class="f">{{ _('iCloud Control, iclouddr e app iPhone') }}</span>{{ info(_("Un punteggio da 0 a 100 calcolato ogni volta da controlli sullo stato vero dell'impianto: profili e accessi, intestazioni delle risposte, permessi dei file con password e token, container iclouddr (porte, versione), dispositivi collegati. Ogni controllo pesa da 1 a 3: a posto vale tutto, «attenzione» metà, «rischio» niente. Livello alto da 90, medio da 65; un rischio grave porta sempre a basso. Tocca la (i) di ogni riga per il dettaglio e cosa fare."), _('Livello di sicurezza')) }}</div>
+<div role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ sec.punteggio }}" aria-label="{{ _('Livello di sicurezza') }}" style="height:8px;border-radius:4px;background:var(--fill);overflow:hidden"><div style="height:100%;width:{{ sec.punteggio }}%;background:var(--{{ lv[0] }})"></div></div>
+<span class="mut" style="font-size:13px">{{ _('{a0} a posto · {a1} da migliorare · {a2} a rischio', a0=sec.conteggi.ok, a1=sec.conteggi.attenzione, a2=sec.conteggi.rischio) }}</span></div>
+{% for area in ('iCloud Control', 'iclouddr', 'App iPhone') %}<div class="li" style="font-weight:600;padding-bottom:.1rem">{{ _(area) }} <span class="mut" style="font-weight:400">· {{ sec.aree[area] }}/100</span></div>
+{% for c in sec.controlli if c.area == area %}<div class="li" style="gap:.6rem"><span aria-hidden="true" style="color:var(--{{ {'ok': 'ok', 'attenzione': 'warn', 'rischio': 'bad'}[c.stato] }})">{{ icon('check' if c.stato == 'ok' else 'warn', 16) }}</span>
+<span class="k" style="flex:1">{{ _(c.titolo) }}<span class="sr-only"> — {{ _(c.stato) }}</span></span>{{ info(_(c.dettaglio) + ("\n\n" + _("Cosa fare: ") + _(c.rimedio) if c.rimedio else ""), _(c.titolo)) }}</div>{% endfor %}{% endfor %}
+</div></details>{% endif %}
 <details class="grp" data-k="adm-profiles" open><summary>{{ icon('users', 15) }}{{ _('Profili') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
 {% for r in rows %}<details class="li col" style="display:block"><summary style="list-style:none;display:flex;align-items:center;gap:.7rem;cursor:pointer">
 <span class="badge {{ 'b-blue' if r.name == 'admin' else 'b-gray' }}">{{ icon('person', 17) }}</span>

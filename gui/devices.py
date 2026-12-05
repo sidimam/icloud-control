@@ -1373,11 +1373,23 @@ def al_impostazioni():
                 v["soglia_n"] = max(1, min(100000, int(d["soglia_n"])))
             if "soglia_pct" in d:
                 v["soglia_pct"] = max(0.1, min(100.0, float(d["soglia_pct"])))
+            if "avvisi" in d:
+                if d["avvisi"] not in A.AL.AVVISI:
+                    abort(400)
+                v["avvisi"] = d["avvisi"]
         except (TypeError, ValueError):
             abort(400)
         A.al_save_settings(v)
         audit("allinea-impostazioni", True, json.dumps(v, ensure_ascii=False), request.dev)
     return jsonify(ok=True, admin=is_admin(request.dev["profile"]), **A.AL_ENGINE.settings())
+
+
+@api.route("/v1/sicurezza")
+def sicurezza():
+    """3.47.0: livello di sicurezza dell'impianto (vedi posture.py), lo stesso della pagina di amministrazione. Solo admin."""
+    if not is_admin(request.dev["profile"]):
+        abort(403)
+    return jsonify(A.posture())
 
 
 # ---------------------------------------------------------------------------------------------------- pagine della GUI

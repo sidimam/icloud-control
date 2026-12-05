@@ -253,5 +253,54 @@ class Scadenze(Base):
         self.assertEqual(AL.clamp_days(0), 1); self.assertEqual(AL.clamp_days(999), 180); self.assertEqual(AL.clamp_days("7"), 7)
 
 
+class Riepilogo(Base):
+    """3.47.0: le novità pronte per «Allinea» arrivano come riepilogo, al più uno al giorno, ogni elemento una volta sola."""
+    def at(self, day, hour):
+        return time.mktime((2026, 12, day, hour, 0, 0, 0, 0, -1))
+
+    def test_prima_volta_niente_poi_uno_al_giorno(self):
+        v = self.eng.compare()
+        self.assertIsNone(self.eng.digest(v, self.at(5, 10)))          # niente pronto: segna solo il momento
+        self.two_rounds([self.a, self.c])                                  # b diventa pronto
+        v = self.eng.compare()
+        self.assertIsNone(self.eng.digest(v, self.at(5, 12)))          # stesso giorno: niente
+        self.assertIsNone(self.eng.digest(v, self.at(6, 8)))           # giorno dopo ma prima delle 9
+        txt = self.eng.digest(v, self.at(6, 9))
+        self.assertIn("Simone · iCloud Drive: 1 nuovi", txt); self.assertIn("Niente viene spostato da solo", txt)
+        self.assertIsNone(self.eng.digest(v, self.at(7, 10)))          # già annunciato: niente il giorno dopo
+
+    def test_gia_pronti_al_primo_avvio_non_si_annunciano(self):
+        self.two_rounds([self.a, self.c])
+        v = self.eng.compare()
+        self.assertIsNone(self.eng.digest(v, self.at(5, 10)))
+        self.assertIsNone(self.eng.digest(v, self.at(6, 10)))
+
+    def test_sparito_e_ricomparso_non_si_riannuncia(self):
+        self.eng.digest(self.eng.compare(), self.at(1, 10))
+        self.two_rounds([self.a, self.c])
+        self.assertIsNotNone(self.eng.digest(self.eng.compare(), self.at(2, 10)))
+        vuoto = {"_pronti": {}}                                          # elenco non affidabile: nessun pronto
+        self.assertIsNone(self.eng.digest(vuoto, self.at(3, 10)))
+        self.assertIsNone(self.eng.digest(self.eng.compare(), self.at(4, 10)))
+
+    def test_mai_e_settimana(self):
+        self.eng.digest(self.eng.compare(), self.at(1, 10))
+        self.two_rounds([self.a, self.c])
+        v = self.eng.compare()
+        self.ctx.sett = {"avvisi": "mai"}
+        self.assertIsNone(self.eng.digest(v, self.at(9, 10)))
+        self.ctx.sett = {"avvisi": "settimana"}
+        self.assertIsNone(self.eng.digest(v, self.at(5, 10)))
+        self.assertIn("fra una settimana", self.eng.digest(v, self.at(8, 10)))
+        self.ctx.sett = {"avvisi": "ogni minuto"}                        # valore non valido → ogni giorno
+        self.assertEqual(self.eng.settings()["avvisi"], "giorno")
+
+    def test_i_pronti_non_escono_dalle_api(self):
+        self.two_rounds([self.a, self.c])
+        v = self.eng.compare()
+        self.assertIn(("Simone", "drive"), v["_pronti"])
+        json.dumps({k: v[k] for k in ("persone", "totale", "quando")})   # ciò che va in JSON resta serializzabile
+
+
 if __name__ == "__main__":
     unittest.main()

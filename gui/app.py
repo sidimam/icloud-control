@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """iCloud Control (ex icloud-dispatcher) GUI: utenti = container iCloud (foto: boredazfcuk/icloudpd; iCloud Drive: mandarons/icloud-drive), chat Telegram, cosa scaricare, rinnovo 2FA."""
-import copy, json, os, re, secrets, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
+import copy, json, os, re, secrets, sys, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
@@ -937,6 +937,7 @@ def u_logs_txt(name):
 # Il file /config/pim-accounts.json del container iclouddr (600, utente abc 99:100) contiene anche le password per app:
 # la GUI non le mostra mai, le sostituisce solo se ne viene scritta una nuova.
 ACC_TYPES = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook", "other": "Altro (IMAP)"}
+ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.1"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
 ACC_FOLDERS = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook"}   # cartella fissa per servizio (3.8.3)
 def acc_folder(a): return a.get("folder") or ACC_FOLDERS.get(a.get("type")) or a.get("label") or "Account"
 def _acc_path(u):
@@ -1251,7 +1252,7 @@ def create_drive(c, f, name, short):
     if inspect(cont): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
     # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM: note e promemoria in <persona>/iCloud, account collegati
     # nella cartella della persona.
-    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.4.0")
+    image = os.environ.get("ICLOUDDR_IMAGE", ICLOUDDR_DEFAULT_IMAGE)
     person_host = pp["person"]; pim_host = pp["pim"]
     for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
         if not h.startswith("/") or not reachable(h):
@@ -1386,7 +1387,9 @@ def _admin_ctx():
     immich["on"] = any(k for _p, _a, k in immich["libs"]); immich["n"] = sum(1 for _p, _a, k in immich["libs"] if k)
     log_srcs = [("dashboard", "iCloud Control")] + [(n, f"{u.get('label', n)} · {u['container']}") for n, u in cfg()["users"].items()]
     wk = {**WK.conf(), "ready": WK.ready(_team_id()), "team": _team_id(), "key": os.path.exists(WK.KEY)}
-    return dict(oauth=OL.view(), oauth_host=request.host, wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
+    try: sec = posture()
+    except Exception as e: sec = None; print(f"sicurezza: {type(e).__name__}: {e}", flush=True)
+    return dict(sec=sec, oauth=OL.view(), oauth_host=request.host, wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
                            idx=idx, idx_last=ago(datetime.datetime.fromtimestamp(last)) if last else "", idx_errs=errs, idx_db=os.path.getsize(SI.DB) if os.path.exists(SI.DB) else 0, fmt_size=_fmt_size)
 @app.route("/admin")
 def admin():
@@ -3095,6 +3098,49 @@ def _agg_after_change(resp):
     # 3.35.1: una modifica fatta dalla GUI (cancellare, spostare, sistemare…) rende vecchi i conteggi in memoria (SI.agg)
     if request.method == "POST" and session.get("user") and not request.path.startswith("/api/"): SI.agg_clear()
     return resp
+# ---- Livello di sicurezza dell'impianto (3.47.0): logica in posture.py, qui solo i fatti veri
+import posture as PO
+def _mode(p):
+    try: return os.stat(p).st_mode & 0o777
+    except OSError: return None
+def posture_facts():
+    """Fatti per posture.valuta(): letti dallo stato vero (profili, risposta di prova, file, docker inspect), mai scritti a mano."""
+    ps = {n: {"role": p.get("role"), "pw": bool(p.get("pw")), "totp_on": bool(p.get("totp_on")), "oidc": bool(p.get("oidc_sub"))}
+          for n, p in accounts.profiles().items()}
+    try: sh("true"); shell_free = False
+    except TypeError: shell_free = True
+    hdr = {}
+    if has_request_context():   # una risposta finta passa dagli stessi after_request delle pagine vere
+        r = app.process_response(app.make_response(("", 204)))
+        csp = r.headers.get("Content-Security-Policy", "")
+        hdr = {"frame": bool(r.headers.get("X-Frame-Options") or "frame-ancestors" in csp), "nosniff": r.headers.get("X-Content-Type-Options") == "nosniff"}
+    oc = OL.conf(); configured = any(oc[p].get("client_id") for p in OL.PROVIDERS)
+    cts, apw = [], []
+    for n, u in cfg().get("users", {}).items():
+        if utype(u) != "iclouddrive": continue
+        info = inspect(u["container"]) or {}
+        ports = [k for k, v in ((info.get("HostConfig") or {}).get("PortBindings") or {}).items() if v]
+        cts.append({"name": u["container"], "image": (info.get("Config") or {}).get("Image"), "ports": ports,
+                    "running": bool((info.get("State") or {}).get("Running")), "accounts_mode": _mode(_acc_path(u)) if info else None})
+        for a in acc_load(u):
+            if a.get("type") in OL.TYPE and a.get("password") and not (a.get("oauth") or {}).get("refresh_token"):
+                apw.append(f"{u.get('label', n)} · {a.get('label') or a.get('type')}")
+    import devices as DV
+    return {"profiles": ps, "pocket_id": bool(OIDC.conf()), "shell_free": shell_free,
+            "cookie": {"httponly": app.config.get("SESSION_COOKIE_HTTPONLY"), "samesite": app.config.get("SESSION_COOKIE_SAMESITE")},
+            "headers": hdr, "csrf": bool(app.config.get("CSRF_PROTEZIONE")), "dev_server": "gunicorn" not in sys.modules,
+            "root": hasattr(os, "geteuid") and os.geteuid() == 0, "docker_sock": os.path.exists("/var/run/docker.sock"),
+            "oauth": {"configured": configured, "file_mode": _mode(OL.FILE) if os.path.exists(OL.FILE) else None,
+                      "ms_days": OL.secret_days_left(oc) if oc["microsoft"].get("client_id") else None},
+            "iclouddr": cts, "app_passwords": apw,
+            "devices": [{"id": d.get("id"), "name": d.get("name"), "last_seen": d.get("last_seen"), "created": d.get("created")} for d in DV.devices()],
+            "enroll_confirm": bool(getattr(DV, "ENROLL_CONFIRM", False)),
+            "apns_mode": _mode(DV.apns_conf()["p8"]) if os.path.exists(DV.apns_conf()["p8"]) else None}
+def posture():
+    return PO.valuta(posture_facts(), os.environ.get("ICLOUDDR_IMAGE", ICLOUDDR_DEFAULT_IMAGE))
+@app.get("/admin/sicurezza.json")
+def admin_posture():
+    _admin_only(); return jsonify(posture())
 # ---- Confronto cloud ↔ Unraid, «Allinea a iCloud», cestino e ripristino (3.42.0): logica in allinea.py, qui i dati veri
 import allinea as AL
 def al_settings():
@@ -3220,23 +3266,19 @@ def al_compare(fresh=False):
     return _ALC["v"]
 def allinea_loop():
     """Ogni 10 minuti: registra gli elenchi nuovi (giri in cui un file manca), cancella dal cestino ciò che è scaduto, avvisa
-    delle scadenze vicine e rifà il confronto. Gli avvisi sulle novità arrivano solo quando qualcosa diventa pronto."""
+    delle scadenze vicine e rifà il confronto. Le novità pronte per «Allinea» arrivano come riepilogo (3.47.0, AL.Engine.digest):
+    al più uno al giorno, solo con elementi mai annunciati."""
     time.sleep(90)
     fm.CESTINO_GIORNI = AL.clamp_days(al_settings().get("retention_days"))
     while True:
         try:
-            before = {(p["persona"], a["key"]): a["pronti"] for p in (_ALC["v"] or {}).get("persone", []) for a in p["ambiti"]}
             news = AL_ENGINE.track()
             for p, sc, ok, why in news:
                 if not ok: print(f"allinea: elenco {p} {sc} non affidabile: {why}", flush=True)
             AL_ENGINE.expire()
             v = al_compare(fresh=True)
-            new_ready = [(p["persona"], a["label"], a["pronti"]) for p in v["persone"] for a in p["ambiti"]
-                         if a["pronti"] and a["pronti"] > before.get((p["persona"], a["key"]), 0) and before]
-            if new_ready:
-                AL_ENGINE.ctx.notify("☁️ Confronto con iCloud: elementi cancellati dal cloud, pronti per «Allinea a iCloud»\n"
-                                     + "\n".join(f"• {p} · {l}: {n}" for p, l, n in new_ready)
-                                     + "\nNiente viene spostato da solo: decidi tu da iCloud Control › Confronto.")
+            txt = AL_ENGINE.digest(v)
+            if txt: AL_ENGINE.ctx.notify(txt)
         except Exception as e: print(f"allinea: {type(e).__name__}: {e}", flush=True)
         time.sleep(600)
 def _al_person_ok(p):
@@ -3305,6 +3347,7 @@ def allinea_api_settings():
     if "retention_days" in d: v["retention_days"] = AL.clamp_days(d["retention_days"])
     if "soglia_n" in d: v["soglia_n"] = max(1, min(100000, int(d["soglia_n"])))
     if "soglia_pct" in d: v["soglia_pct"] = max(0.1, min(100.0, float(d["soglia_pct"])))
+    if d.get("avvisi") in AL.AVVISI: v["avvisi"] = d["avvisi"]
     al_save_settings(v); return jsonify({"ok": True, **AL_ENGINE.settings()})
 # ---- procedura guidata di primo avvio (3.33.0): solo su un'installazione nuova e non configurata, vedi setup_wizard.py
 import setup_wizard

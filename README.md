@@ -276,6 +276,22 @@ o `SMTP_FROM` l'invio è spento. Pulsante «Invia un'email di prova» accanto a 
   la lettura diretta dell'analisi di Immich; i risultati si alternano. Anche con una sola chiave si cerca sempre in tutte le foto.
 - In Amministrazione resta l'indirizzo di Immich e il riepilogo di quali librerie hanno la chiave.
 
+### Livello di sicurezza (dalla 3.47)
+
+In Amministrazione, la sezione **Livello di sicurezza** dà un punteggio da 0 a 100 a tutto l'impianto: iCloud Control,
+container iclouddr e app iPhone. Ha un livello (alto da 90, medio da 65, basso con un rischio grave) e una riga per
+controllo con una (i) che spiega il dettaglio e cosa fare.
+
+I controlli leggono lo stato vero a ogni apertura (`gui/posture.py`, fatti in `posture_facts()`):
+- **accessi:** profili con password o Pocket ID, secondo fattore degli amministratori, solo passkey da fuori;
+- **iCloud Control:** niente comandi in una shell; cookie, header di sicurezza e CSRF; server di produzione; root con il
+  socket Docker; permessi dei segreti OAuth e scadenza del segreto Microsoft;
+- **iclouddr:** porte pubblicate, versione dell'immagine, permessi di `pim-accounts.json`, account Gmail/Outlook con
+  password per app;
+- **app iPhone:** dispositivi non visti da 60 giorni, conferma del collegamento, chiave APNs.
+
+Lo stesso JSON è in `/admin/sicurezza.json` e, per l'app iPhone, in `/api/bridge/v1/sicurezza` (solo amministratori).
+
 ### Confronto con iCloud, cestino e ripristino (dalla 3.42)
 
 Scheda **Confronto** (`/allinea`). Per ogni persona e per ogni ambito (iCloud Drive, Foto, Posta, Note, Promemoria,
@@ -284,8 +300,10 @@ entrambi** o **diversi** (stesso file, dimensione diversa), con il dettaglio per
 elemento. Le spiegazioni sono dietro le (i).
 
 **Allinea a iCloud** porta nel cestino ciò che il cloud ha cancellato, per elemento (caselle nel dettaglio), per ambito,
-per persona o per tutta la famiglia. Si fa solo dal pulsante: il confronto si aggiorna da sé ogni 10 minuti e avvisa quando
-ci sono elementi nuovi pronti, ma non sposta mai niente da solo.
+per persona o per tutta la famiglia. Si fa solo dal pulsante: il confronto si aggiorna da sé ogni 10 minuti ma non sposta mai
+niente da solo. Le novità pronte arrivano su Telegram ed email come **riepilogo** (dalla 3.47): al più uno al giorno dalle
+9 in poi, oppure uno alla settimana o mai (Confronto › Impostazioni › «Avvisi delle novità»), e ogni elemento si annuncia
+una volta sola.
 
 Sicurezze (dati di famiglia):
 - un elenco del cloud fallito, vuoto o parziale non conta mai come «cancellato»: serve l'elenco 2 di iclouddr ≥ 0.3.0 con
@@ -678,7 +696,10 @@ Cloud, una volta sola): [`docs/oauth-registrazione.md`](docs/oauth-registrazione
   (10 minuti). Se il consenso è dato con un altro indirizzo l'accesso viene revocato e non salvato; se la persona toglie un
   permesso, il messaggio dice quali servizi daranno errore. Con OAuth la password per app non resta salvata.
   **«Scollega»** revoca presso Google (Microsoft: dalla pagina del consenso dell'account) e cancella i token.
-- Interruttori **Drive** (One Drive o Google Drive) e **OneNote** (solo Outlook), attivi solo con OAuth.
+- Interruttori **One Drive** e **OneNote** (Outlook) e **Google Drive** (Gmail), attivi solo con OAuth. Dalla 3.47 il
+  selettore ha il nome del servizio, non «Drive».
+- La (i) accanto a «Accesso Microsoft/Google (OAuth)» spiega passo per passo come si collega (dalla 3.47), compreso
+  l'avviso di Google «app non verificata», cosa può fare l'accesso e come si revoca.
 - **Server CalDAV e CardDAV** già compilati con gli indirizzi standard del servizio (iCloud, Gmail); si salva solo un
   indirizzo diverso, così un account «Altro» può avere il suo CalDAV/CardDAV.
 - **Avvisi** (Telegram ed email, prefisso di iCloud Control, una volta sola finché la situazione non cambia): account da

@@ -96,6 +96,8 @@
 <h2 style="margin-top:1.2rem">{{ _('Soglia anti-strage') }} {{ info(_("Se in un allineamento un ambito di una persona supera questa quota, l'operazione si ferma, non sposta niente e manda un avviso. La soglia è il più grande fra il numero di elementi e la percentuale dell'ambito. Si può andare avanti solo confermando in modo esplicito.")) }}</h2>
 <div class="row" style="gap:1rem;flex-wrap:wrap"><div><label class="f" for="s-n">{{ _('Elementi') }}</label><input id="s-n" type="number" min="1" value="{{ settings.soglia_n }}" style="width:7rem"></div>
 <div><label class="f" for="s-pct">{{ _('Percentuale dell\'ambito') }}</label><input id="s-pct" type="number" min="0.1" max="100" step="0.1" value="{{ settings.soglia_pct }}" style="width:7rem"></div></div>
+<h2 style="margin-top:1.2rem">{{ _('Avvisi delle novità') }} {{ info(_("Quando il Confronto trova elementi cancellati dal cloud e pronti per «Allinea a iCloud», manda un riepilogo su Telegram ed email: al più uno al giorno o alla settimana, dalle 9 in poi e fuori dalle ore silenziose. Ogni elemento si annuncia una volta sola. Con «Mai» non arriva niente: le novità si vedono solo qui nel Confronto. Gli avvisi del cestino (scadenze) e del blocco per soglia arrivano comunque.")) }}</h2>
+<div class="al-days" id="s-avvisi">{% for k, l in [('giorno', _('Ogni giorno')), ('settimana', _('Ogni settimana')), ('mai', _('Mai'))] %}<button type="button" data-a="{{ k }}"{% if settings.avvisi == k %} class="on"{% endif %}>{{ l }}</button>{% endfor %}</div>
 <div style="margin-top:1rem"><button type="button" id="s-save">{{ icon('check', 16) }}{{ _('Salva') }}</button> <span class="mut" id="s-msg"></span></div>
 </div></section>{% endif %}
 
@@ -298,9 +300,12 @@ if (ADMIN && $("s-save")){
   function mark(){ document.querySelectorAll("#s-days button").forEach(function(b){ b.classList.toggle("on", +b.dataset.d === +$("s-days-n").value); }); }
   document.querySelectorAll("#s-days button").forEach(function(b){ b.onclick = function(){ $("s-days-n").value = b.dataset.d; mark(); }; });
   $("s-days-n").oninput = mark; mark();
+  var AV = {{ settings.avvisi|tojson }};
+  function markA(){ document.querySelectorAll("#s-avvisi button").forEach(function(b){ b.classList.toggle("on", b.dataset.a === AV); }); }
+  document.querySelectorAll("#s-avvisi button").forEach(function(b){ b.onclick = function(){ AV = b.dataset.a; markA(); }; });
   $("s-save").onclick = function(){
-    api("/allinea/api/impostazioni", {retention_days: +$("s-days-n").value, soglia_n: +$("s-n").value, soglia_pct: +$("s-pct").value}).then(function(r){
-      $("s-days-n").value = r.retention_days; mark(); DAYS = r.retention_days; $("s-msg").textContent = T.saved; });
+    api("/allinea/api/impostazioni", {retention_days: +$("s-days-n").value, soglia_n: +$("s-n").value, soglia_pct: +$("s-pct").value, avvisi: AV}).then(function(r){
+      $("s-days-n").value = r.retention_days; mark(); AV = r.avvisi; markA(); DAYS = r.retention_days; $("s-msg").textContent = T.saved; });
   };
 }
 $("al-refresh").onclick = function(){ loadCmp(true); if (!$("p-cestino").hidden) loadTrash(); };

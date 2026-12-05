@@ -5,6 +5,50 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.47.0: livello di sicurezza, riepilogo degli avvisi del Confronto, passi OAuth dietro la (i), One Drive e Google Drive
+  separati** (richieste di Simone del 5/12).
+  - **Livello di sicurezza** («nelle impostazioni introduci un indicatore di livello di posture security dell'impianto»).
+    - Nuovo `gui/posture.py`. Da controlli sullo stato vero calcola punteggio 0–100, livello (alto da 90, medio da 65,
+      basso con un rischio grave) e punteggio per area: iCloud Control, iclouddr, app iPhone.
+    - Fatti raccolti da `posture_facts()` in `gui/app.py`, mai scritti a mano:
+      - profili, secondo fattore degli admin, Pocket ID;
+      - prova che `sh()` rifiuta le stringhe;
+      - cookie;
+      - header di una risposta passata dagli `after_request`;
+      - CSRF, server di sviluppo, root + socket Docker;
+      - permessi di `oauth-clients.json` e giorni al segreto Microsoft;
+      - `docker inspect` dei container iclouddr (porte, immagine, accesi) e permessi di `pim-accounts.json`;
+      - account Gmail/Outlook con password per app;
+      - dispositivi non visti da 60 giorni, conferma del collegamento, permessi della chiave APNs.
+    - Sezione «Livello di sicurezza» in Amministrazione (`_admin_sections.html`), con barra, conteggi e una (i) per
+      controllo con dettaglio e «Cosa fare». JSON in `/admin/sicurezza.json` e `/api/bridge/v1/sicurezza` (solo admin) per
+      l'app iPhone.
+    - Immagine attesa e predefinita per i container nuovi in `ICLOUDDR_DEFAULT_IMAGE` (`iclouddr:0.4.1`).
+  - **Avvisi del Confronto come riepilogo** («troppi messaggi su telegram per il confronto. arrivano con troppa frequenza»).
+    - Prima `allinea_loop` mandava un messaggio ogni volta che i «pronti» salivano rispetto a 10 minuti prima. Un elenco
+      incompleto li faceva scendere e risalire, e gli stessi elementi venivano annunciati di nuovo.
+    - Ora `AL.Engine.digest()` manda al più un riepilogo al giorno (o alla settimana, o mai: «Avvisi delle novità» in
+      Confronto › Impostazioni, anche dal bridge), dalle 9 in poi. Contiene solo elementi mai annunciati negli ultimi 60
+      giorni (tabelle `annunci` e `meta` in `allinea.db`).
+    - Al primo avvio i pronti di adesso si segnano senza avvisare.
+    - `compare()` torna anche `_pronti` (mai nelle API).
+  - **OAuth**: la (i) del blocco OAuth spiega passo per passo come si collega, diversa per Microsoft e Google («Google non
+    ha verificato questa app» → Avanzate › Vai a…), cosa può fare l'accesso e come si revoca.
+  - **One Drive e Google Drive**: il selettore dice «One Drive» per Outlook e «Google Drive» per Gmail, ognuno con la sua
+    (i), invece di «Drive (One Drive o Google Drive)».
+  - 43 traduzioni inglesi nuove, 3 superate tolte.
+  - **Prove**:
+    - `tests/test_posture.py` (9);
+    - `tests/test_allinea.py` + classe `Riepilogo` (5: prima volta muta, uno al giorno dalle 9, mai riannunciato anche se
+      sparisce e ricompare, mai/settimana, `_pronti` fuori dal JSON).
+    - Nell'immagine 3.47.0 tutte le prove ok tranne il fallimento già presente di `test_sync`.
+    - End-to-end su Unraid con l'immagine nuova, una copia dello stato e i montaggi di produzione in sola lettura, senza
+      Telegram né SMTP: 38 controlli ok.
+      - Livello di sicurezza sui dati veri: 78, medio. Da fare: secondo fattore di `admin`; header, CSRF, server, privilegi
+        (punti dell'audit); iclouddr non su 0.4.1; password per app di Gmail di Simone e Sofia e di Outlook di Sofia;
+        conferma del collegamento dell'iPhone.
+      - Passi OAuth e One Drive/Google Drive nella pagina, «Avvisi delle novità» salvati e valore non valido ignorato,
+        pagine principali a 200, traduzioni inglesi.
 - **3.46.0: Outlook e Gmail con OAuth in sola lettura (passo 4 del piano, ok di Simone), con iclouddr 0.4.0.** Nuovo
   `gui/oauth_link.py` (clienti in `state/oauth-clients.json` 600, consenso con PKCE S256 e `state` monouso di 10 minuti legato
   al profilo, cambio del codice, indirizzo dell'account dal fornitore, permessi mancanti, revoca Google, giorni alla scadenza
