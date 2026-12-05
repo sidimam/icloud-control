@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.44.0: immagine aggiornata (passo 2 del piano di sicurezza del 5/12/2026, ok di Simone).** Base
+  `alpine:3.25.0` fissata per digest al posto di `docker:cli` senza versione; CLI docker 29.10.1 dal pacchetto di Alpine
+  (spariscono i plugin buildx e compose, mai usati, con le loro CVE); `apk upgrade` a ogni build. Librerie Python: pyotp
+  2.12.4, qrcode 8.2, icalendar 7.3.2, recurring-ical-events 3.8.2 (le funzioni usate non cambiano; `decoded()` di
+  icalendar 7 non è usato). Script: FullCalendar 6.1.22 e Luxon 3.7.2; Leaflet 1.9.4 e markercluster 1.5.3 restano (la
+  2.0 di markercluster è un modulo ES per Leaflet 2; FullCalendar 7 è riscritto); ogni script è controllato con lo sha256
+  di `vendor.sha256` durante la build. Nessuna modifica al codice. File: `Dockerfile`, `vendor.sha256` (nuovo), README.
+  - **Prove**: immagine costruita su Unraid; 78 test con `TZ=Europe/Rome` come in produzione: 77 ok, 1 fallimento già
+    presente anche nella 3.43.0 (`test_sync.test_carrier_updates_status_with_cadence_and_errors`); GUI della nuova immagine
+    sui dati veri senza bot né cicli (porta 8789 solo su 127.0.0.1): 13 pagine a 200, miniature HEIC/JPG/video/PDF con
+    vips 8.19 e ffmpeg 9.1, QR del 2FA, ricorrenze del calendario, Calendario disegnato nel browser senza errori in console.
+    Trivy HIGH/CRITICAL: da 7 (busybox, buildx, compose) a 0.
 - **3.43.0: il Confronto con iCloud anche nell'app iPhone (bridge).** Richiesta di Simone del 5/12/2026: portare nell'app
   icloud-control-ios (build 11 e 12) il confronto della 3.42. `gui/devices.py`: endpoint `/api/bridge/v1/allinea/`
   `confronto`, `elementi`, `prova`, `esegui`, `cestino`, `ripristina`, `elimina`, `registro`, `impostazioni` sopra lo stesso

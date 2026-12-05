@@ -419,7 +419,7 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 ### Fusi orari, festività, ricerca e contatti (dalla 3.14)
 
 - **Calendario**: a destra del selettore la data di oggi e l'ora, con il **fuso orario** (quello del dispositivo o uno scelto,
-  ricordato nel browser; FullCalendar + Luxon 3.5.0 nell'immagine). Gli eventi creati in un altro fuso (`TZID`, anche i nomi di
+  ricordato nel browser; FullCalendar + Luxon 3.7.2 nell'immagine). Gli eventi creati in un altro fuso (`TZID`, anche i nomi di
   Outlook come «W. Europe Standard Time») ora sono alla loro ora vera: prima venivano letti come ora italiana (es. un volo da
   Londra un'ora prima). La scheda dell'evento mostra il fuso in cui è stato creato e l'ora di lì. Gli eventi si rileggono una
   volta sola all'aggiornamento (pochi secondi).
@@ -500,7 +500,7 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 
 ### Calendario, Posta, Contatti e anteprime (dalla 3.7)
 
-- **Calendario**: viste anno, mese, settimana, giorno e agenda (FullCalendar 6.1.15, dentro l'immagine), tutti o una persona,
+- **Calendario**: viste anno, mese, settimana, giorno e agenda (FullCalendar 6.1.22, dentro l'immagine e controllato con lo sha256 di `vendor.sha256`), tutti o una persona,
   calendari da mostrare o nascondere e colore scelto per ognuno (salvato in `settings.json`), eventi ripetuti espansi
   (`icalendar` + `recurring-ical-events` sul file .ics originale), clic → scheda dell'evento. **Mappa** (Leaflet 1.9.4, tessere
   OpenStreetMap) con i luoghi che hanno coordinate (GEO o luogo scelto da Mappe); in Amministrazione si può attivare la ricerca
