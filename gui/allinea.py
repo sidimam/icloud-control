@@ -117,7 +117,9 @@ def load_elenco(path, to_host):
             meta[h] = v
     return {"files": files, "meta": meta, "when": d.get("when"), "ignore": d.get("ignore") or [],
             "complete": bool(d.get("complete")) and d.get("version", 1) >= 2, "n_errors": d.get("n_errors"),
-            "errors": d.get("errors") or []}
+            "errors": d.get("errors") or [],
+            # iclouddr ≥ 0.3.1: cartelle e file che il giro non ha potuto leggere; ciò che sta sotto resta da verificare
+            "unknown": sorted(h for h in (to_host(x) for x in d.get("incomplete_paths") or []) if h)}
 
 
 def _under(p, root):
@@ -205,6 +207,7 @@ class Engine:
         meta = (el.get("meta") or {}) if el else {}
         cloud_files = set(meta) if meta else cloud
         ign = (el.get("ignore") or []) if el else []
+        unknown = (el.get("unknown") or []) if el else []
         icache = {}
         local = {}
         for path, size, _extra in self.ctx.index_rows("file" if scope == "drive" else "photo", person):
@@ -230,19 +233,24 @@ class Engine:
                 if m and m[0] is not None and size is not None and int(m[0]) != int(size):
                     sc["diversi"] += 1; items["diversi"].append({"path": p, "size": size, "cloud_size": m[0]})
                 continue
-            # dentro un pacchetto (.pages, .numbers…): sul NAS è una cartella, su iCloud un file solo
-            if el and any(a in cloud for a in _ancestors(p, r)):
+            # dentro un pacchetto (.pages, .numbers…): sul NAS è una cartella, su iCloud un file solo. Solo i FILE
+            # dell'elenco (meta): l'elenco ha anche le cartelle, e una cartella non è un pacchetto.
+            if el and any(a in cloud_files for a in _ancestors(p, r)):
                 both += 1; sc["entrambi"] += 1
                 continue
             if scope == "drive" and _ignored(rel, ign, icache):
                 continue   # cartella esclusa da iclouddr: non è nel confronto
             if p in keep:
                 continue   # ripristinato da Simone: si tiene
-            ready = ok and rounds.get(p, 0) >= 2
+            unk = any(_under(p, u) for u in unknown)
+            ready = ok and not unk and rounds.get(p, 0) >= 2
             sc["solo_nas"] += 1
             if ready:
                 sc["pronti"] += 1
-            items["solo_nas"].append({"path": p, "size": size, "pronto": ready, "giri": rounds.get(p, 0)})
+            it = {"path": p, "size": size, "pronto": ready, "giri": rounds.get(p, 0)}
+            if unk:
+                it["motivo"] = "cartella che iCloud non ha lasciato leggere: da verificare"
+            items["solo_nas"].append(it)
         if el:
             for p in cloud_files:
                 if p not in local and any(_under(p, r) for r, _l in roots) and not _is_dir_like(p, cloud, meta):
@@ -428,7 +436,7 @@ class Engine:
                     news.append((p, scope, False, why))
                     continue
                 r = self._files_scope(p, scope)
-                missing = {x["path"] for x in r[2]["solo_nas"]} if r else set()
+                missing = {x["path"] for x in r[2]["solo_nas"] if "motivo" not in x} if r else set()
                 with self.s.c() as c:
                     old = {row["path"]: row["rounds"] for row in c.execute("select path, rounds from miss where person=? and scope=?", (p, scope))}
                     c.executemany("delete from miss where person=? and scope=? and path=?", [(p, scope, x) for x in old if x not in missing])

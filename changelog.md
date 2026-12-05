@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.42.1: le cartelle dell'elenco non sono pacchetti; percorsi non letti da verificare.** Dopo il primo giro di iclouddr 0.3.0
+  in produzione. (1) L'elenco vero del Drive contiene anche le cartelle (Simone: 2.423 su 22.360): il controllo «dentro un
+  pacchetto .pages» le prendeva per pacchetti, quindi un file cancellato da iCloud dentro una cartella ancora esistente
+  contava «in entrambi» e non sarebbe mai diventato pronto (errore dalla parte sicura, ma le cancellazioni del Drive non si
+  vedevano). Ora i pacchetti si cercano solo fra i file (`meta`). Le prove unitarie usavano elenchi senza cartelle: aggiunte
+  le prove con le cartelle e con un pacchetto vero. (2) `load_elenco` legge `incomplete_paths` di iclouddr 0.3.1: ciò che sta
+  sotto non è mai pronto, non conta i giri e porta il motivo «cartella che iCloud non ha lasciato leggere».
+  - **Prove**: 17 prove in `tests/test_allinea.py`; confronto sui dati veri in sola lettura (motore a parte con database
+    temporaneo dentro il container): Drive Simone 20.069 in entrambi, 0 solo su Unraid; Sofia 1; Daniela e Maria 0.
+- **3.42.0 in produzione** alle 09:33 (`update_container icloud-control` dopo `docker pull`; nessun rinnovo 2FA in corso):
+  pagina `/allinea` presente, il ciclo del confronto parte (`state/allinea.db`), nessun errore nel log.
 - **3.42.0: Confronto con iCloud, «Allinea a iCloud», cestino con retention e ripristino.** Richiesta di Simone del
   5/12/2026: confronto granulare per persona e ambito fra ciò che iclouddr ha scaricato e ciò che c'è nel cloud, allineamento
   con un cestino (retention da 1 giorno a 6 mesi), ripristino al posto d'origine, notifiche. Scelte di Simone: ripristino

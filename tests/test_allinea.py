@@ -120,6 +120,36 @@ class Confronto(Base):
         self.assertEqual(self.eng.scope_data("Simone", "drive")[0]["pronti"], 0)
 
 
+    def test_cartelle_nell_elenco_non_sono_pacchetti(self):
+        # l'elenco vero ha anche le cartelle (Doc): b.txt cancellato da iCloud resta solo su Unraid
+        D = self.ctx.DRIVE
+        files = [self.a, self.c, D + "/Doc", D + "/Foto"]
+        meta = {self.a: [1, 0], self.c: [1, 0]}
+        for w_ in (1000, 2000):
+            elenco(self.ctx, files, when=w_, meta=meta); self.eng.track()
+        d = self.eng.scope_data("Simone", "drive")[0]
+        self.assertEqual((d["solo_nas"], d["pronti"]), (1, 1))
+
+    def test_pacchetto_su_icloud(self):
+        D = self.ctx.DRIVE
+        w(self.L(D + "/Testo.pages/Index.zip"), "z")
+        elenco(self.ctx, [self.a, self.b, self.c, D + "/Testo.pages"])
+        d = self.eng.scope_data("Simone", "drive")[0]
+        self.assertEqual(d["solo_nas"], 0)
+
+    def test_cartella_non_letta_mai_pronta(self):
+        for w_ in (1000, 2000, 3000):
+            elenco(self.ctx, [self.a, self.c], when=w_)
+            self.ctx.elenco["drive"]["unknown"] = [self.ctx.DRIVE + "/Doc"]
+            self.eng.track()
+        d = self.eng.scope_data("Simone", "drive")[0]
+        self.assertTrue(d["completo"])
+        self.assertEqual((d["solo_nas"], d["pronti"]), (1, 0))
+        (it,) = self.eng.items("Simone", "drive")["elementi"]
+        self.assertIn("da verificare", it["motivo"])
+        self.assertEqual(it["giri"], 0)   # i giri non contano finché la cartella non si legge
+
+
 class Allinea(Base):
     def test_prova_a_secco_esegui_ripristina(self):
         self.two_rounds([self.a, self.c])
