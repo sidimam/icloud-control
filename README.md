@@ -663,6 +663,28 @@ restano in «Il mio profilo» → Amministrazione → Installazione; «Primo acc
 
 Licenza MIT.
 
+### Outlook e Gmail con OAuth (3.46.0)
+
+Con iclouddr ≥ 0.4.0 un account collegato Outlook o Gmail si collega **senza password, in sola lettura**: posta, One Drive e
+OneNote (Outlook), Google Drive (Gmail), calendari e contatti. Guida alla registrazione delle due app (Microsoft Entra e Google
+Cloud, una volta sola): [`docs/oauth-registrazione.md`](docs/oauth-registrazione.md).
+
+- **Amministrazione › Account collegati con OAuth**: indirizzo pubblico https di iCloud Control, ID e segreto client di
+  Microsoft (con la scadenza del segreto) e di Google. Salvati in `/app/state/oauth-clients.json` (600), mai mostrati dopo il
+  salvataggio; un segreto nuovo passa da solo agli account già collegati. Sotto ogni app l'indirizzo di ritorno da copiare
+  nella registrazione (`<indirizzo pubblico>/oauth/<microsoft|google>/callback`).
+- **Account collegati › Outlook/Gmail › «Collega con Microsoft/Google»**: si avvia solo dall'indirizzo pubblico (da casa il
+  pulsante porta lì); consenso della persona presso Microsoft o Google; ritorno con PKCE e `state` monouso legato al profilo
+  (10 minuti). Se il consenso è dato con un altro indirizzo l'accesso viene revocato e non salvato; se la persona toglie un
+  permesso, il messaggio dice quali servizi daranno errore. Con OAuth la password per app non resta salvata.
+  **«Scollega»** revoca presso Google (Microsoft: dalla pagina del consenso dell'account) e cancella i token.
+- Interruttori **Drive** (One Drive o Google Drive) e **OneNote** (solo Outlook), attivi solo con OAuth.
+- **Server CalDAV e CardDAV** già compilati con gli indirizzi standard del servizio (iCloud, Gmail); si salva solo un
+  indirizzo diverso, così un account «Altro» può avere il suo CalDAV/CardDAV.
+- **Avvisi** (Telegram ed email, prefisso di iCloud Control, una volta sola finché la situazione non cambia): account da
+  ricollegare, account OAuth che non sincronizza da 6 ore, collegamento Google che dura oltre gli 8 giorni (conferma che
+  l'app «In produzione» non scade a 7 giorni), segreto Microsoft che scade fra 30 e fra 7 giorni.
+
 ### Scheda della persona: collegamenti ed errori (3.31.0)
 
 Nella scheda di ogni persona (pagina principale) icona e nome di ogni servizio aprono la sua sezione già filtrata:

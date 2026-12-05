@@ -4,7 +4,7 @@ import copy, json, os, re, secrets, subprocess, shutil, shlex, datetime, html, t
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
-from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context, jsonify, Response
+from flask import Flask, request, redirect, url_for, render_template, flash, abort, session, copy_current_request_context, jsonify, Response, has_request_context
 
 APP_DIR = os.environ.get("APP_DIR", "/app"); CFG = os.path.join(APP_DIR, "config.json")
 PORT = int(os.environ.get("GUI_PORT", "8787"))
@@ -779,8 +779,9 @@ def drive_view(name, u):
     v["accounts"] = []
     for a in accs:
         stt = st_acc.get(a["id"], {})
-        v["accounts"].append({**{k: a.get(k) for k in ("id", "type", "label", "email", "mail", "calendar", "contacts", "ics", "exclude", "imap_host", "imap_port")},
-                              "has_pw": bool(a.get("password")), "type_name": ACC_TYPES.get(a.get("type"), a.get("type")),
+        v["accounts"].append({**{k: a.get(k) for k in ("id", "type", "label", "email", "mail", "calendar", "contacts", "ics", "exclude", "imap_host", "imap_port",
+                                                        "drive", "onenote", "caldav", "carddav")},
+                              "has_pw": bool(a.get("password")), "type_name": ACC_TYPES.get(a.get("type"), a.get("type")), "oauth": _oauth_view(a, stt),
                               "folder": acc_folder(a), "dir": (person + "/" + acc_folder(a)) if person else stt.get("dir", ""), "st": stt, "error": stt.get("error"),
                               "running": (ago(datetime.datetime.fromtimestamp(stt["running"]["since"])) if stt.get("running") else "")})
     def svc_err(a, key):
@@ -822,15 +823,18 @@ def drive_view(name, u):
         rows = []
         for key, flag, sub, name_, icon_, badge, unit in (("mail", "mail", "Posta", _("Posta"), "send", "b-blue", lambda r: _("{a0} messaggi", a0=r.get("messaggi", 0))),
                                                          ("calendar", "calendar", "Calendario", _("Calendario"), "doc", "b-red", lambda r: _("{a0} eventi", a0=r.get("eventi", 0))),
-                                                         ("contacts", "contacts", "Contatti", _("Contatti"), "users", "b-gray", lambda r: _("{a0} contatti", a0=r.get("contatti", 0)))):
+                                                         ("contacts", "contacts", "Contatti", _("Contatti"), "users", "b-gray", lambda r: _("{a0} contatti", a0=r.get("contatti", 0))),
+                                                         ("drive", "drive", "Google Drive" if a.get("type") == "gmail" else "One Drive", "Google Drive" if a.get("type") == "gmail" else "One Drive", "folder", "b-blue", lambda r: _("{a0} file", a0=r.get("file", 0))),
+                                                         ("onenote", "onenote", "One Drive/OneNote", "OneNote", "doc", "b-indigo", lambda r: _("{a0} pagine", a0=r.get("pagine", 0)))):
+            if key in ("drive", "onenote") and not (a.get("oauth") or {}).get("on"): continue   # 3.46.0: solo con OAuth
             on = bool(a.get(flag) or (key == "calendar" and a.get("ics"))); r = a["st"].get(key) or {}
             se = svc_err(a, key) if on else ""
             info = (_("prima copia in corso da {a0}", a0=a["running"].replace(_("fa"), "").strip()) if a.get("running") and not r else
                     se if se and not r else (unit(r) + (" · " + _("ultimo giro non riuscito: {a0}", a0=se) if se else "")) if r else _("in attesa del primo giro") if on else _("non attivo"))
             rows.append({"name": name_, "icon": icon_, "badge": badge, "on": on, "paths": [a["dir"] + "/" + sub] if a.get("dir") and on else [],
                          "last": _("ultimo giro {a0}", a0=ago(datetime.datetime.fromtimestamp(r["when"]))) if r.get("when") else "", "info": info,
-                         "freq": every(env_of(info_ct).get(*{"mail": ("PIM_MAIL_INTERVAL", "900"), "contacts": ("PIM_CONTACTS_INTERVAL", "86400")}.get(key, ("PIM_DAV_INTERVAL", "3600")))) if on else "",
-                         "href": go({"mail": "/mail", "calendar": "/calendar", "contacts": "/contacts"}[key], a.get("folder")),
+                         "freq": every(env_of(info_ct).get(*{"mail": ("PIM_MAIL_INTERVAL", "900"), "contacts": ("PIM_CONTACTS_INTERVAL", "86400"), "drive": ("PIM_DRIVE_INTERVAL", "3600"), "onenote": ("PIM_DRIVE_INTERVAL", "3600")}.get(key, ("PIM_DAV_INTERVAL", "3600")))) if on else "",
+                         "href": go({"mail": "/mail", "calendar": "/calendar", "contacts": "/contacts", "drive": "/files", "onenote": "/files"}[key], a.get("folder")),
                          "err": bool(se)})
         return rows
     info_ct = info; groups = []
@@ -954,10 +958,22 @@ def _acc_from_form(f, old=None):
         mail=f.get("mail") == "on", calendar=f.get("calendar") == "on", contacts=f.get("contacts") == "on",
         ics=[x.strip() for x in f.get("ics", "").splitlines() if x.strip().startswith("http")],
         exclude=[x.strip() for x in f.get("exclude", "").split(",") if x.strip()],
-        imap_host=f.get("imap_host", "").strip(), imap_port=f.get("imap_port", "").strip())
-    if f.get("password"): a["password"] = f["password"]
+        imap_host=f.get("imap_host", "").strip(), imap_port=f.get("imap_port", "").strip(),
+        drive=f.get("drive") == "on" and t in OL.TYPE, onenote=f.get("onenote") == "on" and t == "outlook")
+    # 3.46.0: indirizzi CalDAV/CardDAV. Il modulo li mostra già compilati con quelli standard del servizio: si salva solo
+    # un indirizzo diverso (quelli standard li conosce iclouddr, e per Gmail valgono solo con OAuth).
+    for k in ("caldav", "carddav"):
+        v = (f.get(k) or "").strip()
+        if v and not v.startswith("https://"): v = ""
+        a.pop(k, None)
+        if v and v != DAV_PRESETS.get(t, {}).get(k): a[k] = v
+    if (a.get("oauth") or {}).get("provider") and a["oauth"]["provider"] != OL.TYPE.get(t):   # tipo cambiato: il collegamento non vale più
+        a.pop("oauth", None); a.pop("auth", None)
+    if f.get("password") and not (t == "outlook" or a.get("auth") == "oauth"): a["password"] = f["password"]
     a["label"] = re.sub(r'[\\/:*?"<>|]', "_", a["label"])[:40]
     return a
+DAV_PRESETS = {"icloud": {"caldav": "https://caldav.icloud.com/", "carddav": "https://contacts.icloud.com/"},
+               "gmail": {"caldav": "https://apidata.googleusercontent.com/caldav/v2/", "carddav": "https://www.googleapis.com/carddav/v1/principals/{email}/lists/"}}
 def _back(default):
     b = request.form.get("back", ""); return b if b.startswith("/") and not b.startswith("//") else default
 @app.post("/u/<name>/accounts/add")
@@ -983,6 +999,152 @@ def u_acc_save(name, aid):
 def u_acc_delete(name, aid):
     u = cfg()["users"].get(name) or abort(404); accs = acc_load(u)
     acc_save(u, [x for x in accs if x["id"] != aid]); flash(_("Account tolto: i file già scaricati restano nella cartella")); return redirect(url_for("account") + f"#acc-{name}")
+# ---- OAuth per Outlook e Gmail (3.46.0, oauth_link.py; iclouddr ≥ 0.4.0) ------------------------------------------------
+import oauth_link as OL
+def _oauth_view(a, stt):
+    """Stato del collegamento OAuth di un account per la pagina (mai i token)."""
+    o = a.get("oauth") or {}; prov = OL.TYPE.get(a.get("type"))
+    if not prov: return {}
+    r = (stt or {}).get("oauth") or {}
+    v = {"provider": prov, "name": OL.PROVIDERS[prov]["name"], "ready": OL.ready(prov), "on": a.get("auth") == "oauth" and bool(o.get("refresh_token")),
+         "account": o.get("account", ""), "manage": OL.PROVIDERS[prov]["manage"], "public": OL.conf()["public_url"],
+         "here": bool(OL.public_host()) and has_request_context() and request.host.lower() == OL.public_host()}
+    if v["on"]:
+        v["since"] = _fmt_date(o["connected_at"]) if o.get("connected_at") else ""
+        v["ricollega"] = bool(r.get("ricollega"))
+        v["refreshed"] = ago(datetime.datetime.fromtimestamp(r["refreshed"])) if r.get("refreshed") else ""
+    return v
+def _acc_find(name, aid):
+    u = cfg()["users"].get(name) or abort(404); accs = acc_load(u)
+    i = next((i for i, x in enumerate(accs) if x["id"] == aid), None)
+    if i is None: abort(404)
+    return u, accs, i
+@app.post("/u/<name>/accounts/<aid>/oauth/start")
+def u_oauth_start(name, aid):
+    u, accs, i = _acc_find(name, aid); a = accs[i]; prov = OL.TYPE.get(a.get("type")); back = url_for("account") + f"#acc-{name}"
+    if not prov: abort(400)
+    if not OL.ready(prov): flash(_("Prima l'amministratore deve registrare l'app {a0} (Amministrazione › Account collegati con OAuth)", a0=OL.PROVIDERS[prov]["name"])); return redirect(back)
+    if request.host.lower() != OL.public_host():
+        flash(_("Il collegamento si avvia solo dall'indirizzo pubblico: apri {a0} ed entra lì", a0=OL.conf()["public_url"])); return redirect(back)
+    return redirect(OL.start(prov, me(), name, aid, a.get("email", "")))
+@app.get("/oauth/<provider>/callback")
+def oauth_callback(provider):
+    if provider not in OL.PROVIDERS: abort(404)
+    q = request.args
+    req = OL.PENDING.get(q.get("state", "")) or {}; back = url_for("account") + (f"#acc-{req['person']}" if req.get("person") else "")
+    if q.get("error"):
+        OL.PENDING.pop(q.get("state", ""), None)
+        flash(_("Collegamento non fatto: {a0} ha risposto «{a1}»", a0=OL.PROVIDERS[provider]["name"], a1=(q.get("error_description") or q["error"])[:200])); return redirect(back)
+    try: req, tok, email_, missing = OL.finish(provider, q.get("state"), q.get("code", ""), me())
+    except ValueError as e: flash(str(e)); return redirect(back)
+    except Exception as e: flash(_("Collegamento non riuscito: {a0}", a0=type(e).__name__)); return redirect(back)
+    name, aid = req["person"], req["aid"]; back = url_for("account") + f"#acc-{name}"
+    if not accounts.is_admin(me()) and name != _own_icloud(): abort(403)
+    u, accs, i = _acc_find(name, aid); a = accs[i]
+    if OL.TYPE.get(a.get("type")) != provider: abort(400)
+    if a.get("email") and email_ and a["email"].lower() != email_.lower():
+        OL.revoke(provider, tok.get("refresh_token"))
+        flash(_("Hai dato il consenso con {a0}, ma l'account è {a1}: collegamento annullato. Riprova scegliendo {a1}.", a0=email_, a1=a["email"])); return redirect(back)
+    c = OL.conf()[provider]
+    a.update(auth="oauth", email=a.get("email") or email_, oauth={"provider": provider, "client_id": c["client_id"], "client_secret": c["client_secret"],
+             "refresh_token": tok["refresh_token"], "connected_at": time.time(), "account": email_, "connected_by": me()})
+    had_pw = bool(a.pop("password", None))   # con OAuth la password per app non serve più e non resta salvata
+    if provider == "microsoft": a.setdefault("drive", True); a.setdefault("onenote", True)
+    else: a.setdefault("drive", True)
+    acc_save(u, accs); _pim_kick(u)
+    msg = _("{a0} collegato con {a1}: il primo giro parte entro un minuto", a0=a.get("label"), a1=OL.PROVIDERS[provider]["name"])
+    if missing: msg += " · " + _("permessi non concessi: {a0} (quei servizi daranno errore; ricollega per concederli)", a0=", ".join(sorted(missing)))
+    if had_pw and provider == "google": msg += " · " + _("la password per app non è più salvata: cancellala anche da myaccount.google.com/apppasswords")
+    flash(msg); return redirect(back)
+@app.post("/u/<name>/accounts/<aid>/oauth/disconnect")
+def u_oauth_disconnect(name, aid):
+    u, accs, i = _acc_find(name, aid); a = accs[i]; o = a.pop("oauth", None) or {}; a.pop("auth", None); back = url_for("account") + f"#acc-{name}"
+    prov = o.get("provider") or OL.TYPE.get(a.get("type"))
+    rt = o.get("refresh_token")
+    st_file = os.path.join(os.path.dirname(_acc_path(u)), "pim-state", aid, "oauth.json")
+    try:
+        with open(st_file) as f: rt = json.load(f).get("refresh_token") or rt   # quello ruotato da iclouddr
+    except (OSError, ValueError): pass
+    done = OL.revoke(prov, rt) if prov else False
+    try: os.remove(st_file)
+    except OSError: pass
+    acc_save(u, accs)
+    flash(_("Account scollegato: i file già scaricati restano.") + " " + (_("Accesso revocato presso {a0}.", a0=OL.PROVIDERS[prov]["name"]) if done else
+          _("Per togliere del tutto l'accesso apri {a0}.", a0=OL.PROVIDERS[prov]["manage"]) if prov else ""))
+    return redirect(back)
+@app.post("/admin/oauth")
+def admin_oauth():
+    _admin_only(); f = request.form; d = OL.conf(); to = url_for("account") + "#amministrazione"
+    pu = f.get("public_url", "").strip().rstrip("/")
+    if pu and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?", pu): flash(_("L'indirizzo pubblico deve essere https://nome (senza percorso)")); return redirect(to)
+    d["public_url"] = pu
+    for p in OL.PROVIDERS:
+        cid, sec = f.get(f"{p}_client_id", "").strip(), f.get(f"{p}_client_secret", "").strip()
+        if cid and not re.fullmatch(r"[A-Za-z0-9._-]{8,200}", cid): flash(_("ID client {a0} non valido", a0=OL.PROVIDERS[p]["name"])); return redirect(to)
+        d[p]["client_id"] = cid
+        if sec: d[p]["client_secret"] = sec
+        if not cid: d[p].pop("client_secret", None)
+    exp = f.get("microsoft_secret_expires", "").strip()
+    if exp and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", exp): flash(_("Scadenza del segreto: usa il formato AAAA-MM-GG")); return redirect(to)
+    d["microsoft"]["secret_expires"] = exp
+    OL.save(d)
+    # ID e segreto nuovi anche negli account già collegati (iclouddr li usa per rinnovare l'accesso)
+    n = 0
+    for name_, u in cfg()["users"].items():
+        if utype(u) != "iclouddrive": continue
+        accs = acc_load(u); ch = False
+        for a in accs:
+            o = a.get("oauth") or {}; c = d.get(o.get("provider"), {})
+            if o and c.get("client_id") and (o.get("client_id"), o.get("client_secret")) != (c["client_id"], c.get("client_secret")):
+                o.update(client_id=c["client_id"], client_secret=c.get("client_secret", "")); ch = True; n += 1
+        if ch: acc_save(u, accs)
+    flash(_("Impostazioni OAuth salvate") + (" · " + _("{a0} account aggiornati", a0=n) if n else "")); return redirect(to)
+# avvisi (Telegram/email con il prefisso di iCloud Control): da ricollegare, errori che durano, collegamento Google oltre i 7
+# giorni, segreto Microsoft in scadenza. Ognuno una volta sola finché la situazione non cambia.
+OAUTH_ALERTS = os.path.join(APP_DIR, "state", "oauth-alerts.json")
+def oauth_check(now=None):
+    now = now or time.time()
+    try: old = json.load(open(OAUTH_ALERTS))
+    except (FileNotFoundError, ValueError): old = {}
+    new = {}; c = cfg(); out = []
+    for name, u in c.get("users", {}).items():
+        if utype(u) != "iclouddrive": continue
+        person = u.get("label", name)
+        try: st = json.load(open(os.path.join(os.path.dirname(_acc_path(u)), "pim-status.json"))).get("accounts", {})
+        except (OSError, ValueError): st = {}
+        for a in acc_load(u):
+            if a.get("auth") != "oauth" or not a.get("oauth"): continue
+            o = a["oauth"]; r = st.get(a["id"]) or {}; ro = r.get("oauth") or {}; key = f"{name}/{a['id']}"; prov = OL.PROVIDERS[o["provider"]]["name"]
+            if ro.get("ricollega"):
+                new[key + "/ricollega"] = old.get(key + "/ricollega") or now
+                if key + "/ricollega" not in old: out.append(f"🔑 {person}: l'account {a.get('label')} ({prov}) va ricollegato: l'accesso è scaduto o è stato revocato. iCloud Control › Il mio profilo › Account collegati › «Collega».")
+            elif r.get("errors"):
+                first = old.get(key + "/errore") or now; new[key + "/errore"] = first
+                if now - first >= 6 * 3600 and not old.get(key + "/errore-avvisato"):
+                    out.append(f"⚠️ {person}: {a.get('label')} ({prov}) non riesce a sincronizzare da 6 ore: " + "; ".join(f"{k}: {v}" for k, v in r["errors"].items())[:500])
+                    new[key + "/errore-avvisato"] = now
+                elif old.get(key + "/errore-avvisato"): new[key + "/errore-avvisato"] = old[key + "/errore-avvisato"]
+            if o["provider"] == "google" and o.get("connected_at"):
+                k8 = key + "/8giorni"
+                if old.get(k8): new[k8] = old[k8]
+                elif now - o["connected_at"] >= 8 * 86400 and (ro.get("refreshed") or 0) >= o["connected_at"] + 7 * 86400 and ro.get("ok"):
+                    new[k8] = now; out.append(f"✅ {person}: il collegamento Google di {a.get('label')} funziona ancora dopo 8 giorni (il rinnovo non scade come in «Test»).")
+    left = OL.secret_days_left()
+    if left is not None and any((a.get("oauth") or {}).get("provider") == "microsoft" for u in c.get("users", {}).values() if utype(u) == "iclouddrive" for a in acc_load(u)):
+        for soglia in (30, 7):
+            k = f"ms-segreto-{OL.conf()['microsoft'].get('secret_expires')}-{soglia}"
+            if left <= soglia:
+                new[k] = old.get(k) or now
+                if k not in old: out.append(f"⏳ Il segreto client dell'app Microsoft scade fra {max(left, 0)} giorni: creane uno nuovo (Entra › Certificati e segreti) e incollalo in iCloud Control › Amministrazione.")
+    os.makedirs(os.path.dirname(OAUTH_ALERTS), exist_ok=True); json.dump(new, open(OAUTH_ALERTS, "w"))
+    for t in out: notify(c, t)
+    return out
+def oauth_loop():
+    time.sleep(120)
+    while True:
+        try: oauth_check()
+        except Exception as e: print(f"avvisi OAuth: {e}", flush=True)
+        time.sleep(900)
 def _pim_kick(u):
     """Chiede al modulo PIM di ripartire subito (file /config/pim-run-now, lo controlla ogni 30 s)."""
     p = os.path.join(os.path.dirname(_acc_path(u)), "pim-run-now")
@@ -1089,7 +1251,7 @@ def create_drive(c, f, name, short):
     if inspect(cont): return False, _("Esiste già un container {a0}: scegli un altro nome breve", a0=cont)
     # Dalla 3.8 i container nuovi usano l'immagine con il modulo PIM: note e promemoria in <persona>/iCloud, account collegati
     # nella cartella della persona.
-    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.2.15")
+    image = os.environ.get("ICLOUDDR_IMAGE", "ghcr.io/sidimam/iclouddr:0.4.0")
     person_host = pp["person"]; pim_host = pp["pim"]
     for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
         if not h.startswith("/") or not reachable(h):
@@ -1224,7 +1386,7 @@ def _admin_ctx():
     immich["on"] = any(k for _p, _a, k in immich["libs"]); immich["n"] = sum(1 for _p, _a, k in immich["libs"] if k)
     log_srcs = [("dashboard", "iCloud Control")] + [(n, f"{u.get('label', n)} · {u['container']}") for n, u in cfg()["users"].items()]
     wk = {**WK.conf(), "ready": WK.ready(_team_id()), "team": _team_id(), "key": os.path.exists(WK.KEY)}
-    return dict(wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
+    return dict(oauth=OL.view(), oauth_host=request.host, wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
                            idx=idx, idx_last=ago(datetime.datetime.fromtimestamp(last)) if last else "", idx_errs=errs, idx_db=os.path.getsize(SI.DB) if os.path.exists(SI.DB) else 0, fmt_size=_fmt_size)
 @app.route("/admin")
 def admin():
@@ -3161,4 +3323,5 @@ if __name__ == "__main__":
     threading.Thread(target=svc_loop, daemon=True).start()   # 3.29.0: avvisi sui servizi esterni (Apple, Google, Microsoft)
     threading.Thread(target=SH.loop, args=(_person_container, SI.DB, lambda x: print(x, flush=True)), daemon=True).start()   # 3.32.0: spedizioni
     threading.Thread(target=allinea_loop, daemon=True).start()   # 3.42.0: confronto con il cloud, scadenze del cestino
+    threading.Thread(target=oauth_loop, daemon=True).start()     # 3.46.0: avvisi degli account collegati con OAuth
     app.run(host="0.0.0.0", port=PORT, debug=False)

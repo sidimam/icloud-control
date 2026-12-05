@@ -5,6 +5,30 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.46.0: Outlook e Gmail con OAuth in sola lettura (passo 4 del piano, ok di Simone), con iclouddr 0.4.0.** Nuovo
+  `gui/oauth_link.py` (clienti in `state/oauth-clients.json` 600, consenso con PKCE S256 e `state` monouso di 10 minuti legato
+  al profilo, cambio del codice, indirizzo dell'account dal fornitore, permessi mancanti, revoca Google, giorni alla scadenza
+  del segreto Microsoft). `gui/app.py`: rotte `/u/<persona>/accounts/<id>/oauth/start` e `/disconnect` (controllo della persona
+  come le altre `u_`), `/oauth/<fornitore>/callback`, `/admin/oauth` (indirizzo pubblico solo `https://nome`, ID client
+  controllati, segreto nuovo propagato agli account collegati), stato del collegamento nella vista dell'account, righe Drive e
+  OneNote nella scheda, CalDAV/CardDAV nel modulo (salvati solo se diversi da quelli standard), password per app non salvata
+  per Outlook o con OAuth, collegamento tolto se cambia il tipo; `oauth_check`/`oauth_loop` (ogni 15 minuti) per gli avvisi.
+  Modelli: `account_form.html` (blocco OAuth con Collega/Ricollega/Scollega, Drive, OneNote, server CalDAV/CardDAV, password
+  solo dove serve), `_admin_sections.html` (sezione «Account collegati con OAuth»). Traduzioni in `gui/i18n_en.py`; guida
+  `docs/oauth-registrazione.md` (nuova); README. Immagine predefinita per «Nuovo utente» (`ICLOUDDR_IMAGE` non impostato nel
+  template) portata da `iclouddr:0.2.15`, rimasta indietro, a `iclouddr:0.4.0`.
+  - **Prove**: `tests/test_oauth_link.py` (14 prove, dati sintetici, Microsoft e Google finti): collegamento Gmail completo
+    (PKCE, ritorno pubblico, token salvati, password tolta, giro avviato), stesso `state` riusato, `state` di un altro profilo
+    o inventato, utente sulla persona di un altro (403), indirizzo diverso → revoca, avvio da un indirizzo di casa rifiutato,
+    app non registrata, permessi tolti, Scollega con il token ruotato, clienti 600 e mai nella pagina, http rifiutato, segreto
+    propagato, CalDAV standard non salvati, avvisi una volta sola (ricollega, 6 ore, 8 giorni, segreto in scadenza). Le prove
+    hanno trovato un errore del modello (espressione non ammessa da Jinja) che avrebbe rotto la pagina di amministrazione:
+    corretto. Tutte le prove nell'immagine 3.45.0 con `TZ=Europe/Rome`: 104, 103 ok, 1 fallimento già presente
+    (`test_sync.test_carrier_updates_status_with_cadence_and_errors`). Prova end-to-end sulla copia dello stato (127.0.0.1:8789,
+    montaggi di produzione in sola lettura): pagine a 200, blocco OAuth negli account Gmail e Outlook di Sofia, CalDAV iCloud
+    compilato, app salvate senza segreti nella pagina, da 127.0.0.1 il rimando all'indirizzo pubblico, dall'indirizzo pubblico
+    «Collega» → pagina del consenso Microsoft con PKCE, ritorno con `state` inventato rifiutato. Copia cancellata dopo la prova.
+    Il consenso vero si prova dopo la registrazione delle app di Simone.
 - **3.45.0: correzioni C1, A2 e M5 dell'audit di sicurezza del 5/12/2026 (passo 3 del piano, ok di Simone).**
   - **C1, Apple ID → comandi sull'host**: l'Apple ID entrava nel testo di `docker exec … sh -c "…"` e i comandi passavano da
     una shell; chi poteva scrivere l'Apple ID (impostazioni della persona, procedura guidata, `#nome auth` del bot) poteva
