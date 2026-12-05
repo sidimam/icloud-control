@@ -276,6 +276,39 @@ o `SMTP_FROM` l'invio è spento. Pulsante «Invia un'email di prova» accanto a 
   la lettura diretta dell'analisi di Immich; i risultati si alternano. Anche con una sola chiave si cerca sempre in tutte le foto.
 - In Amministrazione resta l'indirizzo di Immich e il riepilogo di quali librerie hanno la chiave.
 
+### Confronto con iCloud, cestino e ripristino (dalla 3.42)
+
+Scheda **Confronto** (`/allinea`). Per ogni persona e per ogni ambito (iCloud Drive, Foto, Posta, Note, Promemoria,
+Calendario, Contatti) dice quanti elementi sono **solo nel cloud** (iCloud, Gmail, Outlook), **solo su Unraid**, **in
+entrambi** o **diversi** (stesso file, dimensione diversa), con il dettaglio per cartella, lista o account e il singolo
+elemento. Le spiegazioni sono dietro le (i).
+
+**Allinea a iCloud** porta nel cestino ciò che il cloud ha cancellato, per elemento (caselle nel dettaglio), per ambito,
+per persona o per tutta la famiglia. Si fa solo dal pulsante: il confronto si aggiorna da sé ogni 10 minuti e avvisa quando
+ci sono elementi nuovi pronti, ma non sposta mai niente da solo.
+
+Sicurezze (dati di famiglia):
+- un elenco del cloud fallito, vuoto o parziale non conta mai come «cancellato»: serve l'elenco 2 di iclouddr ≥ 0.3.0 con
+  `complete: true`; un calo di oltre il 30% rispetto all'elenco completo precedente rende l'elenco sospetto;
+- file e foto sono pronti solo dopo **due elenchi completi di fila** senza di loro; la posta quando il server l'ha
+  cancellata (flag `T`) o quando la cartella manca da due conteggi completi del server; note, promemoria, eventi e contatti
+  quando iclouddr li ha messi in `.cancellati-da-icloud`;
+- prima di ogni spostamento c'è una **prova a secco** che mostra cosa succederebbe; il piano vale 30 minuti, solo per chi
+  l'ha fatto, e all'esecuzione ogni elemento viene ricontrollato (se nel frattempo è tornato su iCloud resta dov'è);
+- **soglia anti-strage** per persona e ambito: oltre il più grande fra 20 elementi e il 2% dell'ambito l'operazione si
+  ferma, non sposta niente e avvisa; si va avanti solo spuntando la conferma esplicita;
+- solo spostamenti dentro la stessa share, nessun chown ricorsivo (le cartelle nuove prendono il proprietario di quella sopra).
+
+**Cestino**: `<share>/.cestino-icloud/<persona>/<ambito>/<data>-<lavoro>/…`. La retention si sceglie in Impostazioni da
+1 giorno a 6 mesi (vale anche per ciò che è già nel cestino e per il cestino della scheda Files); alla scadenza gli elementi
+si cancellano da soli. **Ripristina** (per elemento, per filtro persona/ambito o tutto) rimette su Unraid, mai nel cloud:
+file, foto e posta al posto d'origine (e non vengono più riproposti); note, promemoria, eventi e contatti in
+`Ripristinati/` accanto alla copia di iCloud, perché nella copia esatta il giro dopo li ricancellerebbe.
+
+**Notifiche** (Telegram con `ICLOUD:` ed email, come gli altri avvisi): spostamenti nel cestino, ripristini, eliminazioni
+definitive, blocchi della soglia, nuovi elementi pronti, scadenza fra 7 giorni (retention ≥ 14) e domani (retention ≥ 2).
+Il **Registro** tiene ogni operazione con chi l'ha fatta. Stato in `state/allinea.db`, piani in `state/allinea-piani/`.
+
 ### Su iCloud o solo sul NAS (dalla 3.21)
 
 Accanto a ogni elemento di Files (file manager e ricerca), Foto, Note, Promemoria, Posta, Calendario, Cerca e nella scheda del

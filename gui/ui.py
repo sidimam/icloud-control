@@ -77,6 +77,15 @@ _P = {
     "phone": '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 5h3M11 18.5h2"/>',
     "bolt": '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
     "clock": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    # 3.42.0: gli stessi disegni del Raccoglitore di famiglia (crm/web/static/icons.svg), per avere icone uguali nelle due app
+    "note": '<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/>',
+    "calendar": '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.8h17M8 3.3v3.4M16 3.3v3.4"/><circle cx="8.2" cy="13.6" r=".7"/><circle cx="12" cy="13.6" r=".7"/><circle cx="15.8" cy="13.6" r=".7"/><circle cx="8.2" cy="17" r=".7"/><circle cx="12" cy="17" r=".7"/>',
+    "contacts": '<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M8 17c.8-2 2.2-3 4-3s3.2 1 4 3"/><path d="M2.8 8h1.7M2.8 12h1.7M2.8 16h1.7"/>',
+    "server": '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01M12 7.5h4M12 16.5h4"/>',
+    "undo": '<path d="M8.5 5.5 4.5 9.5l4 4"/><path d="M4.8 9.5h9a5.5 5.5 0 0 1 0 11h-3"/>',
+    "archive": '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.3"/><path d="M5 9v9.2c0 .7.6 1.3 1.3 1.3h11.4c.7 0 1.3-.6 1.3-1.3V9M10 13h4"/>',
+    "mail": '<rect x="3.2" y="5.5" width="17.6" height="13" rx="2.6"/><path d="m4 7 8 6 8-6"/>',
+    "sync": '<path d="M19.5 9A7.5 7.5 0 0 0 6 6.6L4.5 8"/><path d="M4.5 4v4h4"/><path d="M4.5 15A7.5 7.5 0 0 0 18 17.4l1.5-1.4"/><path d="M19.5 20v-4h-4"/>',
 }
 
 

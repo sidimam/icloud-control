@@ -4,6 +4,40 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-05
+- **3.42.0: Confronto con iCloud, «Allinea a iCloud», cestino con retention e ripristino.** Richiesta di Simone del
+  5/12/2026: confronto granulare per persona e ambito fra ciò che iclouddr ha scaricato e ciò che c'è nel cloud, allineamento
+  con un cestino (retention da 1 giorno a 6 mesi), ripristino al posto d'origine, notifiche. Scelte di Simone: ripristino
+  **solo su Unraid** (mai scrivere nel cloud); allineamento **solo quando lo chiede** (il confronto si aggiorna e avvisa).
+  - `gui/allinea.py` (nuovo): `Engine` con confronto per drive/foto (elenco 2 di iclouddr, file pronti dopo 2 elenchi
+    completi di fila, calo > 30% = elenco sospetto, pacchetti .pages ecc., cartelle escluse, cartelle e file col punto fuori
+    dal confronto), posta (conteggi IMAP del server contro il Maildir, flag `T`, cartelle sparite dopo 2 conteggi, oggetto e
+    mittente nel dettaglio), note/promemoria/calendario/contatti (lotti `.cancellati-da-icloud` di iclouddr 0.3.0); prova a
+    secco con piano di 30 minuti legato a chi l'ha fatto; esecuzione che ricontrolla ogni elemento; soglia anti-strage
+    max(20, 2%) per persona e ambito con blocco, avviso e conferma esplicita; cestino `.cestino-icloud/<persona>/<ambito>/`
+    nella stessa share; ripristino (PIM in `Ripristinati/`, il resto al posto d'origine e segnato «da tenere»); scadenze con
+    avvisi a 7 giorni e a 1 giorno; registro dei lavori. Cartelle nuove col proprietario di quella sopra (nobody:users), mai
+    chown ricorsivi. Stato in `state/allinea.db`.
+  - `gui/app.py`: `AllineaCtx` (container, mount, elenchi, indice, account, notifiche), `allinea_loop` ogni 10 minuti
+    (traccia gli elenchi, scadenze, avviso dei nuovi pronti), pagina `/allinea` e API JSON (`confronto`, `elementi`, `prova`,
+    `esegui`, `cestino`, `ripristina`, `elimina`, `registro`, `impostazioni` solo admin; le POST vogliono JSON). La retention
+    vale anche per il cestino della scheda Files (`fm.CESTINO_GIORNI`).
+  - Stile come il Raccoglitore (richiesta di Simone): palette `--sys-*` di Apple con le varianti scure in `base.html`,
+    badge colorati per argomento (File/Posta/Promemoria blu, Note giallo, Calendario rosso, Contatti grigio, Foto arancione),
+    icone a tratto nuove in `ui.py` (note, calendar, contacts, server, undo, archive, mail, sync) anche nel menu; pagina
+    `templates/allinea.html` con segmenti, liste in stile Impostazioni, spiegazioni dietro le (i), adatta a Safari su Mac,
+    iPad e iPhone, tema chiaro e scuro. Testi inglesi in `i18n_en.py`.
+  - **Prove**: `tests/test_allinea.py` (15 prove: conteggi, elenco incompleto, calo brusco, due giri, ritorno su iCloud,
+    prova a secco/esegui/ripristina, soglia, piano di altri o scaduto, ricontrollo, note in Ripristinati, posta, avvisi e
+    scadenza, retention 1–180, cartelle e file col punto); suite completa nell'immagine: 75 prove, 1 fallita già prima
+    (`test_sync.test_carrier_updates_status_with_cadence_and_errors`, fallisce anche sul commit precedente). Container usa e
+    getta `icc-prova-ui` (8788) con stato copiato, `gui_secret` nuova e i dati veri montati **in sola lettura**: confronto dei
+    4 profili in 2 s (Simone 221.418 elementi in entrambi), prova a secco della posta di Simone fermata dalla soglia (1.726 su
+    69.274, soglia 1.386); corretto qui il conteggio «solo nel cloud» (11.688 → 7: erano cartelle e file `.localized`).
+    Container `icc-prova-e2e` (8789) con una cartella documenti finta: due giri, prova a secco, 3 elementi nel cestino,
+    ripristino di file e nota (anche dalla pagina), avvisi a 7 giorni e domani, cancellazione alla scadenza, blocco della
+    soglia con 30 file; notifiche vere su Telegram ed email. Pagina provata a 1440, 768 e 375 px, chiaro e scuro.
+
 ## 2026-12-04
 - **3.41.0: avvisi anche per email** (Simone: «implementa smtp in icloud control», dopo la configurazione dell'SMTP di iCloud
   nelle altre app di casa).

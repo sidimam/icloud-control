@@ -1,0 +1,312 @@
+{% extends "base.html" %}{% block body %}
+{# 3.42.0 Confronto cloud ↔ Unraid, «Allinea a iCloud», cestino con retention e ripristino (logica in allinea.py).
+   Stile: colori di sistema Apple (--sys-*) e icone uguali al Raccoglitore di famiglia; spiegazioni dietro la (i). #}
+<style>
+.al-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;justify-content:space-between}
+.al-head h1{margin:.6rem 0 .4rem}
+.al-bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 1rem}
+.al-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.7rem;margin-bottom:1.1rem}
+.al-tile{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:.1rem}
+.al-tile .n{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.al-tile .l{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:.35rem}
+.al-p{margin-bottom:1.2rem}
+.al-ph{display:flex;align-items:center;gap:.7rem;padding:.2rem 4px .55rem;flex-wrap:wrap}
+.al-ph h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.al-ph .sp{flex:1}
+.al-row{display:flex;align-items:center;gap:.7rem;padding:10px 16px;min-height:44px;cursor:pointer;position:relative}
+.al-row+.al-row::before,.al-sub+.al-row::before{content:"";position:absolute;top:0;left:56px;right:0;border-top:.5px solid var(--sep)}
+.al-row .mid{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .7rem}
+.al-row .lab{font-weight:500;min-width:7.5rem}
+.al-row .chev{margin-left:auto;color:var(--mut);transition:transform .2s;flex:none}
+.al-row[aria-expanded=true] .chev{transform:rotate(90deg)}
+.al-chips{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:.25rem;padding:.12rem .55rem;border-radius:99px;font-size:12px;font-weight:500;background:var(--fill);color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip.c-cloud{background:color-mix(in srgb,var(--sys-blue) 14%,transparent);color:var(--sys-blue)}
+.chip.c-nas{background:color-mix(in srgb,var(--sys-orange) 16%,transparent);color:var(--sys-orange)}
+.chip.c-both{background:color-mix(in srgb,var(--sys-green) 15%,transparent);color:var(--sys-green)}
+.chip.c-diff{background:color-mix(in srgb,var(--sys-purple) 15%,transparent);color:var(--sys-purple)}
+.chip.c-ready{background:color-mix(in srgb,var(--sys-red) 14%,transparent);color:var(--sys-red)}
+.al-sub{background:var(--bg);padding:6px 16px 10px 56px}
+.al-sub table{width:100%;border-collapse:collapse;font-size:13px}
+.al-sub td{padding:.38rem .3rem;border-bottom:.5px solid var(--sep);vertical-align:middle}
+.al-sub td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.al-sub .acts{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.55rem}
+.stat{display:inline-flex;align-items:center;gap:.25rem;font-size:12px}
+.stat.ok{color:var(--sys-green)}.stat.wait{color:var(--sys-orange)}
+.al-list .it{display:flex;align-items:flex-start;gap:.6rem;padding:9px 4px;border-bottom:.5px solid var(--sep)}
+.al-list .it input{margin-top:.25rem;width:18px;height:18px;flex:none}
+.al-list .t{font-weight:500;word-break:break-word}
+.al-list .s{font-size:12px;color:var(--mut);word-break:break-all}
+.al-g{border-radius:12px;background:var(--bg);padding:10px 12px;margin:.5rem 0}
+.al-g.over{box-shadow:0 0 0 1.5px var(--sys-red)}
+.al-g .gh{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.al-g .ex{font-size:12px;color:var(--mut);margin-top:.3rem;word-break:break-word}
+.al-days{display:flex;gap:.35rem;flex-wrap:wrap;margin:.5rem 0}
+.al-days button{background:var(--fill);color:var(--fg);font-size:13px;padding:.35rem .7rem}
+.al-days button.on{background:var(--acc);color:#fff}
+.al-empty{padding:2rem 1rem;text-align:center;color:var(--mut)}
+.al-sel{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.7rem}
+.al-sel select{width:auto;max-width:100%;font:inherit;font-size:14px;padding:.4rem .6rem;border-radius:9px;border:.5px solid var(--sep);background:var(--card);color:var(--fg);min-height:36px}
+.al-pane[hidden]{display:none}
+.soon{color:var(--sys-red);font-weight:600}
+@media (max-width:700px){.al-row .lab{min-width:0;flex-basis:100%}.al-sub{padding-left:16px}.al-row+.al-row::before{left:16px}.al-tile .n{font-size:21px}}
+</style>
+{% set T = {
+ "cloud": _('Solo nel cloud'), "nas": _('Solo su Unraid'), "both": _('In entrambi'), "diff": _('Diversi'), "ready": _('Pronti per il cestino'),
+ "ok": _('elenco completo'), "wait": _('da verificare'), "updated": _('Aggiornato {a0}'), "none": _('Niente da confrontare per ora.'),
+ "align": _('Allinea a iCloud'), "align_p": _('Allinea {a0}'), "align_s": _('Allinea {a0}'), "show": _('Vedi gli elementi'), "show_cloud": _('Solo nel cloud'),
+ "sub": _('Dettaglio'), "items": _('{a0} elementi'), "of": _('{a0} di {a1}'), "sel_all": _('Seleziona tutti'), "align_sel": _('Allinea i selezionati ({a0})'),
+ "ready_tag": _('pronto'), "wait_tag": _('manca da {a0} giri su 2'), "dry_t": _('Prova a secco'), "dry_i": _('Nessun file è stato spostato. Ecco cosa succederebbe:'),
+ "dry_none": _('Non c\'è niente da spostare: gli elementi che mancano dal cloud non sono ancora confermati da 2 elenchi completi di fila, oppure sono già nel cestino.'),
+ "over": _('Oltre la soglia: {a0} su {a1} (soglia {a2})'), "waiting": _('{a0} ancora da confermare (restano dove sono)'),
+ "go": _('Sposta nel cestino ({a0})'), "force": _('Ho controllato: sono davvero da spostare anche se superano la soglia'), "cancel": _('Annulla'),
+ "moved": _('{a0} elementi nel cestino per {a1} giorni'), "blocked": _('Fermato: troppe cancellazioni in un giro. Ti ho mandato un avviso. Niente è stato spostato.'),
+ "trash_empty": _('Il cestino è vuoto.'), "expires": _('si cancella il {a0}'), "from": _('da'), "restore_sel": _('Ripristina i selezionati ({a0})'),
+ "restore_all": _('Ripristina tutto ciò che è filtrato ({a0})'), "purge_sel": _('Elimina per sempre ({a0})'),
+ "purge_q": _('Eliminare per sempre {a0} elementi? Non si potranno più recuperare.'), "restore_q": _('Rimettere su Unraid {a0} elementi?'),
+ "restored": _('Ripristinati {a0} elementi'), "purged": _('Eliminati {a0} elementi'), "all_p": _('Tutte le persone'), "all_s": _('Tutti gli ambiti'),
+ "log_empty": _('Nessuna operazione registrata.'), "k_allinea": _('Allineamento'), "k_ripristina": _('Ripristino'), "k_elimina": _('Eliminazione'),
+ "k_scadenza": _('Scadenza della retention'), "k_bloccato": _('Fermato dalla soglia'), "saved": _('Impostazioni salvate'), "err": _('Errore: {a0}'),
+ "loading": _('Confronto in corso…'), "days": _('{a0} giorni'), "day1": _('1 giorno'), "m6": _('6 mesi'), "cloud_i": _('Su iCloud ma non ancora su Unraid: di solito arriva al giro dopo di iclouddr. Le cartelle escluse (per esempio Junk) restano solo nel cloud.')
+} %}
+<div class="al-head"><h1 class="title">{{ _('Confronto con iCloud') }} {{ info(_("Per ogni persona e ambito: cosa c'è solo nel cloud (iCloud, Gmail, Outlook), solo su Unraid, in entrambi o diverso. «Allinea a iCloud» sposta nel cestino ciò che il cloud ha cancellato; il cestino lo tiene per i giorni scelti e poi lo cancella. Dal cestino si ripristina su Unraid, al posto d'origine. Nel cloud non si scrive mai.")) }}</h1>
+<button class="tint" id="al-refresh" type="button">{{ icon('restart', 16) }}{{ _('Aggiorna') }}</button></div>
+<div class="al-bar"><span class="seg" role="tablist">
+<label><input type="radio" name="alv" value="confronto" checked><span>{{ _('Confronto') }}</span></label>
+<label><input type="radio" name="alv" value="cestino"><span>{{ _('Cestino') }}</span></label>
+<label><input type="radio" name="alv" value="registro"><span>{{ _('Registro') }}</span></label>
+{% if is_admin %}<label><input type="radio" name="alv" value="impostazioni"><span>{{ _('Impostazioni') }}</span></label>{% endif %}
+</span></div>
+
+<section class="al-pane" id="p-confronto"><div id="al-cmp"><div class="al-empty">{{ _('Confronto in corso…') }}</div></div></section>
+
+<section class="al-pane" id="p-cestino" hidden>
+<div class="al-sel"><select id="t-person" aria-label="{{ _('Persona') }}"><option value="">{{ _('Tutte le persone') }}</option>{% for p in persons %}<option>{{ p }}</option>{% endfor %}</select>
+<select id="t-scope" aria-label="{{ _('Ambito') }}"><option value="">{{ _('Tutti gli ambiti') }}</option>{% for k, s in scopes.items() %}<option value="{{ k }}">{{ _(s[0]) }}</option>{% endfor %}</select>
+{{ info(_("Qui restano gli elementi spostati da «Allinea a iCloud». Ripristina li rimette su Unraid: file, foto e posta al loro posto (e da lì non vengono più riproposti); note, promemoria, eventi e contatti nella cartella «Ripristinati» accanto alla copia di iCloud, perché nella copia esatta il giro dopo li ricancellerebbe. A scadenza della retention si cancellano da soli; ti avviso 7 giorni e 1 giorno prima.")) }}</div>
+<div class="card"><div id="t-list" class="al-list"></div><div class="al-sub acts" style="background:none;padding:.6rem 0 0" id="t-acts"></div></div>
+</section>
+
+<section class="al-pane" id="p-registro" hidden><div class="card"><div id="l-list" class="al-list"></div></div></section>
+
+{% if is_admin %}<section class="al-pane" id="p-impostazioni" hidden><div class="card">
+<h2>{{ _('Retention del cestino') }} {{ info(_("Quanto restano nel cestino gli elementi spostati da «Allinea a iCloud» (e dal cestino dei File), da 1 giorno a 6 mesi. Vale anche per ciò che è già nel cestino. Avvisi su Telegram ed email 7 giorni e 1 giorno prima della cancellazione.")) }}</h2>
+<div class="al-days" id="s-days">{% for d, l in [(1, _('1 giorno')), (7, _('1 settimana')), (14, _('2 settimane')), (30, _('1 mese')), (90, _('3 mesi')), (180, _('6 mesi'))] %}<button type="button" data-d="{{ d }}">{{ l }}</button>{% endfor %}</div>
+<label class="f" for="s-n">{{ _('Giorni (da 1 a 180)') }}</label><input id="s-days-n" type="number" min="1" max="180" value="{{ settings.retention_days }}" style="width:7rem">
+<h2 style="margin-top:1.2rem">{{ _('Soglia anti-strage') }} {{ info(_("Se in un allineamento un ambito di una persona supera questa quota, l'operazione si ferma, non sposta niente e manda un avviso. La soglia è il più grande fra il numero di elementi e la percentuale dell'ambito. Si può andare avanti solo confermando in modo esplicito.")) }}</h2>
+<div class="row" style="gap:1rem;flex-wrap:wrap"><div><label class="f" for="s-n">{{ _('Elementi') }}</label><input id="s-n" type="number" min="1" value="{{ settings.soglia_n }}" style="width:7rem"></div>
+<div><label class="f" for="s-pct">{{ _('Percentuale dell\'ambito') }}</label><input id="s-pct" type="number" min="0.1" max="100" step="0.1" value="{{ settings.soglia_pct }}" style="width:7rem"></div></div>
+<div style="margin-top:1rem"><button type="button" id="s-save">{{ icon('check', 16) }}{{ _('Salva') }}</button> <span class="mut" id="s-msg"></span></div>
+</div></section>{% endif %}
+
+<div class="fm-modal" id="al-modal" hidden role="dialog" aria-modal="true" aria-labelledby="al-mt"><div class="fm-mbox">
+<div class="row" style="justify-content:space-between;align-items:center;gap:.6rem"><h2 id="al-mt" style="margin:0;font-size:19px"></h2><button class="tint small" id="al-mx" aria-label="{{ _('Chiudi') }}">✕</button></div>
+<div id="al-mb" style="margin-top:.8rem"></div></div></div>
+
+<script>
+(function(){
+var T = {{ T|tojson }}, SC = {{ scopes|tojson }}, DAYS = {{ settings.retention_days|tojson }}, ADMIN = {{ is_admin|tojson }};
+var ICON = {
+ folder: {{ icon('folder', 17)|string|tojson }}, photo: {{ icon('photo', 17)|string|tojson }}, mail: {{ icon('mail', 17)|string|tojson }},
+ note: {{ icon('note', 17)|string|tojson }}, list: {{ icon('list', 17)|string|tojson }}, calendar: {{ icon('calendar', 17)|string|tojson }},
+ contacts: {{ icon('contacts', 17)|string|tojson }}, chev: {{ icon('chevron', 15)|string|tojson }}, cloud: {{ icon('cloud', 14)|string|tojson }},
+ server: {{ icon('server', 14)|string|tojson }}, check: {{ icon('check', 14)|string|tojson }}, warn: {{ icon('warn', 14)|string|tojson }},
+ trash: {{ icon('trash', 16)|string|tojson }}, undo: {{ icon('undo', 16)|string|tojson }}, sync: {{ icon('sync', 16)|string|tojson }}, clock: {{ icon('clock', 14)|string|tojson }}
+};
+function $(i){ return document.getElementById(i); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function fmt(s){ var a = arguments; return String(s).replace(/\{a(\d)\}/g, function(_m, i){ return a[+i + 1]; }); }
+function n(x){ return (x || 0).toLocaleString(); }
+function sz(b){ if (!b) return ""; var u = ["B","KB","MB","GB","TB"], i = 0; while (b >= 1024 && i < 4){ b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + " " + u[i]; }
+function dt(t){ return t ? new Date(t * 1000).toLocaleString([], {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "—"; }
+function day(t){ return t ? new Date(t * 1000).toLocaleDateString([], {day:"numeric", month:"long", year:"numeric"}) : "—"; }
+function api(url, body){
+  var o = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  return fetch(url, o).then(function(r){ return r.json().then(function(j){ if (!r.ok && j && j.errore) throw new Error(j.errore); return j; }); });
+}
+function badge(icon, color){ return '<span class="badge b-' + color + '" aria-hidden="true">' + (ICON[icon] || "") + '</span>'; }
+function chips(c, pre){
+  var h = '';
+  if (c.solo_cloud) h += '<span class="chip c-cloud" title="' + esc(T.cloud) + '">' + ICON.cloud + n(c.solo_cloud) + '</span>';
+  if (c.solo_nas) h += '<span class="chip c-nas" title="' + esc(T.nas) + '">' + ICON.server + n(c.solo_nas) + '</span>';
+  if (c.diversi) h += '<span class="chip c-diff" title="' + esc(T.diff) + '">≠ ' + n(c.diversi) + '</span>';
+  if (c.pronti) h += '<span class="chip c-ready" title="' + esc(T.ready) + '">' + ICON.trash + n(c.pronti) + '</span>';
+  h += '<span class="chip c-both" title="' + esc(T.both) + '">' + ICON.check + n(c.entrambi) + '</span>';
+  return '<span class="al-chips">' + h + '</span>';
+}
+function infoBtn(text){ return '<button type="button" class="ibtn" aria-label="i" aria-expanded="false" data-info="' + esc(text) + '">i</button>'; }
+
+// ---- vista
+function show(v){ ["confronto","cestino","registro","impostazioni"].forEach(function(k){ var e = $("p-" + k); if (e) e.hidden = k !== v; });
+  if (v === "cestino") loadTrash(); if (v === "registro") loadLog(); try { localStorage.setItem("al-view", v); } catch(e){} }
+document.querySelectorAll('input[name=alv]').forEach(function(r){ r.addEventListener("change", function(){ show(r.value); }); });
+
+// ---- confronto
+var DATA = null;
+function loadCmp(fresh){
+  if (fresh) $("al-cmp").innerHTML = '<div class="al-empty">' + esc(T.loading) + '</div>';
+  api("/allinea/api/confronto" + (fresh ? "?fresh=1" : "")).then(function(d){ DATA = d; renderCmp(); })
+    .catch(function(e){ $("al-cmp").innerHTML = '<div class="al-empty">' + esc(fmt(T.err, e.message)) + '</div>'; });
+}
+function renderCmp(){
+  var d = DATA, t = d.totale, h = '';
+  h += '<div class="al-tiles">' + [["solo_cloud","cloud",T.cloud,"blue"],["solo_nas","server",T.nas,"orange"],["entrambi","check",T.both,"green"],["diversi","",T.diff,"purple"],["pronti","trash",T.ready,"red"]].map(function(x){
+    return '<div class="al-tile"><span class="n" style="color:var(--sys-' + x[3] + ')">' + n(t[x[0]]) + '</span><span class="l">' + (ICON[x[1]] || "≠ ") + esc(x[2]) + '</span></div>'; }).join("") + '</div>';
+  h += '<div class="al-bar"><button type="button" data-dry="all">' + ICON.sync + esc(T.align) + '</button><span class="mut">' + esc(fmt(T.updated, dt(d.quando))) + '</span></div>';
+  if (!d.persone.length) h += '<div class="al-empty">' + esc(T.none) + '</div>';
+  d.persone.forEach(function(p, pi){
+    h += '<div class="al-p"><div class="al-ph"><h2>' + esc(p.persona) + '</h2>' + chips(p.totale) + '<span class="sp"></span>'
+      + '<button type="button" class="tint small" data-dry="p" data-p="' + esc(p.persona) + '">' + ICON.sync + esc(fmt(T.align_p, p.persona)) + '</button></div><div class="list">';
+    p.ambiti.forEach(function(a, ai){
+      var id = "s" + pi + "-" + ai;
+      var st = a.completo ? '<span class="stat ok">' + ICON.check + esc(T.ok) + '</span>'
+                          : '<span class="stat wait">' + ICON.clock + esc(T.wait) + '</span>' + (a.motivo ? ' ' + infoBtn(a.motivo) : '');
+      h += '<div class="al-row" role="button" tabindex="0" aria-expanded="false" aria-controls="' + id + '">' + badge(SC[a.key][2], SC[a.key][1])
+        + '<span class="mid"><span class="lab">' + esc(a.label) + '</span>' + chips(a) + st + '</span><span class="chev">' + ICON.chev + '</span></div>';
+      h += '<div class="al-sub" id="' + id + '" hidden>' + subTable(p.persona, a) + '</div>';
+    });
+    h += '</div></div>';
+  });
+  $("al-cmp").innerHTML = h;
+}
+function subTable(person, a){
+  var h = '<table><tbody>';
+  (a.sotto || []).slice(0, 60).forEach(function(s){
+    h += '<tr><td>' + esc(s.key) + '</td><td class="num">' + chips(s) + '</td></tr>';
+  });
+  h += '</tbody></table><div class="acts">';
+  if (a.solo_nas) h += '<button type="button" class="tint small" data-items="solo_nas" data-p="' + esc(person) + '" data-s="' + a.key + '">' + ICON.server + esc(T.show) + ' (' + n(a.solo_nas) + ')</button>';
+  if (a.solo_cloud && a.key !== "posta" && a.key !== "note") h += '<button type="button" class="tint small" data-items="solo_cloud" data-p="' + esc(person) + '" data-s="' + a.key + '">' + ICON.cloud + esc(T.show_cloud) + ' (' + n(a.solo_cloud) + ')</button>';
+  if (a.diversi) h += '<button type="button" class="tint small" data-items="diversi" data-p="' + esc(person) + '" data-s="' + a.key + '">≠ ' + esc(T.diff) + ' (' + n(a.diversi) + ')</button>';
+  if (a.pronti) h += '<button type="button" class="small" data-dry="s" data-p="' + esc(person) + '" data-s="' + a.key + '">' + ICON.sync + esc(fmt(T.align_s, a.label)) + '</button>';
+  if (a.solo_cloud) h += ' ' + infoBtn(T.cloud_i);
+  return h + '</div>';
+}
+document.addEventListener("click", function(e){
+  var r = e.target.closest(".al-row");
+  if (r && !e.target.closest(".ibtn")){ var s = $(r.getAttribute("aria-controls")); var open = r.getAttribute("aria-expanded") !== "true"; r.setAttribute("aria-expanded", open); s.hidden = !open; return; }
+  var b = e.target.closest("[data-dry]");
+  if (b){ var body = {}; if (b.dataset.p) body.persona = b.dataset.p; if (b.dataset.s) body.ambito = b.dataset.s; dry(body); return; }
+  b = e.target.closest("[data-items]");
+  if (b){ itemsModal(b.dataset.p, b.dataset.s, b.dataset.items); return; }
+});
+document.addEventListener("keydown", function(e){ var r = e.target.closest && e.target.closest(".al-row"); if (r && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); r.click(); } if (e.key === "Escape") closeM(); });
+
+// ---- finestre
+function openM(title, html){ $("al-mt").textContent = title; $("al-mb").innerHTML = html; $("al-modal").hidden = false; }
+function closeM(){ $("al-modal").hidden = true; }
+$("al-mx").onclick = closeM; $("al-modal").addEventListener("click", function(e){ if (e.target.id === "al-modal") closeM(); });
+
+function itemsModal(person, scope, which){
+  openM(SC[scope][0] + " · " + person, '<div class="al-empty">' + esc(T.loading) + '</div>');
+  api("/allinea/api/elementi?persona=" + encodeURIComponent(person) + "&ambito=" + scope + "&quali=" + which).then(function(d){
+    var sel = which === "solo_nas", h = '<p class="mut">' + esc(fmt(T.of, n(d.elementi.length), n(d.totale))) + '</p>';
+    if (sel) h += '<label class="row" style="gap:.4rem;margin-bottom:.3rem"><input type="checkbox" id="it-all"> ' + esc(T.sel_all) + '</label>';
+    h += '<div class="al-list">' + d.elementi.map(function(x){
+      var tag = which !== "solo_nas" ? "" : (x.pronto ? '<span class="chip c-ready">' + esc(T.ready_tag) + '</span>' : '<span class="chip">' + esc(fmt(T.wait_tag, x.giri || 0)) + '</span>');
+      var name = x.titolo || x.path.split("/").pop();
+      return '<div class="it">' + (sel ? '<input type="checkbox" class="it-c" value="' + esc(x.path) + '"' + (x.pronto ? '' : ' disabled') + ' aria-label="' + esc(name) + '">' : '')
+        + '<div style="min-width:0"><div class="t">' + esc(name) + ' ' + tag + '</div><div class="s">' + esc(x.da ? x.da + " · " : "") + esc(x.motivo ? x.motivo + " · " : "") + esc(x.path) + (x.size ? ' · ' + sz(x.size) : '') + (x.cloud_size ? ' · iCloud ' + sz(x.cloud_size) : '') + '</div></div></div>';
+    }).join("") + '</div>';
+    if (sel) h += '<div class="al-bar" style="margin-top:.8rem"><button type="button" id="it-go" disabled>' + ICON.sync + esc(fmt(T.align_sel, 0)) + '</button></div>';
+    $("al-mb").innerHTML = h;
+    if (!sel) return;
+    function upd(){ var k = document.querySelectorAll(".it-c:checked").length; $("it-go").disabled = !k; $("it-go").innerHTML = ICON.sync + esc(fmt(T.align_sel, k)); }
+    $("it-all").onchange = function(){ document.querySelectorAll(".it-c:not(:disabled)").forEach(function(c){ c.checked = $("it-all").checked; }); upd(); };
+    document.querySelectorAll(".it-c").forEach(function(c){ c.onchange = upd; });
+    $("it-go").onclick = function(){ dry({persona: person, ambito: scope, elementi: Array.prototype.map.call(document.querySelectorAll(".it-c:checked"), function(c){ return c.value; })}); };
+  });
+}
+
+// ---- prova a secco ed esecuzione
+function dry(body){
+  openM(T.dry_t, '<div class="al-empty">' + esc(T.loading) + '</div>');
+  api("/allinea/api/prova", body).then(function(p){
+    var h = '';
+    if (!p.n) h += '<p>' + esc(T.dry_none) + '</p>';
+    else h += '<p>' + esc(T.dry_i) + '</p>';
+    p.groups.forEach(function(g){
+      h += '<div class="al-g' + (g.oltre ? ' over' : '') + '"><div class="gh">' + badge(SC[g.ambito][2], SC[g.ambito][1]) + '<b>' + esc(g.persona) + ' · ' + esc(g.label) + '</b>'
+        + '<span class="chip c-ready">' + ICON.trash + n(g.n) + '</span>' + (g.size ? '<span class="mut">' + sz(g.size) + '</span>' : '')
+        + (g.oltre ? '<span class="chip c-ready">' + ICON.warn + esc(fmt(T.over, n(g.n), n(g.totale), n(g.soglia))) + '</span>' : '') + '</div>'
+        + (g.in_attesa ? '<div class="ex">' + esc(fmt(T.waiting, n(g.in_attesa))) + '</div>' : '')
+        + (g.esempi.length ? '<div class="ex">' + g.esempi.map(esc).join(" · ") + (g.n > g.esempi.length ? " …" : "") + '</div>' : '') + '</div>';
+    });
+    if (p.n){
+      h += '<p class="mut">' + esc(fmt(T.moved, n(p.n), p.retention_days)) + '</p>';
+      if (p.oltre) h += '<label class="row" style="gap:.5rem;align-items:flex-start;margin:.6rem 0"><input type="checkbox" id="d-force" style="margin-top:.2rem"> <span>' + esc(T.force) + '</span></label>';
+      h += '<div class="al-bar"><button type="button" id="d-go">' + ICON.trash + esc(fmt(T.go, n(p.n))) + '</button><button type="button" class="tint" id="d-no">' + esc(T.cancel) + '</button></div>';
+    }
+    $("al-mb").innerHTML = h;
+    if (!p.n) return;
+    $("d-no").onclick = closeM;
+    $("d-go").onclick = function(){
+      var f = $("d-force"); this.disabled = true;
+      api("/allinea/api/esegui", {id: p.id, forza: !!(f && f.checked)}).then(function(r){
+        if (r.bloccato){ $("al-mb").innerHTML = '<p class="warn">' + esc(T.blocked) + '</p>'; return; }
+        $("al-mb").innerHTML = '<p>' + esc(fmt(T.moved, n(r.spostati), r.giorni)) + '</p>' + (r.errori && r.errori.length ? '<p class="warn">' + r.errori.map(esc).join("<br>") + '</p>' : '');
+        loadCmp(false); DATA && setTimeout(function(){ loadCmp(false); }, 1500);
+      }).catch(function(e){ $("al-mb").innerHTML = '<p class="warn">' + esc(fmt(T.err, e.message)) + '</p>'; });
+    };
+  }).catch(function(e){ $("al-mb").innerHTML = '<p class="warn">' + esc(fmt(T.err, e.message)) + '</p>'; });
+}
+
+// ---- cestino
+var TR = [];
+function loadTrash(){
+  var p = $("t-person").value, s = $("t-scope").value;
+  api("/allinea/api/cestino?persona=" + encodeURIComponent(p) + "&ambito=" + s).then(function(d){
+    TR = d.elementi; DAYS = d.giorni;
+    var now = Date.now() / 1000;
+    $("t-list").innerHTML = !TR.length ? '<div class="al-empty">' + esc(T.trash_empty) + '</div>' : TR.map(function(r){
+      var soon = r.expires - now < 7 * 86400;
+      return '<div class="it"><input type="checkbox" class="t-c" value="' + r.id + '" aria-label="' + esc(r.title) + '">' + badge(SC[r.scope] ? SC[r.scope][2] : "folder", SC[r.scope] ? SC[r.scope][1] : "gray")
+        + '<div style="min-width:0"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc(r.person) + ' · ' + esc(SC[r.scope] ? SC[r.scope][0] : r.scope) + ' · ' + esc(T.from) + ' ' + esc(r.orig) + (r.size ? ' · ' + sz(r.size) : '') + '</div>'
+        + '<div class="s"><span class="' + (soon ? 'soon' : '') + '">' + ICON.clock + ' ' + esc(fmt(T.expires, day(r.expires))) + '</span></div></div></div>';
+    }).join("");
+    tActs();
+    document.querySelectorAll(".t-c").forEach(function(c){ c.onchange = tActs; });
+  });
+}
+function tActs(){
+  var k = Array.prototype.map.call(document.querySelectorAll(".t-c:checked"), function(c){ return +c.value; });
+  var h = '';
+  if (k.length) h += '<button type="button" id="t-r">' + ICON.undo + esc(fmt(T.restore_sel, k.length)) + '</button><button type="button" class="red" id="t-x">' + ICON.trash + esc(fmt(T.purge_sel, k.length)) + '</button>';
+  else if (TR.length) h += '<button type="button" class="tint" id="t-ra">' + ICON.undo + esc(fmt(T.restore_all, TR.length)) + '</button>';
+  $("t-acts").innerHTML = h;
+  if ($("t-r")) $("t-r").onclick = function(){ if (confirm(fmt(T.restore_q, k.length))) api("/allinea/api/ripristina", {ids: k}).then(done(T.restored, "ripristinati")); };
+  if ($("t-x")) $("t-x").onclick = function(){ if (confirm(fmt(T.purge_q, k.length))) api("/allinea/api/elimina", {ids: k}).then(done(T.purged, "eliminati")); };
+  if ($("t-ra")) $("t-ra").onclick = function(){ if (confirm(fmt(T.restore_q, TR.length))) api("/allinea/api/ripristina", {persona: $("t-person").value, ambito: $("t-scope").value}).then(done(T.restored, "ripristinati")); };
+}
+function done(msg, key){ return function(r){ alert(fmt(msg, r[key] || 0) + (r.errori && r.errori.length ? "\n" + r.errori.join("\n") : "")); loadTrash(); loadCmp(false); }; }
+$("t-person").onchange = loadTrash; $("t-scope").onchange = loadTrash;
+
+// ---- registro
+function loadLog(){
+  api("/allinea/api/registro").then(function(d){
+    $("l-list").innerHTML = !d.elementi.length ? '<div class="al-empty">' + esc(T.log_empty) + '</div>' : d.elementi.map(function(j){
+      var ic = {allinea: "sync", ripristina: "undo", elimina: "trash", scadenza: "clock", bloccato: "warn"}[j.kind] || "check";
+      var det = (j.detail.riepilogo || []).map(function(x){ return x.replace(/^•\s*/, ""); }).join(", ") + (j.detail.errori && j.detail.errori.length ? " · ⚠️ " + j.detail.errori.length : "");
+      return '<div class="it"><span class="badge b-' + (j.kind === "bloccato" ? "red" : j.kind === "ripristina" ? "green" : "gray") + '">' + (ICON[ic] || "") + '</span><div style="min-width:0"><div class="t">'
+        + esc(T["k_" + j.kind] || j.kind) + ' · ' + n(j.n) + '</div><div class="s">' + esc(dt(j.when)) + ' · ' + esc(j.who) + (j.person ? ' · ' + esc(j.person) : '') + (det ? ' · ' + esc(det) : '') + '</div></div></div>';
+    }).join("");
+  });
+}
+
+// ---- impostazioni
+if (ADMIN && $("s-save")){
+  function mark(){ document.querySelectorAll("#s-days button").forEach(function(b){ b.classList.toggle("on", +b.dataset.d === +$("s-days-n").value); }); }
+  document.querySelectorAll("#s-days button").forEach(function(b){ b.onclick = function(){ $("s-days-n").value = b.dataset.d; mark(); }; });
+  $("s-days-n").oninput = mark; mark();
+  $("s-save").onclick = function(){
+    api("/allinea/api/impostazioni", {retention_days: +$("s-days-n").value, soglia_n: +$("s-n").value, soglia_pct: +$("s-pct").value}).then(function(r){
+      $("s-days-n").value = r.retention_days; mark(); DAYS = r.retention_days; $("s-msg").textContent = T.saved; });
+  };
+}
+$("al-refresh").onclick = function(){ loadCmp(true); if (!$("p-cestino").hidden) loadTrash(); };
+var v0 = "confronto"; try { v0 = localStorage.getItem("al-view") || v0; } catch(e){}
+var r0 = document.querySelector('input[name=alv][value="' + v0 + '"]'); if (r0){ r0.checked = true; show(v0); }
+loadCmp(false);
+})();
+</script>
+{% endblock %}

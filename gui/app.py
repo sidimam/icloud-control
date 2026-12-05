@@ -1283,7 +1283,8 @@ import search_index as SI
 from flask import send_file, Response
 IDX_INTERVAL = int(os.environ.get("INDEX_INTERVAL", "900"))
 KIND_NAMES = {"file": "File", "photo": "Foto", "note": "Note", "reminder": "Promemoria", "mail": "Posta", "event": "Calendario", "contact": "Contatti"}
-KIND_ICONS = {"file": ("folder", "b-blue"), "photo": ("photo", "b-orange"), "note": ("doc", "b-orange"), "reminder": ("check", "b-red"), "mail": ("send", "b-blue"), "event": ("doc", "b-red"), "contact": ("users", "b-gray")}
+# 3.42.0: icone e colori come nel Raccoglitore di famiglia (crm/colori.py: Note gialle, Promemoria blu, Calendario rosso, Contatti grigio)
+KIND_ICONS = {"file": ("folder", "b-blue"), "photo": ("photo", "b-orange"), "note": ("note", "b-yellow"), "reminder": ("list", "b-blue"), "mail": ("mail", "b-blue"), "event": ("calendar", "b-red"), "contact": ("contacts", "b-gray")}
 def idx_sources():
     out = []
     for n, u in cfg()["users"].items():
@@ -2877,6 +2878,217 @@ def _agg_after_change(resp):
     # 3.35.1: una modifica fatta dalla GUI (cancellare, spostare, sistemare…) rende vecchi i conteggi in memoria (SI.agg)
     if request.method == "POST" and session.get("user") and not request.path.startswith("/api/"): SI.agg_clear()
     return resp
+# ---- Confronto cloud ↔ Unraid, «Allinea a iCloud», cestino e ripristino (3.42.0): logica in allinea.py, qui i dati veri
+import allinea as AL
+def al_settings():
+    try: v = json.load(open(SETTINGS_FILE)).get("allinea") or {}
+    except (FileNotFoundError, ValueError): v = {}
+    return v
+def al_save_settings(v):
+    try: d = json.load(open(SETTINGS_FILE))
+    except (FileNotFoundError, ValueError): d = {}
+    d["allinea"] = v; os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    tmp = SETTINGS_FILE + ".tmp"; json.dump(d, open(tmp, "w"), indent=1, ensure_ascii=False); os.replace(tmp, SETTINGS_FILE)
+    fm.CESTINO_GIORNI = AL.clamp_days(v.get("retention_days"))   # una retention sola anche per il cestino del file manager
+_ALEL = {}
+class AllineaCtx:
+    """I dati che allinea.Engine chiede: persone, elenchi di iclouddr, indice, account, cartelle e notifiche."""
+    def _users(self):
+        return {u.get("label", n): (n, u) for n, u in cfg()["users"].items() if utype(u) == "iclouddrive"}
+    def persons(self): return list(self._users())
+    def settings(self): return al_settings()
+    def notify(self, text):
+        try: notify(cfg(), text)
+        except Exception as e: print(f"allinea: avviso non inviato ({e})", flush=True)
+    def plan_dir(self): return os.path.join(APP_DIR, "state", "allinea-piani")
+    def to_local(self, h): return host_to_local(h)
+    def to_host(self, l): return _local_to_host(l)
+    def _share(self, h):
+        for k in ("documents", "photos"):
+            r = (destinations().get(k) or "").rstrip("/")
+            if r and (h == r or h.startswith(r + "/")): return r
+        return os.path.dirname(h)
+    def trash_root(self, h): return os.path.join(host_to_local(self._share(h)), AL.TRASH_DIR)
+    def share_rel(self, h): r = self._share(h); return h[len(r):].lstrip("/")
+    def _cont(self, person):
+        nu = self._users().get(person)
+        info = inspect(nu[1]["container"]) if nu else None
+        return (nu, info, mounts(info) if info else {})
+    def _elenco(self, person, kind):
+        nu, info, m = self._cont(person)
+        if not info: return None
+        f = os.path.join(host_to_local(m.get("/config", "")), f"elenco-icloud-{kind}.json.gz")
+        try: mt = os.path.getmtime(f)
+        except OSError: return None
+        k = (person, kind); hit = _ALEL.get(k)
+        if not hit or hit[0] != mt:
+            try: _ALEL[k] = (mt, AL.load_elenco(f, lambda x: _host_of(m, x)))
+            except Exception as e: print(f"allinea: elenco {k}: {e}", flush=True); return None
+        return _ALEL[k][1]
+    def drive(self, person):
+        nu, info, m = self._cont(person)
+        dh = m.get("/icloud/drive")
+        return {"roots": [(dh.rstrip("/"), "iCloud Drive")], "elenco": self._elenco(person, "drive")} if dh else None
+    def photos(self, person):
+        nu, info, m = self._cont(person)
+        roots = [(src.rstrip("/"), os.path.basename(src.rstrip("/"))) for dst, src in sorted(m.items()) if dst.startswith("/icloud/photos")]
+        return {"roots": roots, "elenco": self._elenco(person, "foto")} if roots else None
+    def index_rows(self, kind, person):
+        c = SI.connect()
+        try:
+            if kind == "mail":
+                return [(r[0], r[1], {"folder": r[2], "title": r[3], "from": r[4]}) for r in c.execute("select path, size, json_extract(extra, '$.folder'), title, json_extract(extra, '$.from') from items where kind='mail' and person=?", (person,))]
+            return [(r[0], r[1], None) for r in c.execute("select path, size from items where kind=? and person=?", (kind, person))]
+        finally: c.close()
+    def index_count(self, kind, person):
+        c = SI.connect()
+        try: return c.execute("select count(*) from items where kind=? and person=?", (kind, person)).fetchone()[0]
+        finally: c.close()
+    def _person_dir(self, m):
+        dh = m.get("/icloud/drive", ""); return (m.get("/icloud/persona") or (os.path.dirname(dh) if dh else "")).rstrip("/")
+    def mail_accounts(self, person):
+        nu, info, m = self._cont(person)
+        if not info: return []
+        ph, conf = self._person_dir(m), host_to_local(m.get("/config", "")); out = []
+        for a in acc_load(nu[1]):
+            if not a.get("mail") or not a.get("id"): continue
+            try: sv = json.load(open(os.path.join(conf, "inventario", f"posta-{a['id']}.json")))
+            except (OSError, ValueError): sv = None
+            out.append({"account": acc_folder(a), "root": f"{ph}/{acc_folder(a)}/Posta", "server": sv})
+        return out
+    def pim_bases(self, person):
+        nu, info, m = self._cont(person)
+        if not info: return []
+        ph = self._person_dir(m); out = []
+        if m.get("/icloud/pim"): out.append((m["/icloud/pim"].rstrip("/"), "iCloud"))
+        for a in acc_load(nu[1]):
+            b = f"{ph}/{acc_folder(a)}"
+            if b not in [x[0] for x in out]: out.append((b, acc_folder(a)))
+        return out
+    def _pim_status(self, person):
+        nu, info, m = self._cont(person)
+        try: return json.load(open(os.path.join(host_to_local(m.get("/config", "")), "pim-status.json")))
+        except (OSError, ValueError, TypeError): return {}
+    def cloud_only_pim(self, person, scope):
+        if scope != "note": return 0
+        nu, info, m = self._cont(person)
+        try:
+            d = json.load(open(os.path.join(host_to_local(m.get("/icloud/pim", "")), "Note", "indice.json")))
+            return len(d.get("protette") or []) + len(d.get("errori") or [])
+        except (OSError, ValueError, TypeError): return 0
+    def pim_ok(self, person, scope):
+        st = self._pim_status(person)
+        if scope in ("note", "promemoria"):
+            return bool(st.get("ok")), (st.get("error") or ""), st.get("finished")
+        key = {"calendario": "calendar", "contatti": "contacts"}[scope]; errs, when = [], None
+        for acc in (st.get("accounts") or {}).values():
+            e = (acc.get("errors") or {}).get(key)
+            if e: errs.append(f"{acc.get('label')}: {e}")
+            when = max(when or 0, (acc.get(key) or {}).get("when") or 0) or when
+        return (not errs), " · ".join(errs)[:300], when
+AL_ENGINE = AL.Engine(AL.Store(os.path.join(APP_DIR, "state", "allinea.db")), AllineaCtx())
+_ALC = {"t": 0, "v": None, "busy": False}
+def al_compare(fresh=False):
+    """Confronto di tutte le persone, rifatto in background al più ogni 10 minuti (o subito dopo un'azione)."""
+    if fresh or _ALC["v"] is None or time.time() - _ALC["t"] > 600:
+        if _ALC["v"] is None or fresh:
+            _ALC.update(v=AL_ENGINE.compare(), t=time.time())
+        elif not _ALC["busy"]:
+            def run():
+                _ALC["busy"] = True
+                try: _ALC.update(v=AL_ENGINE.compare(), t=time.time())
+                except Exception as e: print(f"allinea: confronto {e}", flush=True)
+                finally: _ALC["busy"] = False
+            threading.Thread(target=run, daemon=True).start()
+    return _ALC["v"]
+def allinea_loop():
+    """Ogni 10 minuti: registra gli elenchi nuovi (giri in cui un file manca), cancella dal cestino ciò che è scaduto, avvisa
+    delle scadenze vicine e rifà il confronto. Gli avvisi sulle novità arrivano solo quando qualcosa diventa pronto."""
+    time.sleep(90)
+    fm.CESTINO_GIORNI = AL.clamp_days(al_settings().get("retention_days"))
+    while True:
+        try:
+            before = {(p["persona"], a["key"]): a["pronti"] for p in (_ALC["v"] or {}).get("persone", []) for a in p["ambiti"]}
+            news = AL_ENGINE.track()
+            for p, sc, ok, why in news:
+                if not ok: print(f"allinea: elenco {p} {sc} non affidabile: {why}", flush=True)
+            AL_ENGINE.expire()
+            v = al_compare(fresh=True)
+            new_ready = [(p["persona"], a["label"], a["pronti"]) for p in v["persone"] for a in p["ambiti"]
+                         if a["pronti"] and a["pronti"] > before.get((p["persona"], a["key"]), 0) and before]
+            if new_ready:
+                AL_ENGINE.ctx.notify("☁️ Confronto con iCloud: elementi cancellati dal cloud, pronti per «Allinea a iCloud»\n"
+                                     + "\n".join(f"• {p} · {l}: {n}" for p, l, n in new_ready)
+                                     + "\nNiente viene spostato da solo: decidi tu da iCloud Control › Confronto.")
+        except Exception as e: print(f"allinea: {type(e).__name__}: {e}", flush=True)
+        time.sleep(600)
+def _al_person_ok(p):
+    if p and p not in allowed_persons(): abort(403)
+def _al_json():
+    if not request.is_json: abort(400)   # solo JSON: da un altro sito il browser deve chiedere prima (CORS), e qui non risponde
+    return request.get_json(silent=True) or {}
+def _al_filter(v):
+    ok = set(allowed_persons()); out = [p for p in v["persone"] if p["persona"] in ok]
+    tot = {k: sum(p["totale"][k] for p in out) for k in ("solo_cloud", "solo_nas", "entrambi", "diversi", "pronti")}
+    return {"persone": out, "totale": tot, "quando": v["quando"]}
+@app.route("/allinea")
+def allinea_page():
+    st = AL_ENGINE.settings()
+    return render_template("allinea.html", scopes=AL.SCOPES, settings=st, is_admin=(not accounts.any_password()) or accounts.is_admin(me()),
+                           persons=allowed_persons())
+@app.get("/allinea/api/confronto")
+def allinea_api_compare():
+    return jsonify(_al_filter(al_compare(fresh=request.args.get("fresh") == "1")))
+@app.get("/allinea/api/elementi")
+def allinea_api_items():
+    a = request.args; p = a.get("persona", ""); _al_person_ok(p)
+    if a.get("ambito") not in AL.SCOPES: abort(400)
+    w = a.get("quali", "solo_nas") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi") else "solo_nas"
+    return jsonify(AL_ENGINE.items(p, a["ambito"], w, a.get("sotto") or None, int(a.get("da", 0) or 0), 200))
+@app.post("/allinea/api/prova")
+def allinea_api_dry():
+    d = _al_json(); p = d.get("persona") or None; sc = d.get("ambito") or None
+    if sc and sc not in AL.SCOPES: abort(400)
+    if p: _al_person_ok(p)
+    elif not ((not accounts.any_password()) or accounts.is_admin(me())):
+        p = _icloud_label_of_me() or abort(403)   # «tutto» per chi non è amministratore = la propria persona
+    paths = d.get("elementi") if isinstance(d.get("elementi"), list) else None
+    return jsonify(AL_ENGINE.dry_run(me() or "admin", p, sc, paths, d.get("sotto") or None))
+@app.post("/allinea/api/esegui")
+def allinea_api_run():
+    d = _al_json()
+    try: r = AL_ENGINE.execute(str(d.get("id", "")), me() or "admin", forza=bool(d.get("forza")))
+    except (ValueError, FileNotFoundError) as e: return jsonify({"ok": False, "errore": str(e)}), 400
+    al_compare(fresh=True); SI.agg_clear(); return jsonify(r)
+@app.get("/allinea/api/cestino")
+def allinea_api_trash():
+    p = request.args.get("persona") or None; _al_person_ok(p)
+    ok = set(allowed_persons())
+    rows = [r for r in AL_ENGINE.trash_list(p, request.args.get("ambito") or None) if r["person"] in ok]
+    for r in rows: r.pop("extra", None)
+    return jsonify({"elementi": rows[:2000], "totale": len(rows), "giorni": AL_ENGINE.settings()["retention_days"]})
+@app.post("/allinea/api/ripristina")
+def allinea_api_restore():
+    d = _al_json(); p = d.get("persona") or None; _al_person_ok(p)
+    ok = set(allowed_persons()); ids = d.get("ids")
+    if ids is not None: ids = [r["id"] for r in AL_ENGINE.trash_list() if r["id"] in {int(i) for i in ids} and r["person"] in ok]
+    elif not p and not ((not accounts.any_password()) or accounts.is_admin(me())): p = _icloud_label_of_me() or abort(403)
+    r = AL_ENGINE.restore(me() or "admin", ids, p, d.get("ambito") or None); al_compare(fresh=True); SI.agg_clear(); return jsonify(r)
+@app.post("/allinea/api/elimina")
+def allinea_api_purge():
+    d = _al_json(); ok = set(allowed_persons())
+    ids = [r["id"] for r in AL_ENGINE.trash_list() if r["id"] in {int(i) for i in d.get("ids") or []} and r["person"] in ok]
+    return jsonify(AL_ENGINE.purge(me() or "admin", ids))
+@app.get("/allinea/api/registro")
+def allinea_api_log():
+    return jsonify({"elementi": AL_ENGINE.jobs(100)})
+@app.post("/allinea/api/impostazioni")
+def allinea_api_settings():
+    _admin_only(); d = _al_json(); v = al_settings()
+    if "retention_days" in d: v["retention_days"] = AL.clamp_days(d["retention_days"])
+    if "soglia_n" in d: v["soglia_n"] = max(1, min(100000, int(d["soglia_n"])))
+    if "soglia_pct" in d: v["soglia_pct"] = max(0.1, min(100.0, float(d["soglia_pct"])))
+    al_save_settings(v); return jsonify({"ok": True, **AL_ENGINE.settings()})
 # ---- procedura guidata di primo avvio (3.33.0): solo su un'installazione nuova e non configurata, vedi setup_wizard.py
 import setup_wizard
 setup_wizard.init(app, globals(), os.path.join(APP_DIR, "state", "setup_code"))
@@ -2893,4 +3105,5 @@ if __name__ == "__main__":
     threading.Thread(target=disk_loop, daemon=True).start()  # spazio su disco per persona e tipo (ogni 6 ore)
     threading.Thread(target=svc_loop, daemon=True).start()   # 3.29.0: avvisi sui servizi esterni (Apple, Google, Microsoft)
     threading.Thread(target=SH.loop, args=(_person_container, SI.DB, lambda x: print(x, flush=True)), daemon=True).start()   # 3.32.0: spedizioni
+    threading.Thread(target=allinea_loop, daemon=True).start()   # 3.42.0: confronto con il cloud, scadenze del cestino
     app.run(host="0.0.0.0", port=PORT, debug=False)
