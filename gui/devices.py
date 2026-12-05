@@ -38,6 +38,9 @@ NTP_HOST = os.environ.get("BRIDGE_NTP", "time.apple.com")
 CASA_MAX = 400
 MAX_BODY = 64 * 1024 * 1024
 KINDS = ("photos", "contacts", "events", "reminders")
+# 3.47.3: l'app iPhone dalla build 13 (1.0.0) chiede sempre conferma prima di usare un link o un QR di collegamento, mostra
+# il server e non manda gli header di Cloudflare Access a un server diverso da quello salvato: punto dell'audit chiuso.
+ENROLL_CONFIRM = True
 CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # niente 0/O e 1/I: il codice si può anche scrivere a mano
 _lock = threading.RLock()
 _fails = {}

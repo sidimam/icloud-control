@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.join(ROOT, "gui"))
 from test_sicurezza import _app  # noqa: E402
 
 PUB = "https://icloud.example.com"
+MS_ID = "11111111-2222-3333-4444-555555555555"   # 3.47.3: gli ID finti hanno la forma vera di ciascun fornitore
+G_ID = "123-finto.apps.googleusercontent.com"
 
 
 class Base(unittest.TestCase):
@@ -55,8 +57,8 @@ class Base(unittest.TestCase):
         return c
 
     def clienti(self):
-        self.OL.save({"public_url": PUB, "microsoft": {"client_id": "ms-client-id-1", "client_secret": "MS-SEGRETO"},
-                      "google": {"client_id": "g-client-id-1.apps", "client_secret": "G-SEGRETO"}})
+        self.OL.save({"public_url": PUB, "microsoft": {"client_id": MS_ID, "client_secret": "MS-SEGRETO"},
+                      "google": {"client_id": G_ID, "client_secret": "G-SEGRETO"}})
 
     def finto(self, email="luca@example.com", scope=None):
         def post(url, data):
@@ -145,7 +147,7 @@ class TestFlusso(Base):
 class TestAmministrazione(Base):
     def test_clienti_salvati_600_e_mai_mostrati(self):
         c = self.client("admin")
-        r = c.post("/admin/oauth", data={"public_url": PUB + "/", "microsoft_client_id": "ms-client-id-1", "microsoft_client_secret": "MS-SEGRETO",
+        r = c.post("/admin/oauth", data={"public_url": PUB + "/", "microsoft_client_id": MS_ID, "microsoft_client_secret": "MS-SEGRETO",
                                          "microsoft_secret_expires": "2028-12-01", "google_client_id": "", "google_client_secret": "X"}, base_url=PUB)
         self.assertEqual(r.status_code, 302)
         self.assertEqual(stat.S_IMODE(os.stat(self.OL.FILE).st_mode), 0o600)
@@ -159,14 +161,42 @@ class TestAmministrazione(Base):
 
     def test_segreto_nuovo_negli_account_collegati(self):
         self.clienti()
-        a = self.acc(); a["outlook"].update(auth="oauth", oauth={"provider": "microsoft", "client_id": "ms-client-id-1", "client_secret": "VECCHIO", "refresh_token": "r"})
+        a = self.acc(); a["outlook"].update(auth="oauth", oauth={"provider": "microsoft", "client_id": MS_ID, "client_secret": "VECCHIO", "refresh_token": "r"})
         self.acc(accs=list(a.values()))
-        self.client("admin").post("/admin/oauth", data={"public_url": PUB, "microsoft_client_id": "ms-client-id-1", "microsoft_client_secret": "NUOVO",
-                                                         "google_client_id": "g-client-id-1.apps"}, base_url=PUB)
+        self.client("admin").post("/admin/oauth", data={"public_url": PUB, "microsoft_client_id": MS_ID, "microsoft_client_secret": "NUOVO",
+                                                         "google_client_id": G_ID}, base_url=PUB)
         self.assertEqual(self.acc()["outlook"]["oauth"]["client_secret"], "NUOVO")
 
 
+    def test_id_e_segreti_del_fornitore_giusto(self):
+        """3.47.3: il 5/12/2026 ID e segreto di Google erano finiti nei campi Microsoft."""
+        self.clienti(); c = self.client("admin"); prima = self.OL.conf()
+        for dati in ({"microsoft_client_id": G_ID}, {"microsoft_client_id": "non-un-guid-1"}, {"google_client_id": MS_ID},
+                     {"google_client_id": "123-finto"}, {"microsoft_client_id": MS_ID, "microsoft_client_secret": "GOCSPX-abc"},
+                     {"microsoft_client_id": MS_ID, "microsoft_client_secret": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}):
+            dati = {"public_url": PUB, "microsoft_client_id": MS_ID, "google_client_id": G_ID, **dati}
+            c.post("/admin/oauth", data=dati, base_url=PUB)
+            self.assertEqual(self.OL.conf(), prima, dati)   # rifiutato: niente salvato
+        page = c.get("/account", base_url=PUB).get_data(as_text=True)
+        self.assertIn("Secret ID", page)   # l'ultimo messaggio spiega cosa incollare
+        c.post("/admin/oauth", data={"public_url": PUB, "microsoft_client_id": MS_ID.upper(), "microsoft_client_secret": "Abc~def.ghi_JKL-0123456789abcdefghijklmn",
+                                     "google_client_id": G_ID, "google_client_secret": "GOCSPX-nuovo"}, base_url=PUB)
+        d = self.OL.conf(); self.assertEqual(d["microsoft"]["client_id"], MS_ID.upper()); self.assertEqual(d["google"]["client_secret"], "GOCSPX-nuovo")
+
+
 class TestModulo(Base):
+    def test_errori_prima_del_collegamento_non_contano(self):
+        """3.47.3: dopo un nuovo consenso la scheda dice «in attesa», non l'errore del giro precedente."""
+        OL = self.OL; t = time.time()
+        a = {"oauth": {"connected_at": t}}
+        vecchio = {"mail": {"when": t - 50}, "errors": {"calendar": "HTTP 403"}, "error": "HTTP 403", "error_when": t - 60}
+        s, nuovo = OL.fresh_status(a, vecchio)
+        self.assertTrue(nuovo); self.assertEqual(s["errors"], {}); self.assertNotIn("error", s); self.assertEqual(s["mail"], vecchio["mail"])
+        self.assertEqual(OL.fresh_status(a, {**vecchio, "error_when": t + 5}), ({**vecchio, "error_when": t + 5}, False))   # errore dopo il collegamento
+        self.assertFalse(OL.fresh_status({}, vecchio)[1])   # senza OAuth: conta
+        self.assertFalse(OL.fresh_status(a, {"errors": {"mail": "x"}})[1])   # iclouddr vecchio senza error_when: conta
+
+
     def test_caldav_standard_non_salvati(self):
         A = self.A
         with A.app.test_request_context():
@@ -198,6 +228,14 @@ class TestAvvisi(Base):
         self.A.oauth_check(); self.A.oauth_check(now=time.time() + 7 * 3600); self.A.oauth_check(now=time.time() + 8 * 3600)
         self.assertEqual(sum("8 giorni" in x for x in self.notifiche), 1)
         self.assertEqual(sum("6 ore" in x for x in self.notifiche), 1)
+
+    def test_niente_avviso_per_errori_di_prima_del_collegamento(self):
+        t0 = time.time()
+        a = self.acc(); a["gmail"].update(auth="oauth", oauth={"provider": "google", "refresh_token": "r", "connected_at": t0})
+        self.acc(accs=list(a.values()))
+        self.stato({"errors": {"contacts": "HTTP 403"}, "error": "HTTP 403", "error_when": t0 - 600})
+        self.A.oauth_check(); self.A.oauth_check(now=t0 + 7 * 3600)
+        self.assertFalse(any("6 ore" in x for x in self.notifiche))
 
     def test_segreto_microsoft_in_scadenza(self):
         self.clienti(); d = self.OL.conf(); d["microsoft"]["secret_expires"] = time.strftime("%Y-%m-%d", time.localtime(time.time() + 20 * 86400)); self.OL.save(d)

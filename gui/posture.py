@@ -118,7 +118,7 @@ def _app(f, now):
                   (f"{len(devs)} dispositivi, tutti visti di recente." if devs else "Nessun iPhone collegato."),
                   "Revoca i dispositivi che non usi più (Il mio profilo › App iPhone)." if old else ""))
     out.append(_c(A, "collega", "Collegamento di un iPhone confermato", OK if f.get("enroll_confirm") else WARN, 2,
-                  "Il link o il QR di collegamento chiede conferma sull'iPhone." if f.get("enroll_confirm") else
+                  "Il link o il QR di collegamento chiede conferma sull'iPhone e mostra il server (app dalla build 13)." if f.get("enroll_confirm") else
                   "Il codice dura 15 minuti e vale una volta, ma l'app si collega appena apre il link, senza chiedere conferma.",
                   "" if f.get("enroll_confirm") else "Punto dell'audit sull'app iOS: in revisione con l'app."))
     if f.get("apns_mode") is not None:

@@ -778,11 +778,11 @@ def drive_view(name, u):
     v["person_dir"] = person
     v["accounts"] = []
     for a in accs:
-        stt = st_acc.get(a["id"], {})
+        stt, relinked = OL.fresh_status(a, st_acc.get(a["id"], {}))
         v["accounts"].append({**{k: a.get(k) for k in ("id", "type", "label", "email", "mail", "calendar", "contacts", "ics", "exclude", "imap_host", "imap_port",
                                                         "drive", "onenote", "caldav", "carddav")},
                               "has_pw": bool(a.get("password")), "type_name": ACC_TYPES.get(a.get("type"), a.get("type")), "oauth": _oauth_view(a, stt),
-                              "folder": acc_folder(a), "dir": (person + "/" + acc_folder(a)) if person else stt.get("dir", ""), "st": stt, "error": stt.get("error"),
+                              "folder": acc_folder(a), "dir": (person + "/" + acc_folder(a)) if person else stt.get("dir", ""), "st": stt, "error": stt.get("error"), "relinked": relinked,
                               "running": (ago(datetime.datetime.fromtimestamp(stt["running"]["since"])) if stt.get("running") else "")})
     def svc_err(a, key):
         """Errore del solo servizio key (mail/calendar/contacts) con iclouddr ≥ 0.2.13, altrimenti quello dell'account."""
@@ -883,11 +883,11 @@ def u_auth(name):
         force = d_force(u); d_start_auth(u["container"], u["apple_id"], force)
         st, out = d_auth_outcome(u["container"])
         if st == "valid" and force: d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
-        if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Riautentica"))); return redirect(url_for("account") + f"#acc-{name}")
+        if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Rinnova accesso Apple"))); return redirect(url_for("account") + f"#acc-{name}")
         if st == "error": flash(_("{a0}: accesso Apple non riuscito ({a1})", a0=name, a1=out.replace("EXIT=", "")[-160:].strip())); return redirect(url_for("account") + f"#acc-{name}")
     else: start_auth(u["container"])
     telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: riautenticazione avviata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
-    flash(_("Riautenticazione avviata su {a0}: inserisci il codice Apple qui sotto o in Telegram con #{a1} 123456", a0=u['container'], a1=name)); return redirect(url_for("account") + f"#acc-{name}")
+    flash(_("Rinnovo dell'accesso Apple avviato su {a0}: inserisci il codice Apple qui sotto o in Telegram con #{a1} 123456", a0=u['container'], a1=name)); return redirect(url_for("account") + f"#acc-{name}")
 @app.post("/u/<name>/password")
 def u_password(name):
     c = cfg(); u = c["users"].get(name) or abort(404)
@@ -900,12 +900,12 @@ def u_code(name):
     c = cfg(); u = c["users"].get(name) or abort(404); code = re.sub(r"\D", "", request.form.get("code", ""))
     if len(code) != 6: flash(_("Codice non valido: servono 6 cifre")); return redirect(url_for("account") + f"#acc-{name}")
     drive = utype(u) == "iclouddrive"
-    if not (d_auth_running(u["container"]) if drive else auth_running(u["container"])): flash(_("{a0}: nessuna autenticazione in corso, prima «Riautentica»", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
+    if not (d_auth_running(u["container"]) if drive else auth_running(u["container"])): flash(_("{a0}: nessuna autenticazione in corso, prima «Rinnova accesso Apple»", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
     (d_send_code if drive else send_code)(u["container"], code)
     if drive:
         time.sleep(20); rc, out, _ = dexec(u["container"], "cat /tmp/2fa.log 2>/dev/null | tail -3")
         if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
-        else: flash(_("{a0}: esito non ancora confermato ({a1}) — ricontrolla tra poco o riprova «Riautentica»", a0=name, a1=out[-120:]))
+        else: flash(_("{a0}: esito non ancora confermato ({a1}) — ricontrolla tra poco o riprova «Rinnova accesso Apple»", a0=name, a1=out[-120:]))
         return redirect(url_for("account") + f"#acc-{name}")
     flash(_("Codice consegnato a {a0}: verifica tra ~30 s nei giorni rimanenti", a0=u['container'])); return redirect(url_for("account") + f"#acc-{name}")
 @app.post("/u/<name>/<action>")
@@ -1082,6 +1082,8 @@ def admin_oauth():
     for p in OL.PROVIDERS:
         cid, sec = f.get(f"{p}_client_id", "").strip(), f.get(f"{p}_client_secret", "").strip()
         if cid and not re.fullmatch(r"[A-Za-z0-9._-]{8,200}", cid): flash(_("ID client {a0} non valido", a0=OL.PROVIDERS[p]["name"])); return redirect(to)
+        bad = OL.check_client(p, cid, sec)   # 3.47.3: ID o segreto dell'altro fornitore, «Secret ID» al posto del «Value»
+        if bad: flash(_(bad)); return redirect(to)
         d[p]["client_id"] = cid
         if sec: d[p]["client_secret"] = sec
         if not cid: d[p].pop("client_secret", None)
@@ -1115,7 +1117,7 @@ def oauth_check(now=None):
         except (OSError, ValueError): st = {}
         for a in acc_load(u):
             if a.get("auth") != "oauth" or not a.get("oauth"): continue
-            o = a["oauth"]; r = st.get(a["id"]) or {}; ro = r.get("oauth") or {}; key = f"{name}/{a['id']}"; prov = OL.PROVIDERS[o["provider"]]["name"]
+            o = a["oauth"]; r = OL.fresh_status(a, st.get(a["id"]) or {})[0]; ro = r.get("oauth") or {}; key = f"{name}/{a['id']}"; prov = OL.PROVIDERS[o["provider"]]["name"]
             if ro.get("ricollega"):
                 new[key + "/ricollega"] = old.get(key + "/ricollega") or now
                 if key + "/ricollega" not in old: out.append(f"🔑 {person}: l'account {a.get('label')} ({prov}) va ricollegato: l'accesso è scaduto o è stato revocato. iCloud Control › Il mio profilo › Account collegati › «Collega».")

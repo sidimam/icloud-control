@@ -5,6 +5,26 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.47.3: conferma del collegamento iPhone, «Rinnova accesso Apple», niente errori vecchi dopo un nuovo collegamento,
+  controllo degli ID client.** Proposta approvata da Simone («Sì, procedi»).
+  - `gui/devices.py`: `ENROLL_CONFIRM = True`. L'app iPhone dalla build 13 chiede sempre conferma prima di usare un link o un
+    QR di collegamento e mostra il server: il controllo «Collegamento di un iPhone confermato» del livello di sicurezza passa
+    a «ok» (`gui/posture.py`, testo con «app dalla build 13»).
+  - «Riautentica» → **«Rinnova accesso Apple»** come nell'app iPhone: pulsante e (i) in `_person_manage.html`, messaggi di
+    `app.py`, traduzioni in `i18n_en.py` («Renew Apple access»), README.
+  - Errori di un giro finito prima dell'ultimo collegamento OAuth: `oauth_link.fresh_status()` confronta `error_when` di
+    iclouddr con `connected_at`; la scheda dell'account mostra «in attesa» e «Collegato di nuovo: in attesa del primo giro»
+    invece di «errore», e gli avvisi delle 6 ore (`oauth_check`) non contano quegli errori. Caso del 5/12: Gmail e Outlook di
+    Sofia restavano «errore» dopo il consenso.
+  - `oauth_link.check_client()` in `/admin/oauth`: rifiuta un ID di Google nel blocco Microsoft e viceversa, un ID Microsoft
+    che non è un GUID, un ID Google senza `.apps.googleusercontent.com`, un segreto `GOCSPX-` nei campi Microsoft e il
+    «Secret ID» al posto del «Value» (caso del 5/12: ID e segreto di Google incollati nel blocco Microsoft).
+  - `docs/oauth-registrazione.md`: intoppi della registrazione Microsoft del 5/12 (ospite nella directory di un'azienda, 53003,
+    AADSTS50020/50058, Chrome in incognito, carte prepagate rifiutate, signup.azure.com).
+  - Prove: `tests/test_oauth_link.py` con ID finti nella forma vera, `test_id_e_segreti_del_fornitore_giusto`,
+    `test_errori_prima_del_collegamento_non_contano`, `test_niente_avviso_per_errori_di_prima_del_collegamento`; suite
+    nell'immagine tutta OK tranne `test_sync` (fallimento già noto); prova end-to-end su Unraid con copia dello stato:
+    collegamento confermato «ok», pulsante nuovo, ID Google nel blocco Microsoft rifiutato, pagine 200, inglese.
 - **3.47.2: `/privacy` senza il menu per chi non è entrato.** In produzione la 3.47.1 mostrava a un visitatore anonimo la
   barra con Riepilogo, Files… (i link portavano al login, nessun dato) e caricava `_cleanup.html`. `base.html`: `privacy`
   come `login`/`recover`. Prova: `test_privacy_pubblica` controlla anche che il menu non ci sia; suite nell'immagine.

@@ -8,7 +8,7 @@ da solo l'accesso (iclouddr ≥ 0.4.0, pim/oauth.py). Guida alla registrazione d
 - L'indirizzo di ritorno è sempre quello pubblico impostato dall'amministratore (https): Microsoft e Google non accettano altro.
 - ID e segreti client in /app/state/oauth-clients.json (600); la GUI non li mostra mai dopo il salvataggio.
 """
-import base64, hashlib, json, os, secrets, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, secrets, time, urllib.error, urllib.parse, urllib.request
 
 FILE = os.path.join(os.environ.get("APP_DIR", "/app"), "state", "oauth-clients.json")
 PROVIDERS = {
@@ -62,6 +62,45 @@ def view():
         out[p] = {"client_id": c.get("client_id", ""), "has_secret": bool(c.get("client_secret")), "expires": c.get("secret_expires", ""),
                   "callback": f"{base}/oauth/{p}/callback" if base else "", "ready": ready(p)}
     return out
+
+
+# 3.47.3: com'è fatto un ID client di ciascun fornitore. Il 5/12/2026 ID e segreto di Google erano finiti nei campi Microsoft.
+GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+GOOGLE_ID = ".apps.googleusercontent.com"
+MSG = {
+    "g_in_ms": "Questo è un ID client di Google: va nel blocco Google, non in quello Microsoft",
+    "ms_id": "L'ID client di Microsoft è l'«ID applicazione (client)» della Panoramica dell'app: un codice come 00000000-0000-0000-0000-000000000000",
+    "ms_in_g": "Questo è un ID client di Microsoft: va nel blocco Microsoft, non in quello Google",
+    "g_id": "L'ID client di Google finisce con .apps.googleusercontent.com (Google Auth Platform › Client)",
+    "g_sec_in_ms": "Questo è un segreto di Google (comincia con GOCSPX-): va nel blocco Google",
+    "ms_secret_id": "Hai incollato il «Secret ID»: serve la colonna «Value» del segreto (Certificates & secrets)",
+}
+
+
+def check_client(p, cid, sec):
+    """Messaggio d'errore (da tradurre) se ID o segreto non sono di questo fornitore, altrimenti "". Vuoti: niente da dire."""
+    if p == "microsoft":
+        if cid and cid.lower().endswith(GOOGLE_ID): return MSG["g_in_ms"]
+        if cid and not GUID.fullmatch(cid): return MSG["ms_id"]
+        if sec and sec.startswith("GOCSPX-"): return MSG["g_sec_in_ms"]
+        if sec and GUID.fullmatch(sec): return MSG["ms_secret_id"]
+    elif p == "google":
+        if cid and GUID.fullmatch(cid): return MSG["ms_in_g"]
+        if cid and not cid.lower().endswith(GOOGLE_ID): return MSG["g_id"]
+    return ""
+
+
+def fresh_status(a, stt):
+    """(stato, ricollegato): errori di un giro finito prima dell'ultimo collegamento OAuth non contano più (3.47.3). iclouddr
+    scrive error_when alla fine di ogni giro con errori; connected_at lo scrive il ritorno del consenso."""
+    o = a.get("oauth") or {}
+    if not (stt.get("errors") or stt.get("error")) or not o.get("connected_at") or not stt.get("error_when"):
+        return stt, False
+    if o["connected_at"] <= stt["error_when"]:
+        return stt, False
+    s = {k: v for k, v in stt.items() if k not in ("errors", "error", "error_when")}
+    s["errors"] = {}
+    return s, True
 
 
 def ready(p):

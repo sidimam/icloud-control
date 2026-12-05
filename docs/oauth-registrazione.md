@@ -29,6 +29,15 @@ L'unico modo documentato è creare un **account Azure gratuito** con l'account M
 Azure chiede una carta per verificare l'identità ma non addebita nulla finché non si passa a «con pagamento a consumo».
 Non usare l'account di lavoro: l'app finirebbe nella directory dell'azienda.
 
+Intoppi incontrati il 5/12/2026 (registrazione fatta, app «iCloud Control» nella «Default Directory» creata dall'account
+Azure gratuito):
+- un indirizzo che è **ospite** nella directory di un'azienda porta al login aziendale ed esce con l'errore 53003; un account
+  senza directory dà AADSTS50020. Si risolve solo creando l'account Azure gratuito da <https://signup.azure.com> con un
+  account Microsoft personale che non sia ospite altrove;
+- Safari con i cookie di altri accessi Microsoft dà AADSTS50058 («Interazione necessaria»): usare una **finestra in
+  incognito di Chrome** per tutta la registrazione;
+- Azure **rifiuta le carte prepagate** nella verifica dell'identità: serve una carta di credito o di debito normale.
+
 1. Apri <https://azure.microsoft.com/free> ed entra con l'account Microsoft personale di Simone (non quello di lavoro).
    Completa la creazione dell'account gratuito.
 2. Apri <https://entra.microsoft.com> › **Applicazioni** › **Registrazioni app** › **Nuova registrazione**.
@@ -45,7 +54,8 @@ Non usare l'account di lavoro: l'app finirebbe nella directory dell'azienda.
    Non servono autorizzazioni «dell'applicazione» e non serve il consenso dell'amministratore: ogni persona dà il suo.
 6. **Autenticazione**: lascia spenti «Concessione implicita» e «Consenti flussi client pubblici».
 7. In iCloud Control › Amministrazione › Account collegati con OAuth › **Microsoft**: incolla ID client e segreto, e la data
-   di scadenza del segreto.
+   di scadenza del segreto (AAAA-MM-GG). Dalla 3.47.3 iCloud Control rifiuta un ID o un segreto di Google in questo blocco e
+   il «Secret ID» al posto del «Value», dicendo cosa incollare.
 
 Che cosa vede la persona: una pagina di Microsoft con «iCloud Control vuole leggere posta, file, blocchi appunti, calendari e
 contatti»; accetta con il suo account Outlook. Si può revocare in qualsiasi momento da <https://account.live.com/consent/Manage>
