@@ -299,6 +299,11 @@ Sicurezze (dati di famiglia):
   ferma, non sposta niente e avvisa; si va avanti solo spuntando la conferma esplicita;
 - solo spostamenti dentro la stessa share, nessun chown ricorsivo (le cartelle nuove prendono il proprietario di quella sopra).
 
+Dalla 3.43 tutto questo c'è anche nell'**app iPhone** (build 11): Controllo › *Confronto con iCloud*, con riquadri e
+capsule colorate, dettaglio per ambito e scelta dei singoli elementi, prova a secco con soglia e conferma, cestino con
+filtri, ripristino ed eliminazione, registro e (solo amministratori) impostazioni. Passa da `/api/bridge/v1/allinea/*`
+con le stesse regole della pagina: un utente vede e allinea solo la persona del suo profilo, un amministratore tutte.
+
 **Cestino**: `<share>/.cestino-icloud/<persona>/<ambito>/<data>-<lavoro>/…`. La retention si sceglie in Impostazioni da
 1 giorno a 6 mesi (vale anche per ciò che è già nel cestino e per il cestino della scheda Files); alla scadenza gli elementi
 si cancellano da soli. **Ripristina** (per elemento, per filtro persona/ambito o tutto) rimette su Unraid, mai nel cloud:

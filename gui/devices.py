@@ -1226,6 +1226,158 @@ def p_revoke():
     return jsonify(ok=True)
 
 
+# ---------------------------------------------------------------------------------------------------- Confronto con iCloud
+# 3.43.0: la scheda «Confronto» di iCloud Control (allinea.py, 3.42.0) anche nell'app iPhone. Stesso motore (A.AL_ENGINE) e
+# stesse regole della pagina web: un profilo vede e muove solo la propria persona, un amministratore tutte. Le persone sono
+# le etichette di config.json (es. «Simone»), come nella pagina. Il ripristino scrive solo su Unraid, mai nel cloud.
+_AL_KEYS = ("solo_cloud", "solo_nas", "entrambi", "diversi", "pronti")
+
+
+def _al_labels():
+    return [u.get("label", n) for n, u in persons_for(request.dev["profile"]).items()]
+
+
+def _al_person(p):
+    if p and p not in _al_labels():
+        abort(403)
+    return p or None
+
+
+def _al_scope(sc):
+    if sc and sc not in A.AL.SCOPES:
+        abort(400)
+    return sc or None
+
+
+def _al_own_or_403():
+    """«Tutto» per chi non è amministratore = la propria persona."""
+    own = own_person(request.dev["profile"])
+    if not own:
+        abort(403)
+    return label_of(own)
+
+
+def _al_ids(v):
+    try:
+        return {int(i) for i in v}
+    except (TypeError, ValueError):
+        abort(400)
+
+
+@api.get("/v1/allinea/confronto")
+def al_confronto():
+    v = A.al_compare(fresh=request.args.get("fresh") == "1")
+    ok = set(_al_labels())
+    out = [p for p in v["persone"] if p["persona"] in ok]
+    tot = {k: sum(p["totale"][k] for p in out) for k in _AL_KEYS}
+    return jsonify(persone=out, totale=tot, quando=v["quando"], impostazioni=A.AL_ENGINE.settings(),
+                   admin=is_admin(request.dev["profile"]))
+
+
+@api.get("/v1/allinea/elementi")
+def al_elementi():
+    a = request.args
+    p = _al_person(a.get("persona", "")) or abort(400)
+    sc = _al_scope(a.get("ambito", "")) or abort(400)
+    w = a.get("quali") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi") else "solo_nas"
+    try:
+        da = max(0, int(a.get("da", 0) or 0))
+    except ValueError:
+        abort(400)
+    return jsonify(A.AL_ENGINE.items(p, sc, w, a.get("sotto") or None, da, 200))
+
+
+@api.post("/v1/allinea/prova")
+def al_prova():
+    d = body()
+    p = _al_person(d.get("persona")) or (None if is_admin(request.dev["profile"]) else _al_own_or_403())
+    sc = _al_scope(d.get("ambito"))
+    paths = d.get("elementi") if isinstance(d.get("elementi"), list) else None
+    r = A.AL_ENGINE.dry_run(request.dev["profile"], p, sc, paths, d.get("sotto") or None)
+    audit("allinea-prova", True, f"{p or 'tutti'} · {sc or 'tutto'}: {r['n']}", request.dev)
+    return jsonify(r)
+
+
+@api.post("/v1/allinea/esegui")
+def al_esegui():
+    d = body()
+    try:
+        r = A.AL_ENGINE.execute(str(d.get("id", "")), request.dev["profile"], forza=bool(d.get("forza")))
+    except (ValueError, FileNotFoundError) as e:
+        msg = str(e) if isinstance(e, ValueError) else "Prova a secco non trovata: rifalla"
+        return err("bad_request", msg, 400)
+    audit("allinea", r.get("ok", False), f"{r.get('spostati', 0)} spostati" if r.get("ok") else "bloccato dalla soglia", request.dev)
+    A.al_compare(fresh=True); A.SI.agg_clear()
+    return jsonify(r)
+
+
+@api.get("/v1/allinea/cestino")
+def al_cestino():
+    p = _al_person(request.args.get("persona"))
+    ok = set(_al_labels())
+    rows = [r for r in A.AL_ENGINE.trash_list(p, _al_scope(request.args.get("ambito"))) if r["person"] in ok]
+    for r in rows:
+        r.pop("extra", None); r.pop("tpath", None)   # percorsi interni del cestino: all'app non servono
+    return jsonify(elementi=rows[:2000], totale=len(rows), giorni=A.AL_ENGINE.settings()["retention_days"])
+
+
+@api.post("/v1/allinea/ripristina")
+def al_ripristina():
+    d = body()
+    p, sc = _al_person(d.get("persona")), _al_scope(d.get("ambito"))
+    ok, ids = set(_al_labels()), d.get("ids")
+    if ids is not None:
+        want = _al_ids(ids)
+        ids = [r["id"] for r in A.AL_ENGINE.trash_list() if r["id"] in want and r["person"] in ok]
+    elif not p and not is_admin(request.dev["profile"]):
+        p = _al_own_or_403()
+    r = A.AL_ENGINE.restore(request.dev["profile"], ids, p, sc)
+    audit("allinea-ripristina", not r.get("errori"), f"{r.get('ripristinati', 0)} ripristinati", request.dev)
+    A.al_compare(fresh=True); A.SI.agg_clear()
+    return jsonify(r)
+
+
+@api.post("/v1/allinea/elimina")
+def al_elimina():
+    d = body()
+    ok, want = set(_al_labels()), _al_ids(d.get("ids") or [])
+    ids = [r["id"] for r in A.AL_ENGINE.trash_list() if r["id"] in want and r["person"] in ok]
+    r = A.AL_ENGINE.purge(request.dev["profile"], ids)
+    audit("allinea-elimina", True, f"{r.get('eliminati', 0)} eliminati", request.dev)
+    return jsonify(r)
+
+
+@api.get("/v1/allinea/registro")
+def al_registro():
+    rows = A.AL_ENGINE.jobs(100)
+    prof = request.dev["profile"]
+    if not is_admin(prof):   # chi non è amministratore vede i propri lavori e quelli sulla propria persona
+        own = own_person(prof)
+        lab = label_of(own) if own else None
+        rows = [r for r in rows if r.get("who") == prof or (lab and r.get("person") == lab)]
+    return jsonify(elementi=rows)
+
+
+@api.route("/v1/allinea/impostazioni", methods=["GET", "POST"])
+def al_impostazioni():
+    if request.method == "POST":
+        if not is_admin(request.dev["profile"]):
+            abort(403)
+        d, v = body(), A.al_settings()
+        try:
+            if "retention_days" in d:
+                v["retention_days"] = A.AL.clamp_days(d["retention_days"])
+            if "soglia_n" in d:
+                v["soglia_n"] = max(1, min(100000, int(d["soglia_n"])))
+            if "soglia_pct" in d:
+                v["soglia_pct"] = max(0.1, min(100.0, float(d["soglia_pct"])))
+        except (TypeError, ValueError):
+            abort(400)
+        A.al_save_settings(v)
+        audit("allinea-impostazioni", True, json.dumps(v, ensure_ascii=False), request.dev)
+    return jsonify(ok=True, admin=is_admin(request.dev["profile"]), **A.AL_ENGINE.settings())
+
+
 # ---------------------------------------------------------------------------------------------------- pagine della GUI
 def init(app, g):
     """Monta l'API su /api/bridge (fuori dal login della GUI) e registra le pagine «Casa» e «Dispositivi»."""

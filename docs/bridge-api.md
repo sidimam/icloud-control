@@ -147,6 +147,48 @@ L'app mostra l'anteprima, chiede conferma, salva (contatto nel contenitore prede
 dell'account, evento nel calendario con lo stesso nome o in quello predefinito) e poi riferisce:
 `POST /restore/done` `{"kind": "contact", "ok": ["c_1f2e…"], "failed": [{"ref": "…", "error": "…"}]}` → `{"ok": true}` (registro).
 
+## Confronto con iCloud, «Allinea a iCloud», cestino (3.43.0)
+
+Le stesse funzioni della scheda web `/allinea` (motore `gui/allinea.py`, 3.42.0), con le stesse regole: un profilo vede e
+muove solo la propria persona, un amministratore tutte. Qui le persone sono le **etichette** di config.json (`"Simone"`), come
+nella pagina web, non i nomi di `/me`. Ambiti (`ambito`): `drive`, `foto`, `posta`, `note`, `promemoria`, `calendario`,
+`contatti`. Il ripristino scrive solo su Unraid, mai nel cloud. Chiavi e valori in italiano, come l'API della pagina.
+
+- `GET /allinea/confronto[?fresh=1]` → riepilogo (rifatto in background al più ogni 10 minuti; `fresh=1` lo rifà subito):
+  ```json
+  {"persone": [{"persona": "Simone", "totale": {"solo_cloud": 7, "solo_nas": 12, "entrambi": 221418, "diversi": 0, "pronti": 3},
+     "ambiti": [{"key": "drive", "label": "iCloud Drive", "color": "blue", "icon": "folder",
+                 "solo_cloud": 7, "solo_nas": 12, "entrambi": 30000, "diversi": 0, "pronti": 3,
+                 "completo": true, "motivo": "", "quando": 1764900000.0, "errori": [],
+                 "sotto": [{"key": "Documenti", "solo_cloud": 0, "solo_nas": 5, "entrambi": 900, "diversi": 0, "pronti": 2}]}]}],
+   "totale": {"solo_cloud": 7, "…": 0}, "quando": 1764900000.0,
+   "impostazioni": {"retention_days": 30, "soglia_n": 20, "soglia_pct": 2}, "admin": true}
+  ```
+  `completo: false` = l'elenco del cloud non è affidabile (`motivo` dice perché): niente diventa «pronto». `pronti` = elementi
+  che il cloud ha cancellato e che «Allinea» può spostare nel cestino. `color` = colore di sistema Apple del badge.
+- `GET /allinea/elementi?persona=Simone&ambito=drive&quali=solo_nas|solo_cloud|diversi[&sotto=<key>][&da=0]` → al più 200
+  per volta: `{"elementi": [{"path", "size", "pronto", "giri", "titolo", "da", "cartella", "motivo", "cloud_size"}], "totale": n}`
+  (i campi presenti dipendono dall'ambito).
+- `POST /allinea/prova` `{"persona"?, "ambito"?, "sotto"?, "elementi"?: ["<path>", …]}` → prova a secco, non sposta niente:
+  `{"id": "<12 hex>", "n", "oltre": bool, "retention_days", "groups": [{"persona", "ambito", "label", "n", "totale", "soglia",
+  "oltre", "in_attesa", "size", "esempi": ["…"]}]}`. Senza `persona` un amministratore prova tutte le persone, gli altri la propria.
+  Il piano vale 30 minuti ed è legato al profilo che l'ha fatto.
+- `POST /allinea/esegui` `{"id": "…", "forza": false}` → `{"ok": true, "spostati", "saltati", "errori": [], "giorni"}`; oltre la
+  soglia anti-strage (max(`soglia_n`, `soglia_pct` % dell'ambito)) e senza `forza`: `{"ok": false, "bloccato": true, "gruppi": [...]}`
+  e avviso su Telegram ed email. Piano scaduto, di un altro profilo o mancante → `400` con il motivo in `error`.
+- `GET /allinea/cestino[?persona=…][&ambito=…]` → `{"elementi": [{"id", "job", "person", "scope", "sub", "title", "orig", "size",
+  "moved", "expires", "state"}], "totale", "giorni"}` (al più 2000).
+- `POST /allinea/ripristina` `{"ids": [1, 2]}` oppure `{"persona"?, "ambito"?}` (tutto il cestino visibile) →
+  `{"ok": true, "ripristinati", "errori": []}`. File, foto e posta tornano al posto d'origine; note, promemoria, eventi e contatti
+  in `Ripristinati/` accanto alla copia di iCloud.
+- `POST /allinea/elimina` `{"ids": [1, 2]}` → `{"ok": true, "eliminati"}`: per sempre, subito.
+- `GET /allinea/registro` → `{"elementi": [{"id", "when", "who", "kind": "allinea" | "bloccato" | "ripristina" | "elimina" |
+  "scadenza", "person", "scope", "n", "detail"}]}` (ultimi 100; chi non è amministratore vede i propri e quelli sulla propria persona).
+- `GET /allinea/impostazioni` → `{"ok", "admin", "retention_days", "soglia_n", "soglia_pct"}`; `POST` (solo amministratori)
+  `{"retention_days": 1…180, "soglia_n", "soglia_pct"}` → stessa risposta.
+
+Ogni azione va nel registro del bridge (`audit.log`) e in quello del Confronto.
+
 ## Dispositivo
 
 `DELETE /device` → `{"ok": true}`: il token smette di valere subito.

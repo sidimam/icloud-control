@@ -5,6 +5,19 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.43.0: il Confronto con iCloud anche nell'app iPhone (bridge).** Richiesta di Simone del 5/12/2026: portare nell'app
+  icloud-control-ios (build 11 e 12) il confronto della 3.42. `gui/devices.py`: endpoint `/api/bridge/v1/allinea/`
+  `confronto`, `elementi`, `prova`, `esegui`, `cestino`, `ripristina`, `elimina`, `registro`, `impostazioni` sopra lo stesso
+  `AL_ENGINE`, con le regole della pagina web (un utente solo la persona del suo profilo, 403 sulle altre; un amministratore
+  tutte; le impostazioni si cambiano solo da amministratore; il piano della prova a secco è legato al profilo del
+  dispositivo); ogni azione va nel registro del bridge. Contratto in `docs/bridge-api.md`, paragrafo nel README. Nessuna
+  modifica a `gui/app.py` né a `gui/allinea.py`.
+  **Prove** su un container usa e getta con dati finti (`/documents` su una cartella finta, gui_secret nuova): ruoli (utente
+  403 su un'altra persona e sulle impostazioni), ambito sbagliato 400, prova a secco → esecuzione (2 spostati), piano di un
+  altro profilo rifiutato, soglia con 30 file (fermato, poi «forza»: 30 spostati), elimina 5, ripristina 25, nota rimessa in
+  `Ripristinati/`, registro filtrato per l'utente; poi dall'app nel simulatore tutti i flussi, anche col motore della 3.42.1
+  (elementi sotto `incomplete_paths` mostrati «da verificare» e non sceglibili). Sui dati veri in sola lettura: confronto
+  completo 9,6 s (poi 2 ms dalla memoria), prova a secco della posta 0,5 s, fermata dalla soglia come atteso.
 - **3.42.1: le cartelle dell'elenco non sono pacchetti; percorsi non letti da verificare.** Dopo il primo giro di iclouddr 0.3.0
   in produzione. (1) L'elenco vero del Drive contiene anche le cartelle (Simone: 2.423 su 22.360): il controllo «dentro un
   pacchetto .pages» le prendeva per pacchetti, quindi un file cancellato da iCloud dentro una cartella ancora esistente
