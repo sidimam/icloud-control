@@ -66,7 +66,7 @@ def session_expiry():
         return None
     if now - seen > 60: session["seen_ts"] = now   # niente cookie nuovo a ogni richiesta
     return None
-LOGIN_FREE = ("login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
+LOGIN_FREE = ("privacy", "login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
 @app.before_request
 def require_login():
     # 3.45.0 (A2 dell'audit del 5/12/2026): prima, se nessun profilo aveva una password (anche per un profiles.json rovinato,
@@ -3093,6 +3093,11 @@ def shipment_scan():
     flash(_("Controllo della posta avviato: ricarica la pagina fra qualche secondo")); return redirect(url_for("shipments", person=request.args.get("person", "")))
 @app.route("/healthz")
 def healthz(): return "ok"
+@app.get("/privacy")
+def privacy():
+    # 3.47.1: informativa pubblica, senza login: Google la chiede per pubblicare l'app OAuth «In produzione» (Branding ›
+    # «Link alle norme sulla privacy»). Testo fisso, nessun dato dell'installazione.
+    return render_template("privacy.html")
 @app.after_request
 def _agg_after_change(resp):
     # 3.35.1: una modifica fatta dalla GUI (cancellare, spostare, sistemare…) rende vecchi i conteggi in memoria (SI.agg)

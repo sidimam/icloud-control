@@ -58,7 +58,9 @@ valutazione di sicurezza a pagamento. Per una famiglia non serve: l'app resta **
 l'avviso «Google non ha verificato questa app»: si va avanti con **Avanzate › Vai a iCloud Control (non sicuro)**. Il limite
 è 100 utenti, a noi ne servono 1 o 2.
 
-L'app va messa **In produzione**: in «Test» Google fa scadere il collegamento dopo 7 giorni.
+L'app va messa **In produzione**: in «Test» Google fa scadere il collegamento dopo 7 giorni. La registrazione si fa **una
+volta sola** per tutta la famiglia: ogni persona poi preme «Collega con Google» sul proprio account Gmail e dà il consenso
+con il proprio account Google.
 
 1. Apri <https://console.cloud.google.com> con l'account Google di Simone. **Nuovo progetto**: `iCloud Control`.
 2. **API e servizi** › **Libreria**: abilita **Gmail API**, **Google Drive API**, **Google Calendar API**, **People API**.
@@ -66,11 +68,23 @@ L'app va messa **In produzione**: in «Test» Google fa scadere il collegamento 
    - Nome app `iCloud Control`, email di assistenza quella di Simone.
    - Pubblico: **Esterno**.
    - Contatto: l'email di Simone.
+   - **Branding** (senza questi campi Google non lascia pubblicare l'app):
+     - Home page applicazione: `https://icloud.manieridimambro.it`
+     - Link alle norme sulla privacy: `https://icloud.manieridimambro.it/privacy` (pagina pubblica dalla 3.47.1, senza
+       login; Cloudflare Access ha un'eccezione solo per questo percorso)
+     - Termini di servizio: vuoto.
+     - Domini autorizzati: `manieridimambro.it`.
+     - Logo: **non caricarlo**: con un logo Google chiede la verifica dell'app.
 4. **Accesso ai dati** › **Aggiungi o rimuovi ambiti**: `.../auth/gmail.readonly`, `.../auth/drive.readonly`,
    `.../auth/calendar.readonly`, `.../auth/contacts.readonly`, `openid`, `.../auth/userinfo.email`. **Salva**.
+   Gmail e Drive compaiono solo se al passo 2 le loro API sono abilitate; altrimenti si incollano in «Aggiungi manualmente
+   gli ambiti» (`https://www.googleapis.com/auth/gmail.readonly`, `https://www.googleapis.com/auth/drive.readonly`). Finiscono
+   fra gli «ambiti con restrizioni»: è giusto così. Senza questi due la posta e Google Drive non si scaricano.
 5. **Pubblico** › Stato di pubblicazione › **Pubblica app** › conferma (In produzione). Non avviare la verifica.
-6. **Client** › **Crea client**: tipo **Applicazione web**, nome `iclouddr`, URI di reindirizzamento autorizzati
-   `https://icloud.manieridimambro.it/oauth/google/callback`. **Crea**, poi copia **ID client** e **Client secret**.
+6. **Client** › **Crea client**: tipo **Applicazione web**, nome `iclouddr`. Lascia vuote le «Origini JavaScript
+   autorizzate» (non accettano percorsi). In **URI di reindirizzamento autorizzati** › Aggiungi URI:
+   `https://icloud.manieridimambro.it/oauth/google/callback`, **senza barra finale** (deve essere identico a quello che
+   mostra iCloud Control). **Crea**, poi copia **ID client** e **Client secret**.
 7. In iCloud Control › Amministrazione › Account collegati con OAuth › **Google**: incolla ID client e segreto.
 
 Che cosa vede la persona: la pagina di Google con l'avviso «non verificata», poi l'elenco dei permessi in sola lettura.

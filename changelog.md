@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.47.1: informativa sulla privacy pubblica in `/privacy`** (Simone: «si aggiungi la pagina di privacy»). Google non
+  lascia pubblicare l'app OAuth «In produzione» senza home page e link alle norme sulla privacy, su un dominio autorizzato.
+  Nuovo `gui/templates/privacy.html` e route `privacy` in `LOGIN_FREE`: testo fisso, nessun dato dell'installazione (né
+  nomi, né indirizzi, né account). Dice che cosa si legge (solo in lettura, solo account collegati dalla persona), dove va
+  (copia sul server di casa, token leggibili solo dal servizio, niente terzi, pubblicità o addestramento di IA), la frase
+  di Uso limitato delle norme di Google, come revocare (Scollega, Google, Microsoft). Italiano e inglese, scelta con `/prefs`.
+  Guida `docs/oauth-registrazione.md`: Branding (home page, privacy, dominio autorizzato `manieridimambro.it`, niente logo),
+  ambiti Gmail/Drive da aggiungere a mano se non compaiono, URI di ritorno sotto «reindirizzamento» e senza barra finale,
+  registrazione una volta sola per la famiglia. README aggiornato.
+  - **Prove**: `test_sicurezza.TestProfili.test_privacy_pubblica` (200 senza login, inglese col cookie della lingua,
+    `/account` resta 302); suite intera nell'immagine: tutto a posto salvo `test_sync`, che falliva già prima.
 - **3.47.0: livello di sicurezza, riepilogo degli avvisi del Confronto, passi OAuth dietro la (i), One Drive e Google Drive
   separati** (richieste di Simone del 5/12).
   - **Livello di sicurezza** («nelle impostazioni introduci un indicatore di livello di posture security dell'impianto»).

@@ -706,6 +706,10 @@ Cloud, una volta sola): [`docs/oauth-registrazione.md`](docs/oauth-registrazione
   ricollegare, account OAuth che non sincronizza da 6 ore, collegamento Google che dura oltre gli 8 giorni (conferma che
   l'app «In produzione» non scade a 7 giorni), segreto Microsoft che scade fra 30 e fra 7 giorni.
 
+- **Informativa sulla privacy** (dalla 3.47.1): `/privacy` si apre senza login, in italiano o inglese. Google la chiede
+  per pubblicare l'app «In produzione»: va nel campo «Link alle norme sulla privacy» del Branding. Non mostra nessun dato
+  dell'installazione.
+
 ### Scheda della persona: collegamenti ed errori (3.31.0)
 
 Nella scheda di ogni persona (pagina principale) icona e nome di ogni servizio aprono la sua sezione già filtrata:

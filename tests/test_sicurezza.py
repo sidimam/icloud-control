@@ -143,6 +143,16 @@ class TestProfili(unittest.TestCase):
         r = c.get("/files"); self.assertEqual(r.status_code, 302); self.assertIn("/setup", r.headers["Location"])
         self.assertNotEqual(c.get("/setup/welcome").status_code, 503)
 
+    def test_privacy_pubblica(self):
+        """3.47.1: /privacy si apre senza login (Google la chiede per l'app OAuth), il resto no."""
+        json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}}}, open(self.A.accounts.FILE, "w"))
+        c = self.A.app.test_client()
+        r = c.get("/privacy"); self.assertEqual(r.status_code, 200)
+        self.assertIn("Uso limitato", r.get_data(as_text=True))
+        r = c.post("/prefs", data={"lang": "en", "back": "/privacy"}); self.assertTrue(r.headers["Location"].endswith("/privacy"))
+        self.assertIn("Limited Use", c.get("/privacy").get_data(as_text=True))
+        self.assertEqual(c.get("/account").status_code, 302)
+
     def test_profilo_nuovo_utente(self):
         acc = self.A.accounts
         json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}}}, open(acc.FILE, "w"))

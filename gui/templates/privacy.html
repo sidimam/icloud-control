@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block body %}
+{# 3.47.1: informativa pubblica, senza login (Google la chiede per pubblicare l'app OAuth «In produzione»). Nessun dato
+   dell'installazione in questa pagina: né nomi, né indirizzi, né account. #}
+<div class="narrow">
+<div style="text-align:center;margin-bottom:1.2rem"><img src="/static/icon.png" alt="" width="64" height="64" style="border-radius:14px"><h1 class="title" style="margin:.6rem 0 0">{{ _('Informativa sulla privacy') }}</h1>
+<p class="mut" style="margin:.4rem 0 0">iCloud Control · {{ _('aggiornata il 5 dicembre 2026') }}</p></div>
+<div class="list"><div class="li col">
+<h2 style="font-size:17px;margin:.2rem 0 .4rem">{{ _('Che cos\'è') }}</h2>
+<p style="margin:0">{{ _("iCloud Control è il pannello privato di una famiglia, installato sul server di casa. Non è un servizio pubblico: lo usano solo le persone di famiglia, ognuna con il proprio profilo.") }}</p>
+</div><div class="li col">
+<h2 style="font-size:17px;margin:.2rem 0 .4rem">{{ _('Quali dati legge') }}</h2>
+<p style="margin:0">{{ _("Solo quando colleghi tu un account Google o Microsoft, e solo in lettura: posta, file (Google Drive, One Drive e OneNote), calendari, contatti e l'indirizzo email dell'account. Non scrive, non invia e non cancella niente nel tuo account.") }}</p>
+</div><div class="li col">
+<h2 style="font-size:17px;margin:.2rem 0 .4rem">{{ _('Dove finiscono') }}</h2>
+<p style="margin:0">{{ _("In una copia sul server di casa, nella tua cartella. I token di accesso restano su quel server, in file leggibili solo dal servizio che fa la copia. I dati non vengono venduti, non vengono dati a terzi, non servono per pubblicità e non vengono usati per addestrare modelli di intelligenza artificiale.") }}</p>
+</div><div class="li col">
+<h2 style="font-size:17px;margin:.2rem 0 .4rem">{{ _('Dati di Google') }}</h2>
+<p style="margin:0">{{ _("L'uso e il trasferimento ad altre app delle informazioni ricevute dalle API di Google rispettano le Norme sui dati utente dei servizi API di Google, compresi i requisiti di Uso limitato.") }} <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">{{ _('Leggi le norme') }}</a></p>
+</div><div class="li col">
+<h2 style="font-size:17px;margin:.2rem 0 .4rem">{{ _('Come revocare') }}</h2>
+<p style="margin:0">{{ _("Premi «Scollega» sull'account in iCloud Control, oppure togli l'accesso dal tuo account:") }}
+<a href="https://myaccount.google.com/connections" rel="noopener">Google</a> · <a href="https://account.live.com/consent/Manage" rel="noopener">Microsoft</a>.
+{{ _("Per cancellare anche la copia già fatta sul server di casa, chiedilo all'amministratore della famiglia.") }}</p>
+</div></div>
+<form method="post" action="/prefs" style="text-align:center;margin-top:1.4rem"><input type="hidden" name="back" value="/privacy">
+<button class="small" name="lang" value="it"{% if cur_lang() == 'it' %} disabled{% endif %}>Italiano</button> · <button class="small" name="lang" value="en"{% if cur_lang() == 'en' %} disabled{% endif %}>English</button></form>
+<p style="text-align:center;margin-top:.8rem"><a href="/login">{{ _('Accedi a iCloud Control') }}</a></p>
+</div>{% endblock %}
