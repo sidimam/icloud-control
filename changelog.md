@@ -5,6 +5,10 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **3.47.4: iclouddr 0.4.2 come immagine attesa.** `ICLOUDDR_DEFAULT_IMAGE` (container nuovi e controllo «Immagine
+  aggiornata» del livello di sicurezza) passa a `ghcr.io/sidimam/iclouddr:0.4.2`, la versione che legge calendari e contatti
+  di Gmail con le API in sola lettura (CalDAV/CardDAV di Google vogliono la scrittura). I 4 container iclouddr sono già su
+  0.4.2. File: `gui/app.py`, `tests/test_posture.py`. Prova: `test_posture.py` nell'immagine.
 - **3.47.3: conferma del collegamento iPhone, «Rinnova accesso Apple», niente errori vecchi dopo un nuovo collegamento,
   controllo degli ID client.** Proposta approvata da Simone («Sì, procedi»).
   - `gui/devices.py`: `ENROLL_CONFIRM = True`. L'app iPhone dalla build 13 chiede sempre conferma prima di usare un link o un

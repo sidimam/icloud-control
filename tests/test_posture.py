@@ -5,7 +5,7 @@ import os, sys, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gui"))
 import posture as PO  # noqa: E402
 
-IMG = "ghcr.io/sidimam/iclouddr:0.4.1"
+IMG = "ghcr.io/sidimam/iclouddr:0.4.2"
 NOW = 1_800_000_000
 
 
