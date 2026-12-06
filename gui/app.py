@@ -1410,7 +1410,9 @@ def _admin_only():
 def _admin_ctx():
     """Dati delle sezioni di amministrazione, mostrate dalla 3.23 dentro «Il mio profilo» per i profili admin."""
     ps = accounts.profiles()
-    rows = [{"name": n, "p": p, "icloud": _icloud_of(n), "role": accounts.ROLES.get(p.get("role"), p.get("role"))} for n, p in sorted(ps.items(), key=lambda x: (x[0] != accounts.ADMIN, x[0]))]
+    n_adm = sum(1 for p in ps.values() if p.get("role") == "admin")   # 3.49.0: si elimina ogni profilo tranne il proprio e l'ultimo amministratore
+    rows = [{"name": n, "p": p, "icloud": _icloud_of(n), "role": accounts.ROLES.get(p.get("role"), p.get("role")),
+             "deletable": n != me() and not (p.get("role") == "admin" and n_adm < 2)} for n, p in sorted(ps.items(), key=lambda x: (x[0] != accounts.ADMIN, x[0]))]
     try: idx_by, idx_runs = SI.stats()
     except Exception: idx_by, idx_runs = {}, {}
     idx = sorted(((k[1], KIND_NAMES.get(k[0], k[0]), v) for k, v in idx_by.items()))
@@ -1474,8 +1476,9 @@ def admin_profile(name, action):
         if chat and not re.fullmatch(r"\d{4,15}", chat): flash(_("La chat privata è un numero (es. 141880239)"))
         else: accounts.update(name, telegram=chat); flash(_("Chat Telegram di {a0} salvata", a0=name) if chat else _("Chat Telegram di {a0} rimossa", a0=name))
     elif action == "delete":
-        if name == me() or name == accounts.ADMIN: flash(_("Non puoi eliminare questo profilo"))
-        else: accounts.remove(name); flash(_("Profilo {a0} eliminato", a0=name))
+        if name == me(): flash(_("Non puoi eliminare il profilo con cui sei entrato"))
+        elif not accounts.remove(name): flash(_("Serve almeno un amministratore: questo profilo non si può eliminare"))   # 3.49.0: anche «admin»
+        else: flash(_("Profilo {a0} eliminato", a0=name))
     else: abort(404)
     return redirect(url_for("account") + "#amministrazione")
 @app.post("/admin/profile/new")

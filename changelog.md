@@ -4,6 +4,16 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-06
+- **3.49.0: si può eliminare il profilo `admin`** (Simone: «admin lo devo eliminare da icloud control … ti sei dimenticato di
+  mettere l'opzione per eliminare gli utenti»). Il pulsante «Elimina profilo» c'era per tutti tranne `admin`, che il codice
+  proteggeva e ricreava a ogni avvio. Ora si elimina ogni profilo tranne quello con cui si è entrati e l'ultimo amministratore;
+  `bootstrap` ricrea `admin` solo se non resta nessun amministratore, e `GUI_RESET_PASSWORD` lo ricrea come accesso d'emergenza.
+  File: `gui/accounts.py` (`remove`, `bootstrap`), `gui/app.py` (azione `delete`, campo `deletable` delle righe),
+  `gui/templates/_admin_sections.html`, `gui/i18n_en.py`, `tests/test_sicurezza.py` (`test_elimina_admin_se_resta_un_amministratore`),
+  README. Prova: test nell'immagine `latest` su Unraid, 124 test, nuovo test OK; gli 8 falliti (parser e sincronizzazione delle
+  spedizioni) falliscono uguali sul codice della 3.48.0.
+
 ## 2026-12-05
 - **3.48.0: protezione CSRF e header di sicurezza** (Simone: «CSRF non è corretto come anche gli header di sicurezza anti
   incorniciamento nosniff», proposta approvata con «Sì, procedi»). Punti dell'audit del 5/12 rimasti aperti.

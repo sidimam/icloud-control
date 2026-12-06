@@ -9,7 +9,8 @@ del profilo (vedi app.py, /recover).
 Al primo avvio della 3.0 il profilo admin eredita la password della 2.x (/app/state/gui_password o GUI_PASSWORD_HASH) e vengono
 creati i profili di GUI_PROFILES (vuota = nessuno) senza password: entrano solo dopo che un amministratore gliela imposta.
 Dalla 3.33.0 un'installazione nuova crea la password dell'admin nella procedura guidata (setup_wizard.py).
-GUI_RESET_PASSWORD reimposta la password dell'admin e gli spegne il 2FA (password o telefono persi).
+GUI_RESET_PASSWORD reimposta la password dell'admin e gli spegne il 2FA (password o telefono persi); dalla 3.49.0 il profilo
+admin si può eliminare se resta un altro amministratore, e GUI_RESET_PASSWORD lo ricrea.
 """
 import copy, io, json, os, secrets, time
 import pyotp, qrcode, qrcode.image.svg
@@ -89,10 +90,11 @@ def bootstrap(reset_password=""):
         for name in DEFAULT_PROFILES:
             d["profiles"].setdefault(name, _blank())
         d["seeded"] = True
-    d["profiles"].setdefault(ADMIN, _blank("admin"))
-    if reset_password:
-        a = d["profiles"][ADMIN]
-        a.update(pw=generate_password_hash(reset_password), totp="", totp_on=False)
+    if not any(p.get("role") == "admin" for p in d["profiles"].values()):   # 3.49.0: l'admin eliminato non torna finché c'è un altro amministratore
+        d["profiles"].setdefault(ADMIN, _blank("admin"))["role"] = "admin"
+    if reset_password:   # 3.49.0: se il profilo admin era stato eliminato, lo ricrea (accesso d'emergenza)
+        a = d["profiles"].setdefault(ADMIN, _blank("admin"))
+        a.update(role="admin", pw=generate_password_hash(reset_password), totp="", totp_on=False)
         print(f"GUI: password di {ADMIN} reimpostata e 2FA spento da GUI_RESET_PASSWORD (svuota la variabile e riavvia)", flush=True)
     if d != prima:
         save(d)
@@ -142,8 +144,9 @@ def add(name, role="user", pw=""):
 
 
 def remove(name):
-    d = load()
-    if name not in d["profiles"] or name == ADMIN:
+    """Dalla 3.49.0 si elimina anche il profilo «admin», purché resti almeno un altro amministratore."""
+    d = load(); p = d["profiles"].get(name)
+    if p is None or (p.get("role") == "admin" and not any(n != name and q.get("role") == "admin" for n, q in d["profiles"].items())):
         return False
     del d["profiles"][name]
     save(d)

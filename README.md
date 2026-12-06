@@ -611,7 +611,11 @@ Stanno in `/app/state/profiles.json` (permessi 600): hash scrypt della password,
   stesso modo, così non rivela quali profili esistono; ogni recupero e ogni accesso con codice di recupero viene segnalato alla chat
   delle notifiche.
 - **Password dell'admin dimenticata o telefono perso**: compila `GUI_RESET_PASSWORD` nel template e applica: all'avvio reimposta la
-  password dell'admin e gli spegne il 2FA. Poi svuota la variabile, altrimenti lo rifà a ogni riavvio (la GUI lo segnala).
+  password dell'admin e gli spegne il 2FA (se il profilo admin era stato eliminato, lo ricrea). Poi svuota la variabile, altrimenti
+  lo rifà a ogni riavvio (la GUI lo segnala).
+- **Eliminare un profilo** (Il mio profilo › Amministrazione › Profili, «Elimina profilo»): dalla 3.49.0 anche il profilo `admin`,
+  quando gli amministratori entrano con Pocket ID o con il proprio profilo. Non si elimina mai il profilo con cui si è entrati né
+  l'ultimo amministratore, e all'avvio `admin` torna solo se non resta nessun amministratore.
 - Sessione firmata con chiave persistente (`/app/state/gui_secret`), «Ricordami» 30 giorni, cookie `icloudcontrol_session` `HttpOnly` e `SameSite=Lax`,
   10 tentativi falliti in 10 minuti per IP (password e codice 2FA insieme), `/healthz` libero per i monitor.
 - Dalla 3.48.0: ogni POST/PUT/PATCH/DELETE con `Origin` o `Referer` deve arrivare dallo stesso indirizzo della pagina

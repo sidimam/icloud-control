@@ -605,6 +605,8 @@ EN = {
     "Chat Telegram di {a0} salvata": "Telegram chat of {a0} saved",
     "Chat Telegram di {a0} rimossa": "Telegram chat of {a0} removed",
     "Non puoi eliminare questo profilo": "You cannot delete this profile",
+    "Non puoi eliminare il profilo con cui sei entrato": "You cannot delete the profile you are signed in with",
+    "Serve almeno un amministratore: questo profilo non si può eliminare": "At least one administrator is needed: this profile cannot be deleted",
     "Profilo {a0} eliminato": "Profile {a0} deleted",
     "Nome profilo non valido (lettere minuscole, numeri, . _ -)": "Invalid profile name (lowercase letters, digits, . _ -)",
     "Il profilo {a0} esiste già": "Profile {a0} already exists",

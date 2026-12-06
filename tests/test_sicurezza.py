@@ -186,6 +186,28 @@ class TestProfili(unittest.TestCase):
         self.assertEqual(acc.get("nuovo")["role"], "user")
         self.assertEqual(acc._blank()["role"], "user")
 
+    def test_elimina_admin_se_resta_un_amministratore(self):
+        """3.49.0: il profilo «admin» si elimina dalla GUI; mai il proprio né l'ultimo amministratore; l'avvio non lo ricrea."""
+        import time
+        A = self.A; acc = A.accounts
+        json.dump({"seeded": True, "profiles": {"admin": {"role": "admin", "pw": "x"}, "simone": {"role": "admin", "pw": "x"},
+                                                "ospite": {"role": "user", "pw": "x"}}}, open(acc.FILE, "w"))
+        c = A.app.test_client()
+        with c.session_transaction() as s:
+            s.update(user="simone", login_ts=time.time(), seen_ts=time.time())
+        r = c.post("/admin/profile/simone/delete"); self.assertIsNotNone(acc.get("simone"))   # il proprio: no
+        html = c.get("/account").get_data(as_text=True)
+        self.assertIn("/admin/profile/admin/delete", html); self.assertNotIn("/admin/profile/simone/delete", html)
+        r = c.post("/admin/profile/admin/delete"); self.assertEqual(r.status_code, 302)
+        self.assertIsNone(acc.get("admin"))
+        acc.bootstrap(""); self.assertIsNone(acc.get("admin"))   # l'avvio non lo ricrea: c'è ancora un amministratore
+        self.assertFalse(acc.remove("simone"))   # ultimo amministratore
+        self.assertTrue(acc.remove("ospite"))
+        acc.bootstrap("nuova-password-lunga")   # GUI_RESET_PASSWORD: accesso d'emergenza, ricrea admin
+        self.assertEqual(acc.get("admin")["role"], "admin"); self.assertTrue(acc.check_password("admin", "nuova-password-lunga"))
+        json.dump({"seeded": True, "profiles": {"ospite": {"role": "user", "pw": "x"}}}, open(acc.FILE, "w"))
+        acc.bootstrap(""); self.assertEqual(acc.get("admin")["role"], "admin")   # nessun amministratore: torna admin
+
 
 if __name__ == "__main__":
     unittest.main()
