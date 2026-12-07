@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.51.0: `GET /api/sicurezza/riepilogo` per la sezione «Sicurezza» di Homepage** (richiesta di Simone dalla sessione
+  Smart Home: «fai una sezione che raccoglie le security posture di vari servizi (icloud control, unraid, wellness. ecc...) in
+  basso per rendermi conto della situazione»; contratto in RepoCasa `docs/sicurezza/riepilogo-homepage.md`). Token dedicato
+  `POSTURE_TOKEN` nell'header `Authorization: Bearer`, letto da `--env-file=/boot/config/secrets/posture-icloudcontrol.env`:
+  variabile vuota → 404, token sbagliato o assente → 401 con confronto a tempo costante, e conta come tentativo fallito nello
+  stesso limitatore del login (10 in 10 minuti → 429). Risposta `{app, versione, punteggio, livello, ok, attenzione, problemi,
+  quando}` con `Cache-Control: no-store`, dallo stesso `posture()` di `/admin/sicurezza.json` nella stessa richiesta: solo
+  numeri, nessun titolo o dettaglio. Il token apre solo questo endpoint. Nuova costante `APP_VERSION`, controllata da una prova
+  contro la prima voce di questo changelog. File: `gui/app.py`, `tests/test_riepilogo.py` (nuovo). Prove: 4 nuove OK (404 senza
+  token; 401 senza header, con token sbagliato e senza «Bearer», tre tentativi contati, nessun cookie; risposta con le sole otto
+  chiavi e stessi punteggio, livello e conteggi di `posture()`; `/admin/sicurezza.json` resta chiuso col token; versione).
+  Commit locale, non ancora pubblicato.
 - **3.50.0: campanella dello stato di salute e avvisi con presa visione** (Simone: «fai in modo che ci sia in alto vicino
   all'icona "Esci" lo stato di salute icona a forma di campanella: verde se tutto ok, giallo se ci sono dei warning, rosso per
   problemi seri. e dammi modo di gestire gli alerts facendo acknoledge degli stessi»). Accanto a «Esci» una campanella verde,

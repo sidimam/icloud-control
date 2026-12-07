@@ -97,7 +97,7 @@ def session_expiry():
         return None
     if now - seen > 60: session["seen_ts"] = now   # niente cookie nuovo a ogni richiesta
     return None
-LOGIN_FREE = ("privacy", "login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
+LOGIN_FREE = ("posture_summary", "privacy", "login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
 @app.before_request
 def require_login():
     # 3.45.0 (A2 dell'audit del 5/12/2026): prima, se nessun profilo aveva una password (anche per un profiles.json rovinato,
@@ -3298,6 +3298,23 @@ def posture():
 @app.get("/admin/sicurezza.json")
 def admin_posture():
     _admin_only(); return jsonify(posture())
+# 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
+# Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
+# tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
+APP_VERSION = "3.51.0"
+@app.get("/api/sicurezza/riepilogo")
+def posture_summary():
+    tok = os.environ.get("POSTURE_TOKEN", "")
+    if not tok: abort(404)
+    if _throttled(): return jsonify(errore="troppi tentativi"), 429
+    h = request.headers.get("Authorization", "")
+    if not secrets.compare_digest((h[7:] if h.startswith("Bearer ") else "").encode(), tok.encode()):
+        _fail(); r = jsonify(errore="non autorizzato"); r.status_code = 401; r.headers["Cache-Control"] = "no-store"; return r
+    p = posture(); c = p.get("conteggi") or {}
+    r = jsonify({"app": "iCloud Control", "versione": APP_VERSION, "punteggio": p["punteggio"], "livello": p["livello"],
+                 "ok": c.get(PO.OK, 0), "attenzione": c.get(PO.WARN, 0), "problemi": c.get(PO.RISK, 0),
+                 "quando": datetime.datetime.fromtimestamp(p["quando"], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    r.headers["Cache-Control"] = "no-store"; return r
 # ---- Confronto cloud ↔ Unraid, «Allinea a iCloud», cestino e ripristino (3.42.0): logica in allinea.py, qui i dati veri
 import allinea as AL
 def al_settings():
