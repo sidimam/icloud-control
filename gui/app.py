@@ -1193,7 +1193,7 @@ def _m(msg, **kw):
     return {"m": msg, "a": kw}
 def tr(x):
     if isinstance(x, dict) and "m" in x: return _(x["m"], **{k: tr(v) for k, v in (x.get("a") or {}).items()})
-    return x if isinstance(x, str) else ""
+    return "" if x is None else str(x)   # 3.51.1: anche i numeri (prima «{a2} file» restava vuoto)
 app.jinja_env.globals["tr"] = tr
 def _clean_err(e):
     return re.sub(r"^\w+Error: ", "", e or "").strip()[:400]
@@ -1268,7 +1268,7 @@ def bell_state():
     open_, _seen = AV.split(visible_alerts(), AV.load(ALERTS_ACK))
     return {"level": AV.level(open_), "n": len(open_)}
 def _alert_size(n):
-    if not n: return "—"
+    if not n: return ""   # Google non dà la dimensione dei suoi documenti nativi (Documenti, Fogli, Presentazioni)
     for u in ("byte", "KB", "MB", "GB"):
         if n < 1024 or u == "GB": return (f"{n:.0f} {u}" if u in ("byte", "KB") else f"{n:.1f} {u}".replace(".", ","))
         n /= 1024
@@ -3301,7 +3301,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.51.0"
+APP_VERSION = "3.51.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

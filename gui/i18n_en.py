@@ -1489,4 +1489,6 @@ EN = {
     '{a0} file troppo grandi da scaricare da Google Drive.': '{a0} files too large to download from Google Drive.',
     '{a0} troppo grandi, vedi Avvisi': '{a0} too large, see Alerts',
     'account': 'account',
+    'non indicata': 'not given',
+    'Google non indica la dimensione dei suoi documenti nativi (Documenti, Fogli, Presentazioni): la dà solo per i file caricati. Il limite di 10 MB vale per il file convertito in .docx, .xlsx o .pptx.': 'Google does not give the size of its native documents (Docs, Sheets, Slides), only of uploaded files. The 10 MB limit applies to the file converted to .docx, .xlsx or .pptx.',
 }

@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.51.1: numero dei file nel titolo dell'avviso e dimensione «non indicata».** Prima prova in produzione della 3.51.0
+  (Drive di Sofia con iclouddr 0.4.3, giro delle 09:17: 71 file, 1 avviso): il titolo diceva «Gmail di Sofia:  file troppo
+  grandi da scaricare» perché `tr()` scartava i parametri numerici; e la dimensione era «—», perché Google non dà `size` (né
+  `quotaBytesUsed`) per i suoi documenti nativi, qui una Presentazione. Ora `tr()` converte anche i numeri e, senza dimensione,
+  la colonna dice «non indicata» con la spiegazione dietro la (i). File: `gui/app.py`, `gui/templates/alerts.html`,
+  `gui/i18n_en.py`, `tests/test_avvisi.py` (controlla anche il titolo con il numero). Nota di pubblicazione: con due tag spinti
+  insieme (v3.50.0 e v3.51.0) la build del tag più vecchio è finita per ultima e ha riportato `:latest` alla 3.50.0; rilanciata
+  la build di `main`. D'ora in poi si spinge solo il tag dell'ultima versione.
 - **3.51.0: `GET /api/sicurezza/riepilogo` per la sezione «Sicurezza» di Homepage** (richiesta di Simone dalla sessione
   Smart Home: «fai una sezione che raccoglie le security posture di vari servizi (icloud control, unraid, wellness. ecc...) in
   basso per rendermi conto della situazione»; contratto in RepoCasa `docs/sicurezza/riepilogo-homepage.md`). Token dedicato
@@ -16,7 +24,7 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   contro la prima voce di questo changelog. File: `gui/app.py`, `tests/test_riepilogo.py` (nuovo). Prove: 4 nuove OK (404 senza
   token; 401 senza header, con token sbagliato e senza «Bearer», tre tentativi contati, nessun cookie; risposta con le sole otto
   chiavi e stessi punteggio, livello e conteggi di `posture()`; `/admin/sicurezza.json` resta chiuso col token; versione).
-  Commit locale, non ancora pubblicato.
+  Pubblicata il 7/12/2026 con la 3.51.1.
 - **3.50.0: campanella dello stato di salute e avvisi con presa visione** (Simone: «fai in modo che ci sia in alto vicino
   all'icona "Esci" lo stato di salute icona a forma di campanella: verde se tutto ok, giallo se ci sono dei warning, rosso per
   problemi seri. e dammi modo di gestire gli alerts facendo acknoledge degli stessi»). Accanto a «Esci» una campanella verde,
@@ -38,7 +46,7 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   dopo un giorno, raccolta da un `pim-status.json` sintetico, pagina, presa visione e riapertura con il client di prova); restano
   gli 8 errori di `test_parsers`/`test_sync` già presenti sulla 3.49.0. Anteprima nel browser integrato con dati sintetici
   (rosso → giallo → verde con le prese visione, italiano e inglese, telefono in tema scuro con la tabella a schede).
-  Commit locale, non ancora pubblicato.
+  Pubblicata il 7/12/2026 con la 3.51.1.
 
 ## 2026-12-06
 - **3.49.0: si può eliminare il profilo `admin`** (Simone: «admin lo devo eliminare da icloud control … ti sei dimenticato di

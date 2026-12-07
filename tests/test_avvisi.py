@@ -114,7 +114,7 @@ class TestRaccolta(unittest.TestCase):
         A.collect_alerts(fresh=True)
         html = c.get("/avvisi").get_data(as_text=True)
         self.assertIn('class="bell error', html)
-        for atteso in ("Tesina", "Il mio Drive/Scuola/2025", "04/03/2025", "50,0 MB", "/avvisi/presa-visione"):
+        for atteso in ("Tesina", "Il mio Drive/Scuola/2025", "04/03/2025", "50,0 MB", "/avvisi/presa-visione", "Gmail di Anna: 1 file troppo grandi"):
             self.assertIn(atteso, html)
         r = c.post("/avvisi/presa-visione", data={"tutti": "1"}, headers={"Origin": "http://localhost"})
         self.assertEqual(r.status_code, 302)
