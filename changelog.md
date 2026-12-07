@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.50.0–3.51.1 in produzione** (ok di Simone: «Sì, pubblica»). Template Unraid con
+  `--env-file=/boot/config/secrets/posture-icloudcontrol.env` (copia `my-icloud-control.xml.bak-20261207-posture` e
+  `templates-backup-20261207`); revisione `50cf0eb`, `/healthz` 200; `curl` col token → `{"app":"iCloud Control",
+  "attenzione":2,"livello":"alto","ok":15,"problemi":0,"punteggio":96,…,"versione":"3.51.1"}`, senza token e con token
+  sbagliato 401. Pagina Avvisi vera (client di prova come `sdimambro`): campanella gialla, «Gmail di Sofia: 1 file troppo
+  grandi da scaricare» con nome, «Il mio Drive», 12/03/2021 07:59 e dimensione «non indicata». Prima della 0.4.3 l'avviso
+  vecchio (senza dettagli) era già stato preso in visione da Simone alle 09:06 dalla GUI. README: sezioni «Campanella e
+  avvisi» e riepilogo per Homepage.
 - **3.51.1: numero dei file nel titolo dell'avviso e dimensione «non indicata».** Prima prova in produzione della 3.51.0
   (Drive di Sofia con iclouddr 0.4.3, giro delle 09:17: 71 file, 1 avviso): il titolo diceva «Gmail di Sofia:  file troppo
   grandi da scaricare» perché `tr()` scartava i parametri numerici; e la dimensione era «—», perché Google non dà `size` (né

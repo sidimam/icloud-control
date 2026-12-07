@@ -276,6 +276,21 @@ o `SMTP_FROM` l'invio è spento. Pulsante «Invia un'email di prova» accanto a 
   la lettura diretta dell'analisi di Immich; i risultati si alternano. Anche con una sola chiave si cerca sempre in tutte le foto.
 - In Amministrazione resta l'indirizzo di Immich e il riepilogo di quali librerie hanno la chiave.
 
+### Campanella e avvisi (dalla 3.50)
+
+Accanto a «Esci» una campanella dice lo stato di salute: **verde** se non c'è niente da vedere, **gialla** con soli avvisi,
+**rossa** con problemi seri, con il numero degli avvisi aperti. Porta alla pagina **Avvisi** (`/avvisi`):
+- **rossi:** container mancante o fermo, sessione Apple scaduta, note e promemoria non aggiornati, account da ricollegare,
+  servizio di un account che non si sincronizza, segreto Microsoft scaduto;
+- **gialli:** controllo di salute Docker fallito, sessione Apple a 3 giorni, segreto Microsoft a 30 giorni, documenti di
+  Google Drive troppo grandi da esportare (iclouddr ≥ 0.4.3: nome, percorso nel Drive, data di creazione, dimensione quando
+  Google la indica, link per aprirli).
+
+«Presa visione» (anche per tutti) toglie il colore e sposta l'avviso in fondo con chi e quando; «Riapri» lo riporta su. Un
+avviso torna aperto da solo se cambia (un file in più, un errore diverso, da giallo a rosso); la presa visione di un avviso
+sparito si cancella dopo un giorno. Gli avvisi si ricalcolano al massimo una volta al minuto; gli amministratori vedono
+tutto, gli altri profili solo la propria persona. Prese visione in `state/alerts-ack.json`, logica in `gui/alerts.py`.
+
 ### Livello di sicurezza (dalla 3.47)
 
 In Amministrazione, la sezione **Livello di sicurezza** dà un punteggio da 0 a 100 a tutto l'impianto: iCloud Control,
@@ -291,6 +306,11 @@ I controlli leggono lo stato vero a ogni apertura (`gui/posture.py`, fatti in `p
 - **app iPhone:** dispositivi non visti da 60 giorni, conferma del collegamento, chiave APNs.
 
 Lo stesso JSON è in `/admin/sicurezza.json` e, per l'app iPhone, in `/api/bridge/v1/sicurezza` (solo amministratori).
+
+Riepilogo per Homepage (dalla 3.51): `GET /api/sicurezza/riepilogo` con `Authorization: Bearer <POSTURE_TOKEN>` risponde solo
+con i numeri (`app, versione, punteggio, livello, ok, attenzione, problemi, quando`). `POSTURE_TOKEN` arriva dal template con
+`--env-file=/boot/config/secrets/posture-icloudcontrol.env`; vuoto → 404, sbagliato → 401 (conta come tentativo fallito del
+login). Il token apre solo questo endpoint. Contratto comune alle app di casa: RepoCasa `docs/sicurezza/riepilogo-homepage.md`.
 
 ### Confronto con iCloud, cestino e ripristino (dalla 3.42)
 
