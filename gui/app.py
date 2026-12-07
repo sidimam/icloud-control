@@ -522,6 +522,11 @@ def destinations():
     for k in DEST_KEYS:
         if not d.get(k):
             loc = p.get(k, "/" + k).rstrip("/"); d[k] = next((s for s, t in self_mounts() if t == loc), "")
+    if not d.get("appdata"):
+        # 3.54.0: appdata non è più montata intera, solo le cartelle iclouddr-*: la cartella madre è quella della loro /config
+        for u in c.get("users", {}).values():
+            src = mounts(inspect(u.get("container", "")) or {}).get("/config", "")
+            if src: d["appdata"] = os.path.dirname(src.rstrip("/")); break
     return d
 def data_mounts():
     """I mount dei dati (senza /app e /templates, che non sono destinazioni)."""
@@ -547,8 +552,15 @@ def write_conf(path, updates):
     for k, v in updates.items():
         if k not in seen: lines.append(f"{k}={v}")
     open(path, "w").write("\n".join(lines) + "\n")
-def tpl_path(c): return os.path.join(cfg()["paths"]["templates"], f"my-{c}.xml")
+# 3.54.0 (passo 2 del piano): iCloud Control scrive nella cartella dei modelli di Unraid, e un modello decide come Unraid
+# ricrea quel container. Si scrivono solo i modelli dei container iclouddr (my-iclouddr-<nome>.xml), mai quello di
+# iCloud Control o di altri container; i valori arrivano sempre con html.escape.
+TPL_CONTAINER_RE = re.compile(r"iclouddr-[a-z0-9][a-z0-9_.-]{0,40}")
+def tpl_path(c):
+    if not TPL_CONTAINER_RE.fullmatch(c or ""): raise ValueError(f"modello non ammesso: {c!r}")
+    return os.path.join(cfg()["paths"]["templates"], f"my-{c}.xml")
 def tpl_set(c, key, value):
+    if not TPL_CONTAINER_RE.fullmatch(c or "") or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,60}", key or ""): return False
     p = tpl_path(c)
     if not os.path.exists(p): return False
     s = open(p).read()
@@ -1269,7 +1281,7 @@ def collect_alerts(fresh=False):
         info = inspect(cont) if cont else None
         if not info:
             out.append({**base, "id": f"{name}/container", "level": "error", "title": _m("Container {a0} non trovato", a0=cont or "—"),
-                        "text": _m("Niente si scarica per {a0} finché il container non c'è: ricrealo da Il mio profilo › Amministrazione.", a0=person)}); continue
+                        "text": _m("Niente si scarica per {a0} finché il container non c'è: crealo da Unraid (Docker › Aggiungi container › modello {a1}).", a0=person, a1=u.get("container", ""))}); continue
         if not info["State"].get("Running"):
             out.append({**base, "id": f"{name}/fermo", "level": "error", "title": _m("Container {a0} fermo", a0=cont),
                         "text": _m("Niente si scarica per {a0} finché il container è fermo: avvialo da Unraid o dalla scheda della persona.", a0=person)}); continue
@@ -1455,6 +1467,9 @@ ICLOUDDR_TPL = """<?xml version="1.0"?>
   <Config Name="Note, promemoria (PIM)" Target="/icloud/pim" Default="{pim}" Mode="rw" Description="Modulo PIM: Note/ (HTML) e Promemoria/ (JSON e testo), sola lettura da iCloud" Type="Path" Display="always" Required="false" Mask="false">{pim}</Config>
   <Config Name="Cartella della persona (account collegati)" Target="/icloud/persona" Default="{person}" Mode="rw" Description="Posta, calendari e contatti degli account collegati: una sottocartella per account" Type="Path" Display="always" Required="false" Mask="false">{person}</Config>
   <Config Name="PIM attivo" Target="PIM_ENABLED" Default="1" Mode="" Description="0 = solo iclouddr originale" Type="Variable" Display="always" Required="false" Mask="false">1</Config>
+  <Config Name="Apple ID" Target="APPLE_ID" Default="" Mode="" Description="al primo avvio senza config.yaml il container la genera da qui (iclouddr 0.2.14)" Type="Variable" Display="always" Required="false" Mask="false">{apple}</Config>
+  <Config Name="Persona" Target="PERSONA" Default="" Mode="" Description="nome della persona nelle cartelle e nella configurazione generata" Type="Variable" Display="advanced" Required="false" Mask="false">{label}</Config>
+  <Config Name="Cartelle da non scaricare" Target="ICLOUD_IGNORE" Default="" Mode="" Description="separate da virgola, solo per la configurazione generata al primo avvio" Type="Variable" Display="advanced" Required="false" Mask="false">{ignore}</Config>
   <Config Name="PIM ogni (secondi)" Target="PIM_INTERVAL" Default="86400" Mode="" Description="intervallo fra un giro e l altro di note e promemoria" Type="Variable" Display="advanced" Required="false" Mask="false">86400</Config>
   <Config Name="Contatti ogni (secondi)" Target="PIM_CONTACTS_INTERVAL" Default="86400" Mode="" Description="intervallo fra un giro e l altro dei contatti" Type="Variable" Display="advanced" Required="false" Mask="false">86400</Config>
 {photos_cfg}</Container>
@@ -1482,29 +1497,45 @@ def create_drive(c, f, name, short):
     # nella cartella della persona.
     image = os.environ.get("ICLOUDDR_IMAGE", ICLOUDDR_DEFAULT_IMAGE)
     person_host = pp["person"]; pim_host = pp["pim"]
-    for h in [host_appdata, dest_host, person_host] + ([photos_host] if photos else []):
+    if not host_appdata.startswith("/"): return False, _("Cartella appdata dei container non trovata: indicala in config.json («destinations»)")
+    for h in [dest_host, person_host] + ([photos_host] if photos else []):
         if not h.startswith("/") or not reachable(h):
             return False, _("{a0} non è in una cartella che iCloud Control vede ({a1}): scegli una cartella lì sotto o aggiungi il percorso ai mount del suo template", a0=h or "—", a1=", ".join(s for s, _t in data_mounts()) or "—")
-    appdata = host_to_local(host_appdata)
-    for path in [appdata, host_to_local(dest_host), host_to_local(pim_host)] + ([host_to_local(photos_host)] if photos else []):
+    for path in [host_to_local(dest_host), host_to_local(pim_host)] + ([host_to_local(photos_host)] if photos else []):
         mkdirs_owned(path, uid, gid)
-    # configurazione unica (iclouddr_config.py = sidimam/iclouddr unraid/make_config.py): uguale per tutti
-    import iclouddr_config
-    cfg_text = iclouddr_config.make(cont, label, apple, ignore=ignore)
-    if not photos: cfg_text = cfg_text.split("photos:\n")[0]
-    open(os.path.join(appdata, "config.yaml"), "w").write(cfg_text)
-    try: shutil.chown(os.path.join(appdata, "config.yaml"), uid, gid)
-    except (LookupError, OSError): pass
+    # 3.54.0: appdata non è più montata intera. Se la cartella della persona non si vede da qui, config.yaml la scrive il
+    # container al primo avvio da APPLE_ID, PERSONA e ICLOUD_IGNORE (iclouddr ≥ 0.2.14, stessa make_config.py)
+    appdata_here = reachable(host_appdata)
+    if appdata_here:
+        appdata = host_to_local(host_appdata); mkdirs_owned(appdata, uid, gid)
+        import iclouddr_config   # configurazione unica (= sidimam/iclouddr unraid/make_config.py): uguale per tutti
+        cfg_text = iclouddr_config.make(cont, label, apple, ignore=ignore)
+        if not photos: cfg_text = cfg_text.split("photos:\n")[0]
+        open(os.path.join(appdata, "config.yaml"), "w").write(cfg_text)
+        try: shutil.chown(os.path.join(appdata, "config.yaml"), uid, gid)
+        except (LookupError, OSError): pass
     icon = "https://raw.githubusercontent.com/sidimam/icloud-control/main/assets/icloud-drive.png"   # quadrata 256x256 (l'icona dashboard-icons è 797x512 e Unraid la deforma)
     X = html.escape
     tpl = ICLOUDDR_TPL.format(cont=cont, image=X(image), label=X(label), drive=X(dest_host), appdata=X(host_appdata), uid=uid, gid=gid, tz=X(tz), pim=X(pim_host),
+                              apple=X(apple), ignore=X(",".join(ignore)),
                               person=X(person_host), icon=icon, photos_overview=f" e le foto personali in {X(photos_host)}" if photos else "",
                               photos_cfg=ICLOUDDR_TPL_PHOTOS.format(photos=X(photos_host)) if photos else "")
-    try: open(tpl_path(cont), "w").write(tpl)
-    except OSError as e: print(f"template Unraid di {cont} non scritto: {e}", flush=True)   # fuori da Unraid la cartella dei template può mancare
+    try: open(tpl_path(cont), "w").write(tpl); tpl_ok = True
+    except OSError as e: print(f"template Unraid di {cont} non scritto: {e}", flush=True); tpl_ok = False   # fuori da Unraid la cartella dei template può mancare
+    if DOCKER_VIA_PROXY:
+        # 3.54.0 (passo 3): il proxy del socket non lascia creare container (il corpo della richiesta deciderebbe mount e
+        # privilegi). Il modello è pronto: il container lo crea Unraid, e iCloud Control vede la sua cartella appdata solo
+        # dopo che la si aggiunge ai suoi mount.
+        if not tpl_ok: return False, _("Modello Unraid di {a0} non scritto: controlla la cartella dei modelli", a0=cont)
+        c["users"][name] = {"type": "iclouddrive", "container": cont, "label": label, "chat_id": chat, "apple_id": apple}; c.setdefault("aliases", {})[short.lower() + "-drive"] = name; save(c)
+        msg = _("Modello {a0} pronto. Crea il container da Unraid: Docker › Aggiungi container › modello «{a0}» › Applica.", a0=cont)
+        if not appdata_here:
+            msg += " " + _("Poi aggiungi a iCloud Control il percorso {a1} → /appdata/{a0} (Modifica › Aggiungi percorso), così ne legge lo stato.", a0=cont, a1=host_appdata)
+        return True, msg + " " + _("Infine il primo accesso Apple dalla scheda della persona o con docker exec -it {a0} accesso-apple.", a0=cont)
     photos_mount = ["-v", photos_host + ":/icloud/photos/personale/all"] if photos else []
     rc, out, err = sh(["docker", "run", "-d", "--name", cont, "--restart", "unless-stopped", "--label", "net.unraid.docker.managed=dockerman",
                        "-e", f"PUID={uid}", "-e", f"PGID={gid}", "-e", f"TZ={tz}", "-e", "ENV_CONFIG_FILE_PATH=/config/config.yaml",
+                       "-e", f"APPLE_ID={apple}", "-e", f"PERSONA={label}", "-e", "ICLOUD_IGNORE=" + ",".join(ignore),
                        "-v", host_appdata + ":/config", "-v", dest_host + ":/icloud/drive", *photos_mount,
                        "-v", pim_host + ":/icloud/pim", "-v", person_host + ":/icloud/persona", "-e", "PIM_ENABLED=1",
                        "--label", f"net.unraid.docker.icon={icon}", image], 300)
@@ -3370,6 +3401,7 @@ def posture_facts():
             "cookie": {"httponly": app.config.get("SESSION_COOKIE_HTTPONLY"), "samesite": app.config.get("SESSION_COOKIE_SAMESITE")},
             "headers": hdr, "csrf": bool(app.config.get("CSRF_PROTEZIONE")), "dev_server": "gunicorn" not in sys.modules,
             "root": hasattr(os, "geteuid") and os.geteuid() == 0, "docker_sock": os.path.exists("/var/run/docker.sock"),
+            "docker_proxy": DOCKER_VIA_PROXY, "docker_filtered": docker_filtered() if DOCKER_VIA_PROXY else False,
             "oauth": {"configured": configured, "file_mode": _mode(OL.FILE) if os.path.exists(OL.FILE) else None,
                       "ms_days": OL.secret_days_left(oc) if oc["microsoft"].get("client_id") else None},
             "iclouddr": cts, "app_passwords": apw, "self": _self_facts(), "label_admin_only": LABEL_ADMIN_ONLY,
@@ -3385,8 +3417,26 @@ def _self_facts():
             try: info = inspect(shlex.quote(ref))
             except Exception: info = None
     if not info: return {"known": False}
+    hc = info.get("HostConfig") or {}
     rw = sorted(m.get("Destination", "") for m in info.get("Mounts", []) if m.get("RW"))
-    return {"known": True, "rw_mounts": rw, "mem_limit": (info.get("HostConfig") or {}).get("Memory") or 0}
+    # 3.54.0: appdata intera montata (tutti i container: Vaultwarden, Paperless, segreti) invece delle sole cartelle iclouddr-*
+    wide = sorted(m.get("Destination", "") for m in info.get("Mounts", [])
+                  if (m.get("Source") or "").rstrip("/") in ("/mnt/user", "/mnt/user/appdata", "/mnt/cache/appdata", "/mnt/cache", "/boot"))
+    return {"known": True, "rw_mounts": rw, "mem_limit": hc.get("Memory") or 0, "pids_limit": hc.get("PidsLimit") or 0,
+            "no_new_priv": any("no-new-privileges" in x for x in hc.get("SecurityOpt") or []),
+            "cap_drop_all": "ALL" in [x.upper() for x in hc.get("CapDrop") or []], "wide_mounts": wide}
+# 3.54.0 (passo 3 del piano «root, socket, mount»): Docker attraverso icloud-control-socket-proxy. DOCKER_HOST=tcp://… e niente
+# /var/run/docker.sock; il proxy lascia passare solo exec, log, inspect e riavvio dei container iclouddr (exec anche su Immich)
+# e rifiuta il resto, creazione di container compresa. La prova: un elenco delle immagini deve essere rifiutato.
+DOCKER_VIA_PROXY = os.environ.get("DOCKER_HOST", "").startswith("tcp://")
+_PROXY_CHECK = {"t": 0, "v": None}
+def docker_filtered():
+    """True se il Docker che vediamo rifiuta le chiamate fuori dall'elenco (cioè passa da un proxy che filtra). Cache 10 minuti."""
+    if _PROXY_CHECK["v"] is not None and time.time() - _PROXY_CHECK["t"] < 600: return _PROXY_CHECK["v"]
+    try: rc, _o, err = sh(["docker", "image", "ls", "-q"], 15)
+    except Exception: rc, err = 1, ""
+    v = rc != 0 and ("403" in err or "forbidden" in err.lower())
+    _PROXY_CHECK.update(t=time.time(), v=v); return v
 def posture():
     return PO.valuta(posture_facts(), os.environ.get("ICLOUDDR_IMAGE", ICLOUDDR_DEFAULT_IMAGE))
 @app.get("/admin/sicurezza.json")
@@ -3395,7 +3445,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.53.0"
+APP_VERSION = "3.54.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

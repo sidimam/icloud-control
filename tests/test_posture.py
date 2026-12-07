@@ -14,12 +14,14 @@ def buoni():
     return {"profiles": {"admin": {"role": "admin", "pw": True, "totp_on": True, "oidc": True},
                          "daniela": {"role": "user", "pw": True, "totp_on": False, "oidc": False}},
             "pocket_id": True, "shell_free": True, "cookie": {"httponly": True, "samesite": "Lax"},
-            "headers": {"frame": True, "nosniff": True}, "csrf": True, "dev_server": False, "root": False, "docker_sock": True,
+            "headers": {"frame": True, "nosniff": True}, "csrf": True, "dev_server": False, "root": True, "docker_sock": False,
+            "docker_proxy": True, "docker_filtered": True,
             "oauth": {"configured": True, "file_mode": 0o600, "ms_days": 400},
             "iclouddr": [{"name": "iclouddr-a", "image": IMG, "ports": [], "running": True, "accounts_mode": 0o600}],
             "app_passwords": [], "devices": [{"id": "d1", "name": "iPhone", "last_seen": NOW - 3600}],
             "enroll_confirm": True, "apns_mode": 0o600, "label_admin_only": True, "dup_labels": [],
-            "self": {"known": True, "rw_mounts": ["/appdata"], "mem_limit": 1 << 30}}
+            "self": {"known": True, "rw_mounts": ["/appdata/iclouddr-a"], "mem_limit": 1 << 30, "no_new_priv": True, "cap_drop_all": True,
+                     "wide_mounts": []}}
 
 
 def stato(r, cid, area=None):
@@ -34,7 +36,7 @@ class Livello(unittest.TestCase):
 
     def test_stato_di_oggi_e_medio(self):
         """Come la produzione al 5/12/2026: niente CSRF né header, server di sviluppo, root con socket, enroll senza conferma."""
-        f = buoni(); f.update(headers={}, csrf=False, dev_server=True, root=True, enroll_confirm=False)
+        f = buoni(); f.update(headers={}, csrf=False, dev_server=True, root=True, docker_sock=True, docker_proxy=False, enroll_confirm=False)
         r = PO.valuta(f, IMG, NOW)
         self.assertEqual(r["livello"], "medio", r["punteggio"])
         for cid in ("header", "csrf", "server"):
@@ -82,7 +84,7 @@ class Livello(unittest.TestCase):
 
     def test_punti_4_5_7_della_verifica(self):
         """3.52.0: privilegi (5), etichetta (4) e nomi di file di iclouddr (7) pesano nel punteggio."""
-        f = buoni(); f.update(root=True); f["self"] = {"known": True, "rw_mounts": ["/appdata", "/var/run/docker.sock"], "mem_limit": 0}
+        f = buoni(); f.update(root=True, docker_sock=True, docker_proxy=False); f["self"] = {"known": True, "rw_mounts": ["/appdata", "/var/run/docker.sock"], "mem_limit": 0}
         r = PO.valuta(f, IMG, NOW)
         p = next(c for c in r["controlli"] if c["id"] == "privilegi")
         self.assertEqual(p["stato"], "rischio"); self.assertIn("/var/run/docker.sock", p["dettaglio"]); self.assertIn("limite di memoria", p["dettaglio"])
@@ -99,6 +101,18 @@ class Livello(unittest.TestCase):
         self.assertEqual(stato(r, "nomi"), "rischio"); self.assertEqual(r["livello"], "medio")
         self.assertEqual(stato(PO.valuta(buoni(), IMG, NOW), "nomi"), "ok")
         self.assertEqual(PO._ver("ghcr.io/sidimam/iclouddr:0.4.10"), (0, 4, 10)); self.assertEqual(PO._ver("x:latest"), (0,))
+
+    def test_privilegi_passi_2_e_3(self):
+        """3.54.0: socket → rischio; proxy che non filtra → rischio; proxy che filtra ma mount larghi o senza limiti → attenzione."""
+        det = lambda r: next(c for c in r["controlli"] if c["id"] == "privilegi")
+        r = PO.valuta(buoni(), IMG, NOW); self.assertEqual(det(r)["stato"], "ok"); self.assertIn("icloud-control-socket-proxy", det(r)["dettaglio"])
+        f = buoni(); f["docker_filtered"] = False
+        self.assertEqual(det(PO.valuta(f, IMG, NOW))["stato"], "rischio")
+        f = buoni(); f["self"].update(wide_mounts=["/appdata"], mem_limit=0)
+        d = det(PO.valuta(f, IMG, NOW)); self.assertEqual(d["stato"], "attenzione")
+        self.assertIn("/appdata", d["dettaglio"]); self.assertIn("limite di memoria", d["dettaglio"]); self.assertTrue(d["rimedio"])
+        f = buoni(); f.update(root=False, docker_sock=True)   # anche senza root il socket è il NAS
+        self.assertEqual(det(PO.valuta(f, IMG, NOW))["stato"], "rischio")
 
     def test_riassunto_per_area(self):
         r = PO.valuta(buoni(), IMG, NOW)

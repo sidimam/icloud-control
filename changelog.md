@@ -5,6 +5,21 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.54.0: Docker solo attraverso un proxy del socket, mount stretti e limiti nel livello di sicurezza, persona nuova senza
+  «docker run» quando c'è il proxy** (passi 2 e 3 del piano RepoCasa `docs/sicurezza/sessioni/icloud-control-socket-root.md`;
+  Simone: «procedi con tutto»). Nuovo modello `unraid/my-icloud-control-socket-proxy.xml`: `wollomatic/socket-proxy:1.14.0`
+  sulla rete `icc-docker` senza porte, socket in sola lettura, utente 65534:281, file system in sola lettura, nessuna
+  capability; lascia passare solo exec, log, inspect e riavvio dei container `iclouddr-*`, exec su Immich e Immich_PostgreSQL,
+  `_ping` e `version`, e accetta connessioni solo dal container `icloud-control`. Con `DOCKER_HOST=tcp://…` iCloud Control
+  non crea più container: «Aggiungi persona» scrive il modello Unraid (ora con `APPLE_ID`, `PERSONA` e `ICLOUD_IGNORE`, così
+  iclouddr genera `config.yaml` da solo) e dice di creare il container da Unraid e di aggiungere il suo mount appdata; senza
+  proxy resta il `docker run` di prima, con le stesse tre variabili. I modelli si scrivono solo per nomi `iclouddr-…` e chiavi
+  valide (`tpl_path`, `tpl_set`). Le destinazioni deducono l'appdata dai mount `/config` dei container quando iCloud Control
+  ne vede solo le sottocartelle. Livello di sicurezza, «Privilegi del container»: rischio con il socket montato o con un proxy
+  che non filtra (`docker image ls` deve rispondere 403), attenzione con mount larghi (`/mnt/user`, `/mnt/user/appdata`, `/boot`
+  …), senza limite di memoria, senza `no-new-privileges` o senza `--cap-drop=ALL`, ok con tutto a posto. File: `gui/app.py`,
+  `gui/posture.py`, `gui/i18n_en.py`, `tests/test_posture.py`, `tests/test_proxy.py` (nuovo),
+  `unraid/my-icloud-control-socket-proxy.xml` (nuovo). Prove: 150 nell'immagine, fallite solo le 8 di sempre (fusi orari).
 - **3.53.0: gunicorn, Content Security Policy con nonce, IP del client solo dai proxy di casa, cookie Secure in HTTPS**
   (passo 1 del piano RepoCasa `docs/sicurezza/sessioni/icloud-control-socket-root.md`; Simone: «procedi con tutto»).
   Server: `gunicorn -c gui/gunicorn.conf.py app:app` (pacchetto `py3-gunicorn` di Alpine, un processo `gthread` con 32 thread:

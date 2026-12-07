@@ -61,15 +61,34 @@ def _icloud_control(f):
                   "Gira con il server di sviluppo di Flask, adatto a pochi utenti ma senza limiti di risorse." if f.get("dev_server") else "Server di produzione (gunicorn, un processo con più thread).",
                   "Aggiorna iCloud Control (3.53.0: gunicorn)." if f.get("dev_server") else ""))
     root, sock = f.get("root"), f.get("docker_sock")
-    # 3.52.0: punto 5 dell'audit (alta, aperto nella verifica del 7/12) → rischio, con i mount in scrittura e il limite di memoria
+    # 3.52.0: punto 5 dell'audit (alta, aperto nella verifica del 7/12) → rischio, con i mount in scrittura e il limite di memoria.
+    # 3.54.0 (passi 2 e 3 del piano «root, socket, mount»): ok solo con Docker attraverso il proxy che filtra (niente socket,
+    # creazione di container rifiutata), appdata non montata intera, limite di memoria e no-new-privileges.
     sf = f.get("self") or {}
     rw = sf.get("rw_mounts") or []
-    extra = (" Cartelle in scrittura: " + ", ".join(rw) + "." if rw else "") + \
-            (" Nessun limite di memoria." if sf.get("known") and not sf.get("mem_limit") else "")
-    out.append(_c(A, "privilegi", "Privilegi del container", RISK if (root and sock) else OK, 2,
-                  ("Gira come root con il socket Docker in scrittura: chi prendesse il controllo della GUI avrebbe il NAS. Serve per gestire i container iclouddr." + extra)
-                  if (root and sock) else "Senza root o senza socket Docker.",
-                  "Punto 5 dell'audit: proxy del socket con i soli comandi usati (è un container nuovo: serve l'ok di Simone), mount in sola lettura dove basta, limite di memoria." if (root and sock) else ""))
+    proxy, filtered = f.get("docker_proxy"), f.get("docker_filtered")
+    gaps = []
+    if sf.get("known"):
+        if sf.get("wide_mounts"): gaps.append("cartelle troppo larghe montate (" + ", ".join(sf["wide_mounts"]) + ": vede i dati degli altri container)")
+        if not sf.get("mem_limit"): gaps.append("nessun limite di memoria")
+        if not sf.get("no_new_priv"): gaps.append("manca no-new-privileges")
+        if not sf.get("cap_drop_all"): gaps.append("capability di root non ridotte")
+    rw_txt = " Cartelle in scrittura: " + ", ".join(rw) + "." if rw else ""
+    if sock:   # anche senza root: chi scrive sul socket crea un container con / dell'host
+        st, det = RISK, "Gira come root con il socket Docker in scrittura: chi prendesse il controllo della GUI avrebbe il NAS." + rw_txt + \
+            (" Inoltre: " + "; ".join(gaps) + "." if gaps else "")
+        fix = "Passo 3 del piano: Docker attraverso icloud-control-socket-proxy (DOCKER_HOST) e niente socket nel template."
+    elif proxy and not filtered:
+        st, det = RISK, "Docker passa da DOCKER_HOST, ma quel Docker accetta anche chiamate fuori dall'elenco (prova: elenco delle immagini)."
+        fix = "Controlla le regole -allow* di icloud-control-socket-proxy: devono lasciar passare solo exec, log, inspect e riavvio."
+    elif gaps:
+        st, det = WARN, ("Docker solo attraverso il proxy che filtra. " if proxy else "Senza socket Docker. ") + "Resta da sistemare: " + "; ".join(gaps) + "." + rw_txt
+        fix = "Passo 2 del piano: nel template di iCloud Control solo le cartelle appdata/iclouddr-*, --memory, --security-opt no-new-privileges, --cap-drop ALL."
+    else:
+        st, fix = OK, ""
+        det = ("Docker solo attraverso icloud-control-socket-proxy: exec, log e riavvio dei container iclouddr, nessuna creazione di container. "
+               if proxy else "Senza socket Docker. ") + "Appdata limitata alle cartelle iclouddr, limite di memoria, no-new-privileges, capability ridotte." + rw_txt
+    out.append(_c(A, "privilegi", "Privilegi del container", st, 2, det, fix))
     # 3.52.0: punto 4 dell'audit. I permessi di un profilo «Utente» seguono l'etichetta (nome) della sua persona: se potesse
     # cambiarla in quella di un altro ne vedrebbe posta, file e foto. Ora l'etichetta la cambia solo un amministratore e due
     # persone non possono averla uguale.

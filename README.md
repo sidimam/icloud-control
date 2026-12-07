@@ -300,8 +300,9 @@ controllo con una (i) che spiega il dettaglio e cosa fare.
 I controlli leggono lo stato vero a ogni apertura (`gui/posture.py`, fatti in `posture_facts()`):
 - **accessi:** profili con password o Pocket ID, secondo fattore degli amministratori, solo passkey da fuori;
 - **iCloud Control:** niente comandi in una shell; cookie, header di sicurezza e CSRF; server di produzione; root con il
-  socket Docker (dalla 3.52 è un **rischio**, con le cartelle in scrittura e il limite di memoria letti dal `docker inspect`
-  del container stesso: si chiude solo con un proxy del socket, da decidere); ogni profilo vede solo la propria persona
+  socket Docker (dalla 3.54: **rischio** con il socket montato o con un proxy che non filtra, attenzione con mount larghi,
+  senza limite di memoria, senza `no-new-privileges` o senza `--cap-drop=ALL`, ok con il proxy dell'installazione
+  irrobustita qui sotto); server gunicorn e CSP con nonce (3.53); ogni profilo vede solo la propria persona
   (dalla 3.52: il nome di una persona lo cambia solo un amministratore e due persone non possono averlo uguale, perché i
   permessi di un profilo «Utente» seguono quel nome); permessi dei segreti OAuth e scadenza del segreto Microsoft;
 - **iclouddr:** porte pubblicate, versione dell'immagine, permessi di `pim-accounts.json`, account Gmail/Outlook con
@@ -683,6 +684,32 @@ restano in «Il mio profilo» → Amministrazione → Installazione; «Primo acc
 - Script facoltativo `unraid/icloud_2fa_autostart.sh` (User Scripts, ogni giorno): avvisa prima della scadenza della
   sessione e avvia da solo la riautenticazione; legge `ICLOUD_CONTROL_CONFIG`, `TELEGRAM_ENV` e `ICLOUD_2FA_CHAT`.
 
+### Installazione irrobustita: proxy del socket e mount stretti (dalla 3.54)
+
+Con il template base iCloud Control monta il socket Docker, cioè può fare qualunque cosa sull'host. L'installazione
+irrobustita (quella di casa dal 7/12/2026) toglie il socket e passa da un proxy che lascia fare solo ciò che serve.
+
+1. `docker network create icc-docker`
+2. Container [`unraid/my-icloud-control-socket-proxy.xml`](unraid/my-icloud-control-socket-proxy.xml)
+   (`wollomatic/socket-proxy:1.14.0`): rete `icc-docker`, nessuna porta, socket in sola lettura, utente `65534:281`
+   (281 = gruppo `docker` di Unraid), `--read-only --cap-drop=ALL --security-opt=no-new-privileges:true`. Accetta solo il
+   container `icloud-control` e solo: `_ping`, `version`, inspect e log di `iclouddr-*`, `icloud-control`, `Immich`,
+   `Immich_PostgreSQL`; exec su `iclouddr-*`, `Immich`, `Immich_PostgreSQL`; restart/start/stop di `iclouddr-*`. Il resto
+   riceve 403 (e finisce nel log del proxy come «blocked request»). Va avviato prima di iCloud Control.
+3. Template di iCloud Control: rete `icc-docker` (la porta 8787 resta pubblicata), variabile
+   `DOCKER_HOST=tcp://icloud-control-socket-proxy:2375`, niente `/var/run/docker.sock`; al posto di `/mnt/user` o
+   `/mnt/user/appdata` un mount per persona `/mnt/user/appdata/iclouddr-<nome>` → `/appdata/iclouddr-<nome>`, più
+   documenti, foto (`/photos` in scrittura: il cestino `.cestino-dashboard` sta lì), `/app` e `/templates`; in ExtraParams
+   `--memory=1g --pids-limit=512 --security-opt=no-new-privileges:true --cap-drop=ALL` con le sole capability che servono
+   (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `KILL`; vedi il changelog della 3.54).
+4. **Persona nuova** con il proxy: «Aggiungi persona» crea cartelle e modello `my-iclouddr-<nome>.xml` (con `APPLE_ID`,
+   `PERSONA`, `ICLOUD_IGNORE`: iclouddr scrive `config.yaml` al primo avvio), poi da Unraid **Docker › Aggiungi container ›
+   modello `iclouddr-<nome>`**, e nel template di iCloud Control il mount della sua appdata. Senza proxy resta il `docker run`
+   automatico.
+
+Il livello di sicurezza verifica tutto da solo: `DOCKER_HOST` in TCP, `docker image ls` rifiutato con 403, mount, memoria,
+`no-new-privileges` e `cap-drop` dal `docker inspect` del container stesso.
+
 ### Velocità delle pagine (3.35.1)
 
 - **Conteggi in memoria** (`SI.agg` in `gui/search_index.py`): le query aggregate delle pagine (librerie di foto, anni,
@@ -701,7 +728,7 @@ restano in «Il mio profilo» → Amministrazione → Installazione; «Primo acc
 
 ## Sicurezza
 
-- Il socket Docker dà a iCloud Control il controllo dell'host (crea e gestisce i container iclouddr): va trattato come root, e la GUI non va pubblicata senza una protezione davanti (Access, VPN).
+- Con il template base il socket Docker dà a iCloud Control il controllo dell'host (crea e gestisce i container iclouddr): va trattato come root, e la GUI non va pubblicata senza una protezione davanti (Access, VPN). Dalla 3.54 l'installazione irrobustita lo sostituisce con un proxy che lascia passare solo exec, log, inspect e riavvio dei container iclouddr (vedi sopra).
 - Il primo avvio chiede il codice di installazione scritto nel log, così chi apre per primo la pagina non può prendersi l'installazione.
 - I comandi sono accettati solo dalle chat ammesse (procedura guidata o `ALLOWED_CHATS`).
 - Il codice 2FA transita in chiaro nella chat Telegram: è monouso e vale pochi minuti.
