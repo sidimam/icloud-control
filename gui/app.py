@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """iCloud Control (ex icloud-dispatcher) GUI: utenti = container iCloud (foto: boredazfcuk/icloudpd; iCloud Drive: mandarons/icloud-drive), chat Telegram, cosa scaricare, rinnovo 2FA."""
-import copy, json, os, re, secrets, sys, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
+import copy, ipaddress, json, os, re, secrets, sys, subprocess, shutil, shlex, datetime, html, time, threading, sqlite3, email, email.policy, urllib.parse
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +37,14 @@ def _secret():   # chiave di sessione persistente in /app/state: un riavvio non 
     except FileNotFoundError:
         os.makedirs(os.path.dirname(f), exist_ok=True); k = os.urandom(32); open(f, "wb").write(k); os.chmod(f, 0o600); return k
 app.secret_key = _secret()
+# 3.53.0: cookie di sessione «Secure» quando la pagina arriva in HTTPS (da Cloudflare: gunicorn legge X-Forwarded-Proto solo
+# dai proxy di casa, forwarded_allow_ips in gunicorn.conf.py). In casa su http://…:8787 il cookie resta normale, sennò il
+# browser non lo rimanderebbe e non si entrerebbe più.
+from flask.sessions import SecureCookieSessionInterface
+class _Sessione(SecureCookieSessionInterface):
+    def get_cookie_secure(self, app_):
+        return bool(has_request_context() and request.is_secure)
+app.session_interface = _Sessione()
 # 3.36.2: cookie con un nome suo. I cookie non distinguono la porta: con il nome di Flask («session») ogni altra app sullo
 # stesso indirizzo (es. il Raccoglitore su :8592, che lo usa per i messaggi) sovrascriveva la sessione e si usciva da soli.
 app.config.update(SESSION_COOKIE_NAME="icloudcontrol_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -57,27 +65,82 @@ def origin_ok(origin, referer, host):
     return bool(netloc) and netloc == (host or "").lower()
 @app.before_request
 def csrf_origine():
-    if request.method in UNSAFE and not origin_ok(request.headers.get("Origin"), request.headers.get("Referer"), request.host):
+    if request.method in UNSAFE and request.endpoint != "csp_report" and not origin_ok(request.headers.get("Origin"), request.headers.get("Referer"), request.host):
         print(f"sicurezza: richiesta da un altro sito rifiutata ({request.method} {request.path}, Origin {request.headers.get('Origin') or '-'}, ip {_ip()})", flush=True)
         return Response(_("Richiesta rifiutata: non arriva da una pagina di iCloud Control."), 403, mimetype="text/plain")
     return None
+# 3.53.0: Content Security Policy completa sulle pagine (passo 1 del piano «root, socket, mount», RepoCasa
+# docs/sicurezza/sessioni/icloud-control-socket-root.md). Gli script girano solo se vengono da iCloud Control (o da MapKit JS
+# di Apple) o portano il nonce di questa risposta: uno script iniettato in una pagina (nome di un file, oggetto di una mail)
+# non parte. Niente più JavaScript negli attributi (onclick, onsubmit…): i comportamenti stanno in static/ui.js. Gli stili in
+# linea restano permessi (sono centinaia di style="…" e non eseguono codice). Le violazioni arrivano a /csp-report e finiscono
+# nel log del container, così una pagina rotta si vede.
+from flask import g
+def csp_nonce():
+    n = g.get("csp_nonce")
+    if not n: n = g.csp_nonce = secrets.token_urlsafe(16)
+    return n
+APPLE_MAPS = "https://cdn.apple-mapkit.com https://*.apple-mapkit.com https://*.ls.apple.com https://*.apple.com"
+def csp_policy(nonce):
+    return ("default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce}' https://cdn.apple-mapkit.com; "
+            "style-src 'self' 'unsafe-inline'; "
+            f"img-src 'self' data: blob: https://tile.openstreetmap.org {APPLE_MAPS}; "
+            f"connect-src 'self' {APPLE_MAPS}; "
+            "font-src 'self' data:; media-src 'self' blob:; frame-src 'self' blob:; worker-src 'self' blob:; child-src 'self' blob:; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; report-uri /csp-report")
+app.jinja_env.globals["csp_nonce"] = csp_nonce
 @app.after_request
 def header_sicurezza(r):
     """Su ogni risposta: niente incorniciamento da altri siti (le anteprime di PDF e mail sono cornici di iCloud Control
-    stesso: SAMEORIGIN), niente tipo dei file indovinato, indirizzi interni non mandati ai siti esterni."""
+    stesso: SAMEORIGIN), niente tipo dei file indovinato, indirizzi interni non mandati ai siti esterni. Le pagine HTML senza
+    una politica propria (le anteprime delle mail hanno la loro, «sandbox») ricevono la CSP completa."""
     r.headers.setdefault("X-Content-Type-Options", "nosniff")
     r.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     r.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     csp = r.headers.get("Content-Security-Policy", "")
-    if "frame-ancestors" not in csp:
+    if not csp and (r.mimetype or "").startswith("text/html"):
+        r.headers["Content-Security-Policy"] = csp_policy(csp_nonce())
+    elif "frame-ancestors" not in csp:
         r.headers["Content-Security-Policy"] = (csp.rstrip("; ") + "; " if csp else "") + "frame-ancestors 'self'"
     return r
+_CSP_LOG = {"t": 0, "n": 0}
+@app.post("/csp-report")
+def csp_report():
+    """Violazioni della CSP mandate dal browser: una riga nel log (al massimo 100 l'ora), senza l'indirizzo completo della pagina."""
+    now = time.time()
+    if now - _CSP_LOG["t"] > 3600: _CSP_LOG.update(t=now, n=0)
+    if _CSP_LOG["n"] < 100:
+        _CSP_LOG["n"] += 1
+        try: d = (json.loads(request.get_data(cache=False, as_text=True)[:20000] or "{}") or {}).get("csp-report") or {}
+        except ValueError: d = {}
+        page = urllib.parse.urlsplit(str(d.get("document-uri", ""))).path[:120]
+        print(f"csp: bloccato {str(d.get('blocked-uri', '?'))[:160]} ({str(d.get('violated-directive') or d.get('effective-directive') or '?')[:60]}) in {page}", flush=True)
+    return Response(status=204)
 FAILS = {}   # ip -> [orari dei tentativi falliti]: oltre 10 in 10 minuti l'ip aspetta
 def me(): return session.get("user") if session.get("user") and accounts.get(session["user"]) else None
-def _ip(): return request.headers.get("CF-Connecting-IP") or request.remote_addr
-def _throttled():
-    now = time.time(); r = FAILS[_ip()] = [t for t in FAILS.get(_ip(), []) if now - t < 600]; return len(r) >= 10
-def _fail(): FAILS.setdefault(_ip(), []).append(time.time()); time.sleep(1)
+# 3.53.0: CF-Connecting-IP si crede solo se la richiesta arriva da un proxy di casa (cloudflared è un container: indirizzo
+# 172.16.0.0/12). Prima lo si credeva da chiunque: dalla LAN bastava cambiarlo a ogni tentativo per non essere mai fermati.
+# TRUSTED_PROXIES: reti separate da virgola.
+TRUSTED_PROXIES = [ipaddress.ip_network(x.strip(), strict=False) for x in os.environ.get("TRUSTED_PROXIES", "172.16.0.0/12,127.0.0.1/32").split(",") if x.strip()]
+def _trusted_proxy(addr):
+    try: a = ipaddress.ip_address((addr or "").strip())
+    except ValueError: return False
+    return any(a in n for n in TRUSTED_PROXIES)
+def _ip():
+    ra = request.remote_addr
+    cf = (request.headers.get("CF-Connecting-IP") or "").strip()
+    return cf if cf and _trusted_proxy(ra) else ra
+def _recent(key):
+    now = time.time(); r = FAILS[key] = [t for t in FAILS.get(key, []) if now - t < 600]; return r
+def _throttled(user=None):
+    """Oltre 10 tentativi falliti in 10 minuti dallo stesso indirizzo, o (3.53.0) sullo stesso nome utente da qualunque
+    indirizzo, si aspetta."""
+    return len(_recent(_ip())) >= 10 or bool(user and len(_recent("utente:" + user)) >= 10)
+def _fail(user=None):
+    FAILS.setdefault(_ip(), []).append(time.time())
+    if user: FAILS.setdefault("utente:" + user, []).append(time.time())
+    time.sleep(1)
 def _safe_next(n): return n if n and n.startswith("/") and not n.startswith("//") else "/"
 # 3.34.0: scadenza della sessione controllata dal server. Prima il cookie firmato valeva per sempre: con «Ricordami» Flask
 # lo rinnovava a ogni pagina (30 giorni dall'ultima visita, quindi mai, usandola spesso) e senza «Ricordami» il browser
@@ -97,7 +160,7 @@ def session_expiry():
         return None
     if now - seen > 60: session["seen_ts"] = now   # niente cookie nuovo a ogni richiesta
     return None
-LOGIN_FREE = ("posture_summary", "privacy", "login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
+LOGIN_FREE = ("csp_report", "posture_summary", "privacy", "login", "login_2fa", "recover", "prefs", "healthz", "svc_summary", "static", "rf_sso", "rf_weather", "rf_geocode", "rf_map", "oidc_start", "oidc_callback")
 @app.before_request
 def require_login():
     # 3.45.0 (A2 dell'audit del 5/12/2026): prima, se nessun profilo aveva una password (anche per un profiles.json rovinato,
@@ -258,15 +321,15 @@ def login():
         if request.method == "POST": print(f"login: password da fuori rifiutata ({_ip()})", flush=True); abort(403)
         return _login_page(nxt)
     if request.method == "POST":
-        if _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return _login_page(nxt, 429)
         name = request.form.get("user", "").strip().lower(); remember = request.form.get("remember") == "on"
+        if _throttled(name): flash(_("Troppi tentativi: riprova fra qualche minuto")); return _login_page(nxt, 429)
         if accounts.check_password(name, request.form.get("password", "")):
             p = accounts.get(name)
             if p.get("totp_on"):
                 session.clear(); session["pending"] = name; session["pending_remember"] = remember; session["pending_ts"] = time.time()
                 return redirect(url_for("login_2fa", next=nxt))
             _complete_login(name, remember); return redirect(nxt)
-        _fail(); flash(_("Utente o password errati"))
+        _fail(name); flash(_("Utente o password errati"))
     return _login_page(nxt)
 @app.route("/login/2fa", methods=["GET", "POST"])
 def login_2fa():
@@ -274,7 +337,7 @@ def login_2fa():
     if pocket_only(): session.clear(); return redirect(url_for("login", next=nxt))
     if not name or time.time() - session.get("pending_ts", 0) > 300: session.clear(); flash(_("Accedi di nuovo")); return redirect(url_for("login", next=nxt))
     if request.method == "POST":
-        if _throttled(): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("login_2fa.html", next=nxt), 429
+        if _throttled(name): flash(_("Troppi tentativi: riprova fra qualche minuto")); return render_template("login_2fa.html", next=nxt), 429
         code = request.form.get("code", "")
         if accounts.verify_totp(accounts.get(name).get("totp", ""), code):
             _complete_login(name, session.get("pending_remember", False)); return redirect(nxt)
@@ -283,7 +346,7 @@ def login_2fa():
             _security_alert(f"🔑 iCloud Control: {name} è entrato con un codice di recupero (ne restano {left}).")
             _complete_login(name, session.get("pending_remember", False))
             flash(_("Sei entrato con un codice di recupero: ne restano {a0}. Se hai perso il telefono, genera codici nuovi o disattiva il 2FA da «Il mio profilo».", a0=left)); return redirect(nxt)
-        _fail(); flash(_("Codice non valido"))
+        _fail(name); flash(_("Codice non valido"))
     return render_template("login_2fa.html", next=nxt, user=name)
 @app.post("/logout")
 def logout(): session.clear(); return redirect(url_for("login"))
@@ -292,10 +355,10 @@ def prefs():
     """Tema (sistema/chiaro/scuro) e lingua: nel profilo se si è entrati, sempre anche in un cookie (vale per la pagina di accesso)."""
     th = request.form.get("theme"); lg = request.form.get("lang"); resp = redirect(_safe_next(request.form.get("back", "/")))
     if th in ui.THEMES:
-        resp.set_cookie("icloudcontrol_theme", th, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
+        resp.set_cookie("icloudcontrol_theme", th, max_age=3 * 365 * 86400, samesite="Lax", httponly=True, secure=request.is_secure)
         if me(): accounts.update(me(), theme=th)
     if lg in ui.LANGS:
-        resp.set_cookie("icloudcontrol_lang", lg, max_age=3 * 365 * 86400, samesite="Lax", httponly=True)
+        resp.set_cookie("icloudcontrol_lang", lg, max_age=3 * 365 * 86400, samesite="Lax", httponly=True, secure=request.is_secure)
         if me(): accounts.update(me(), lang=lg)
     return resp
 @app.route("/password")
@@ -3286,7 +3349,10 @@ def posture_facts():
     if has_request_context():   # una risposta finta passa dagli stessi after_request delle pagine vere
         r = app.process_response(app.make_response(("", 204)))
         csp = r.headers.get("Content-Security-Policy", "")
-        hdr = {"frame": bool(r.headers.get("X-Frame-Options") or "frame-ancestors" in csp), "nosniff": r.headers.get("X-Content-Type-Options") == "nosniff"}
+        r2 = app.process_response(app.make_response(("<!doctype html>", 200, {"Content-Type": "text/html; charset=utf-8"})))
+        csp2 = r2.headers.get("Content-Security-Policy", "")
+        hdr = {"frame": bool(r.headers.get("X-Frame-Options") or "frame-ancestors" in csp), "nosniff": r.headers.get("X-Content-Type-Options") == "nosniff",
+               "csp": "script-src" in csp2 and "'unsafe-inline'" not in csp2.split("script-src", 1)[1].split(";", 1)[0]}
     oc = OL.conf(); configured = any(oc[p].get("client_id") for p in OL.PROVIDERS)
     cts, apw = [], []
     labs = [(u.get("label", n)).casefold() for n, u in cfg().get("users", {}).items()]
@@ -3329,7 +3395,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.52.0"
+APP_VERSION = "3.53.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3564,7 +3630,12 @@ setup_wizard.init(app, globals(), os.path.join(APP_DIR, "state", "setup_code"))
 # ---- app iPhone «iCloud Control» (3.33.0): API /api/bridge/v1 fuori dal login, schede «Casa» e «App iPhone», vedi devices.py
 import devices
 devices.init(app, globals())
-if __name__ == "__main__":
+_BG = {"on": False}
+def start_background():
+    """I lavori in background, una volta sola per processo. 3.53.0: con gunicorn li avvia l'hook post_worker_init
+    (gunicorn.conf.py, un solo worker); con «python3 app.py» il blocco qui sotto."""
+    if _BG["on"]: return
+    _BG["on"] = True
     setup_wizard.announce()   # installazione nuova: codice della procedura guidata nel log
     threading.Thread(target=ah_loop, daemon=True).start()   # controlli (se AUTOHEAL) e invio degli avvisi accodati di notte
     threading.Thread(target=idx_loop, daemon=True).start()  # indice di ricerca
@@ -3576,4 +3647,6 @@ if __name__ == "__main__":
     threading.Thread(target=SH.loop, args=(_person_container, SI.DB, lambda x: print(x, flush=True)), daemon=True).start()   # 3.32.0: spedizioni
     threading.Thread(target=allinea_loop, daemon=True).start()   # 3.42.0: confronto con il cloud, scadenze del cestino
     threading.Thread(target=oauth_loop, daemon=True).start()     # 3.46.0: avvisi degli account collegati con OAuth
+if __name__ == "__main__":
+    start_background()
     app.run(host="0.0.0.0", port=PORT, debug=False)

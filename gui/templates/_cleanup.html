@@ -32,7 +32,7 @@
 <div class="row" style="justify-content:space-between;align-items:center;gap:.6rem"><span class="seg" role="tablist"><label><input type="radio" name="clmode" value="clean" checked><span>🧹 {{ _('Pulizia') }}</span></label><label><input type="radio" name="clmode" value="trash"><span>🗑 {{ _('Cestino') }}</span></label></span>
 <h2 id="cl-t" class="sr-only">{{ _('Pulizia') }}</h2><button class="tint small" id="cl-x" aria-label="{{ _('Chiudi') }}">✕</button></div>
 <div id="cl-body" style="margin-top:.9rem"></div></div></div>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function(){
 var T = {{ CLT|tojson }}, KIND = {{ ck|tojson }}, PERSONS = {{ (side_persons or [])|tojson }}, CUR = {{ ((person if person is defined and person is not none else request.args.get('person', '')) or '')|tojson }}, ST = null;
 function $(i){ return document.getElementById(i); }

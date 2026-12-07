@@ -7,8 +7,8 @@
 <span class="row">{% if me_admin %}<a class="btn small" href="/shipments/setup">{{ icon('gear', 14) }}{{ _('Configura Wallet') }}</a>{% endif %}<form class="inline" method="post" action="/shipments/scan?person={{ person|urlencode }}"><button class="small" type="submit">{{ icon('restart', 14) }}{{ _('Controlla ora') }}</button></form></span></div>
 {% set fo = {"name": _('nome, negozio o tracking'), "ext": none, "dates": _('Ultimo aggiornamento'), "sorts": [("date", _('aggiornamento')), ("name", _('nome'))], "default": "date"} %}{% include "_filters.html" %}
 <form method="get" class="row" style="margin:0 0 .8rem">{% for k, v in request.args.items(multi=True) if k not in ('fcar', 'fst', 's') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<label style="flex:1;min-width:160px"><span class="mut">{{ _('Corriere') }}</span><select name="fcar" onchange="this.form.submit()"><option value="">{{ _('tutti') }}</option>{% for c, n in carriers %}<option value="{{ c }}" {% if request.args.get('fcar') == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
-<label style="flex:1;min-width:160px"><span class="mut">{{ _('Stato') }}</span><select name="fst" onchange="this.form.submit()"><option value="">{{ _('tutti') }}</option>{% for k, l in statuses.items() if k not in ('delivered', 'returned', 'detected') %}<option value="{{ k }}" {% if request.args.get('fst') == k %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:160px"><span class="mut">{{ _('Corriere') }}</span><select name="fcar" data-autosubmit><option value="">{{ _('tutti') }}</option>{% for c, n in carriers %}<option value="{{ c }}" {% if request.args.get('fcar') == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:160px"><span class="mut">{{ _('Stato') }}</span><select name="fst" data-autosubmit><option value="">{{ _('tutti') }}</option>{% for k, l in statuses.items() if k not in ('delivered', 'returned', 'detected') %}<option value="{{ k }}" {% if request.args.get('fst') == k %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}</select></label>
 </form>
 <div class="split ship">
 <div><div class="list">
@@ -28,7 +28,7 @@
 <div class="row"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi') }}</button></div></form></details>
 </div>
 {% if cur %}<div class="list sh-d">
-<div class="sh-h"><h2 id="shName" title="{{ _('Doppio clic per rinominare') }}" ondblclick="shRename(this)">{{ cur.name }}</h2>
+<div class="sh-h"><h2 id="shName" title="{{ _('Doppio clic per rinominare') }}">{{ cur.name }}</h2>
 <form id="shRen" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" hidden><input type="hidden" name="action" value="rename"><input type="hidden" name="name"></form>
 <div class="sh-trk"><span class="sh-num">{{ cur.tracking_display or cur.tracking }}</span><span class="mut">{{ cur.carrier_name }}</span></div>
 <div class="row" style="margin-top:.4rem"><span class="tag" style="color:{{ cur.color }}">{{ _(cur.label) }}</span>
@@ -47,7 +47,7 @@
 {% if can_sign %}<a class="btn small" href="/shipments/{{ cur.id }}/wallet">{{ icon('box', 14) }}{{ _('Aggiungi a Wallet') }}</a>{% endif %}
 <form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}"><input type="hidden" name="action" value="refresh"><button class="small" type="submit">{{ icon('restart', 14) }}{{ _('Aggiorna') }}</button></form>
 <form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}"><input type="hidden" name="action" value="delivered"><button class="small" type="submit">{{ icon('check', 14) }}{{ _('Consegnata') }}</button></form>
-<form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" data-q="{{ _("Togliere la spedizione dall'elenco? Non verrà più proposta.") }}" onsubmit="return confirm(this.dataset.q)"><input type="hidden" name="action" value="hide"><button class="small" type="submit">{{ icon('trash', 14) }}{{ _('Togli') }}</button></form>
+<form class="inline" method="post" action="/shipments/{{ cur.id }}?person={{ person|urlencode }}" data-q="{{ _("Togliere la spedizione dall'elenco? Non verrà più proposta.") }}" data-confirm=""><input type="hidden" name="action" value="hide"><button class="small" type="submit">{{ icon('trash', 14) }}{{ _('Togli') }}</button></form>
 </div>
 </div>
 <div class="sh-tl">{% for e in tl %}{% if loop.index == 4 %}<details class="sh-more"><summary>{{ _('Vedi la cronologia completa') }} ({{ tl|length }})</summary>{% endif %}
@@ -84,8 +84,9 @@
 .sh-tiles{filter:grayscale(1) contrast(.75) brightness(1.12)}
 a.btn{display:inline-flex;align-items:center;gap:.35rem;background:var(--fill);color:var(--fg);border-radius:8px;padding:.32rem .65rem;font-size:13px}
 </style>
-{% if cur %}<script>
+{% if cur %}<script nonce="{{ csp_nonce() }}">
 // 3.35.1: il nome si cambia sul posto (doppio clic sul titolo; Invio o uscita dal campo salva, Esc annulla), al posto di «Rinomina»
+(function(){var h=document.getElementById("shName");if(h)h.addEventListener("dblclick",function(){shRename(h)})})();
 function shRename(h){
   if (h.querySelector("input")) return;
   var old = h.textContent, cur = {{ (cur.user_name or '')|tojson }}, i = document.createElement("input"), done = false;
@@ -131,6 +132,6 @@ window.shMapkitReady = function(){
   shRoute();
 };
 </script>
-{% if mapkit %}<script src="https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js" crossorigin async data-callback="shMapkitReady" data-libraries="map,annotations,overlays"></script>
-{% else %}<script src="/static/vendor/leaflet.js"></script><script>shRoute();</script>{% endif %}{% endif %}
+{% if mapkit %}<script nonce="{{ csp_nonce() }}" src="https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js" crossorigin async data-callback="shMapkitReady" data-libraries="map,annotations,overlays"></script>
+{% else %}<script nonce="{{ csp_nonce() }}" src="/static/vendor/leaflet.js"></script><script nonce="{{ csp_nonce() }}">shRoute();</script>{% endif %}{% endif %}
 {% endblock %}

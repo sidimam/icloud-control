@@ -8,8 +8,8 @@
 <div class="list"><div class="li"><span class="k">{{ _("Apri l'app «iCloud Control» su un iPhone di casa, scheda «Casa», e tocca «Fai una fotografia». Se l'iPhone non è ancora collegato, collegalo dalla pagina App iPhone.") }}</span></div></div>
 {% else %}
 <form method="get" class="row" style="margin:0 0 .8rem;gap:.6rem;flex-wrap:wrap">
-<label style="flex:1;min-width:200px"><span class="mut">{{ _('Fotografia') }}</span><select name="id" onchange="this.form.submit()">{% for x in idx %}<option value="{{ x.id }}" {% if x.id == cur.id %}selected{% endif %}>{{ fmt(x.taken) }} · {{ x.counts.accessories }} {{ _('accessori') }}, {{ x.counts.automations }} {{ _('automazioni') }}</option>{% endfor %}</select></label>
-<label style="flex:1;min-width:200px"><span class="mut">{{ _('Confronta con') }}</span><select name="vs" onchange="this.form.submit()"><option value="">{{ _('nessuna') }}</option>{% for x in idx if x.id != cur.id %}<option value="{{ x.id }}" {% if x.id == vs %}selected{% endif %}>{{ fmt(x.taken) }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:200px"><span class="mut">{{ _('Fotografia') }}</span><select name="id" data-autosubmit>{% for x in idx %}<option value="{{ x.id }}" {% if x.id == cur.id %}selected{% endif %}>{{ fmt(x.taken) }} · {{ x.counts.accessories }} {{ _('accessori') }}, {{ x.counts.automations }} {{ _('automazioni') }}</option>{% endfor %}</select></label>
+<label style="flex:1;min-width:200px"><span class="mut">{{ _('Confronta con') }}</span><select name="vs" data-autosubmit><option value="">{{ _('nessuna') }}</option>{% for x in idx if x.id != cur.id %}<option value="{{ x.id }}" {% if x.id == vs %}selected{% endif %}>{{ fmt(x.taken) }}</option>{% endfor %}</select></label>
 <label style="flex:1;min-width:200px"><span class="mut">{{ _('Cerca') }}</span><input type="search" id="casa-q" placeholder="{{ _('accessorio, stanza, automazione…') }}" autocomplete="off"></label>
 </form>
 {% if vs %}<details class="grp" data-k="casa-diff" open><summary>{{ icon('list', 15) }}{{ _('Differenze') }} <span class="tag">{{ diff|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
@@ -43,7 +43,7 @@
 {% if h.zones %}<details class="grp casa-s" data-k="casa-zones-{{ loop.index }}"><summary>{{ icon('map', 15) }}{{ _('Zone') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
 {% for z in h.zones %}<div class="li"><span class="k"><b>{{ z.name }}</b><br><span class="mut">{{ z.rooms|join(', ') }}</span></span></div>{% endfor %}</div></details>{% endif %}
 {% endfor %}
-<script>(function(){   // ricerca nella pagina: nasconde le righe che non contengono il testo e apre i gruppi con risultati
+<script nonce="{{ csp_nonce() }}">(function(){   // ricerca nella pagina: nasconde le righe che non contengono il testo e apre i gruppi con risultati
   var q = document.getElementById("casa-q"); if (!q) return;
   q.addEventListener("input", function(){
     var t = q.value.trim().toLowerCase();

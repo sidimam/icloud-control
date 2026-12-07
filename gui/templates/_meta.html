@@ -1,5 +1,5 @@
 {# Riquadro «Informazioni»: metadati di qualsiasi file (exiftool), raggruppati e ripiegabili; mappa se ci sono coordinate GPS. #}
-<script>
+<script nonce="{{ csp_nonce() }}">
 window.renderMeta = function (box, rid) {
   box.innerHTML = '<div class="li"><span class="mut">{{ _("Lettura dei metadati…") }}</span></div>';
   fetch("/meta/" + rid).then(function (r) { return r.json(); }).then(function (d) {

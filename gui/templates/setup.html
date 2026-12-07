@@ -57,7 +57,7 @@
 {% for p in places %}<label class="li"><input type="radio" name="place_pick" value="{{ loop.index0 }}" {% if loop.first %}checked{% endif %}><span class="k">{{ p.name }}</span><span class="v">{{ p.where }} · {{ p.lat }}, {{ p.lon }}</span></label>{% endfor %}
 {% if not places %}<div class="li"><span class="k">{{ _('Posizione attuale') }}</span><span class="v">{{ site.place or _('nessuna') }}{% if site.lat %} · {{ site.lat }}, {{ site.lon }}{% endif %}</span></div>{% endif %}
 <label class="li"><span class="k">{{ _('Niente meteo') }}</span><span class="v"><input class="sw" type="checkbox" name="no_weather" {% if not site.lat %}checked{% endif %}></span></label>
-<div class="li col"><label class="f" for="hol">{{ _('Festività nel Calendario') }}</label><select id="hol" name="holidays" onchange="document.getElementById('holu').hidden=this.value!=='custom'">
+<div class="li col"><label class="f" for="hol">{{ _('Festività nel Calendario') }}</label><select id="hol" name="holidays" data-show-if="holu=custom">
 {% for k, l in holidays %}<option value="{{k}}" {% if k == hol %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}<option value="custom" {% if hol == 'custom' %}selected{% endif %}>{{ _('Altro indirizzo .ics') }}</option></select>
 <input id="holu" name="holidays_url" value="{{ site.holidays if hol == 'custom' else '' }}" placeholder="https://…/festivita.ics" {% if hol != 'custom' %}hidden{% endif %}></div></div>
 <div class="wz-act"><button>{{ _('Salva e continua') }}</button>{{ skip() }}</div></form>
@@ -120,7 +120,7 @@
 <label class="f" for="pd">{{ _('Cartella delle foto (vuoto = quella dell\'esempio)') }}</label><input id="pd" name="photos_dest" placeholder="{{ preview.photos|replace('Persona', _('Nome')) }}">
 <label class="f" for="c">{{ _('Chat Telegram per gli avvisi di questa persona (id, facoltativo)') }}</label><input id="c" name="chat_id" inputmode="numeric">
 </div></details>
-<label class="li"><span class="k">{{ _('Crea anche un profilo di accesso per questa persona') }}</span><span class="v"><input class="sw" type="checkbox" name="profile" onchange="document.getElementById('ppw').hidden=!this.checked"></span></label>
+<label class="li"><span class="k">{{ _('Crea anche un profilo di accesso per questa persona') }}</span><span class="v"><input class="sw" type="checkbox" name="profile" data-show-checked="ppw"></span></label>
 <div class="li col" id="ppw" hidden><label class="f" for="pp">{{ _('Password del suo profilo (vede solo i propri dati; il nome del profilo è il nome breve)') }}</label><input id="pp" name="profile_pw" type="password" autocomplete="new-password"></div></div>
 <div class="wz-act"><button>{{ icon('plus', 16) }}{{ _('Crea il container') }}</button>{% if persons %}{{ skip() }}{% endif %}</div></form>
 
@@ -141,7 +141,7 @@
 <p class="mut" style="margin-top:0">{{ _('Apri il terminale di Unraid (in alto a destra) e scrivi il comando qui sotto: chiede password e codice e salva la password nel portachiavi del container.') }}</p>
 <code>docker exec -it {{ pu.container }} accesso-apple</code>
 <p class="mut">{{ _('Con le immagini iclouddr fino alla 0.2.13:') }} <code>docker exec -it {{ pu.container }} su-exec abc icloud --username={{ pu.apple_id }} --session-directory=/config/session_data</code> {{ _('e «y» alla domanda sul portachiavi.') }}</p></div></details>
-<script>(function(){var T={idle:["",{{ _('nessun accesso in corso')|tojson }}],running:["warn",{{ _('collegamento ad Apple…')|tojson }}],code:["warn",{{ _('aspetto il codice')|tojson }}],ok:["ok",{{ _('accesso riuscito')|tojson }}],error:["bad",{{ _('non riuscito: controlla password o codice e riprova')|tojson }}]};
+<script nonce="{{ csp_nonce() }}">(function(){var T={idle:["",{{ _('nessun accesso in corso')|tojson }}],running:["warn",{{ _('collegamento ad Apple…')|tojson }}],code:["warn",{{ _('aspetto il codice')|tojson }}],ok:["ok",{{ _('accesso riuscito')|tojson }}],error:["bad",{{ _('non riuscito: controlla password o codice e riprova')|tojson }}]};
 function poll(){fetch("/setup/apple/status?u={{ pname|urlencode }}",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){var t=T[d.state]||T.idle,e=document.getElementById("ast");e.className="tag "+t[0];e.textContent=t[1];document.getElementById("alog").textContent=(d.lines||[]).join("\n");setTimeout(poll,d.state==="running"||d.state==="code"?3000:10000)}).catch(function(){setTimeout(poll,15000)})}poll()})();</script>
 {% endif %}
 <div class="wz-act">{% if wizard %}<a class="btn small" href="/setup/accounts">{{ _('Continua') }}</a>{% endif %}{{ skip() }}</div>
@@ -203,6 +203,6 @@ function poll(){fetch("/setup/apple/status?u={{ pname|urlencode }}",{credentials
 <form method="post" class="inline"><input type="hidden" name="action" value="another"><button class="small">{{ icon('plus', 14) }}{{ _('Aggiungi un\'altra persona') }}</button></form></div>
 {% endif %}
 
-{% if wizard and step not in ('welcome', 'admin') %}<form method="post" action="/setup/skip" class="note" onsubmit="return confirm('{{ _('Chiude la procedura guidata. Le impostazioni restano in «Il mio profilo» → Amministrazione. Continuare?') }}')"><button class="small" style="background:none;color:var(--mut);padding:0">{{ _('Salta la procedura guidata') }}</button></form>{% endif %}
+{% if wizard and step not in ('welcome', 'admin') %}<form method="post" action="/setup/skip" class="note" data-confirm="{{ _('Chiude la procedura guidata. Le impostazioni restano in «Il mio profilo» → Amministrazione. Continuare?') }}"><button class="small" style="background:none;color:var(--mut);padding:0">{{ _('Salta la procedura guidata') }}</button></form>{% endif %}
 </div>
 {% endblock %}

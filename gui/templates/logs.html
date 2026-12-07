@@ -15,5 +15,5 @@
 <p class="note">{{ _('{a0} righe', a0=rows|length) }}{% if hidden %} · {{ _('{a0} nascoste (file che iCloud elenca ma non lascia scaricare, foto senza versione alternativa)', a0=hidden) }}{% endif %} · {{ _('ora del server {a0}', a0=now) }}</p>
 <pre class="log">{% for lvl, l in rows %}<span class="{{lvl}}">{{l}}</span>
 {% endfor %}</pre>
-<script>window.scrollTo(0, document.body.scrollHeight)</script>
+<script nonce="{{ csp_nonce() }}">window.scrollTo(0, document.body.scrollHeight)</script>
 {% endblock %}

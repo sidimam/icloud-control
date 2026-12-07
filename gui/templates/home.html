@@ -6,7 +6,7 @@
 <div class="mut">{{ _('percepita {a0}°', a0=wx.feels) }} · {{ _('umidità {a0}%', a0=wx.hum) }} · {{ _('vento {a0} km/h', a0=wx.wind) }} · ☀︎ {{ wx.sunrise }}–{{ wx.sunset }}{% if wx.source == 'apple' %} · <a class="mut" href="{{ wx.attribution }}" target="_blank" rel="noopener" title="{{ _('Fonti dei dati meteo') }}"> Meteo</a>{% endif %}</div></div></div>
 <div class="wxdays">{% for d in wx.days %}<div class="wxd"><span class="mut">{{ d.name }}</span><span class="wx-ic2">{{ d.icon }}</span><span><b style="font-weight:600">{{ d.max }}°</b> <span class="mut">{{ d.min }}°</span></span>{% if d.rain %}<span class="mut" title="{{ _('probabilità di pioggia') }}">💧{{ d.rain }}%</span>{% endif %}</div>{% endfor %}</div></section>{% endif %}
 </div>
-<script>(function(){ var lang = {{ cur_lang()|tojson }};
+<script nonce="{{ csp_nonce() }}">(function(){ var lang = {{ cur_lang()|tojson }};
   function t(){ var d = new Date(); document.getElementById("hclock").textContent = d.toLocaleTimeString(lang, {hour: "2-digit", minute: "2-digit"});
     document.getElementById("hdate").textContent = d.toLocaleDateString(lang, {weekday: "long", day: "numeric", month: "long", year: "numeric"}).replace(/^./, function(c){ return c.toUpperCase(); }); }
   t(); setInterval(t, 10000); })();</script>
@@ -44,7 +44,7 @@
 <div class="list wide-scroll"><table class="t"><thead><tr><th>{{ _('Sorgente') }}</th><th>{{ _('Ultimo giro') }}</th><th style="text-align:right">{{ _('Elementi') }}</th><th style="text-align:right">{{ _('Durata') }}</th><th>{{ _('Esito') }}</th></tr></thead><tbody>
 {% for r in runs %}{% set p, k = (r.source.split(':') + [''])[:2] %}<tr><td><a href="{{ kind_tab.get(k, '/search') }}{{ '&' if '?' in kind_tab.get(k, '/search') else '?' }}person={{ p|urlencode }}">{{ p }} · {{ _(kind_names.get(k, k)) }}</a></td><td>{{ fmt_date(r.finished) }}</td><td style="text-align:right">{{ fmt_n(r.count or 0) }}</td><td style="text-align:right">{{ r.seconds }} s</td><td>{% if r.error %}<span class="bad" style="font-size:13px">{{ r.error }}</span>{% else %}<span class="ok">✓</span>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div><p class="note">{% if me_admin or not me %}<a href="/account#amministrazione">{{ _('Reindicizza o vedi i log in Amministrazione') }}</a>{% endif %}</p></details>
-<script>
+<script nonce="{{ csp_nonce() }}">
 // disposizione delle schede persona: orizzontale (affiancate) o verticale; ricordata nel browser
 (function(){ var g = document.querySelectorAll(".ugrid"), v = "h"; try { v = localStorage.getItem("users:layout") || "h"; } catch(e) {}
   function set(x){ g.forEach(function(e){ e.classList.toggle("vert", x === "v"); }); document.querySelectorAll('input[name=ulay]').forEach(function(r){ r.checked = r.value === x; }); }

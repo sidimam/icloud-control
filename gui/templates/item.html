@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block body %}
-<p><a href="javascript:history.back()">← {{ _('Indietro') }}</a></p>
+<p><a href="#" data-back>← {{ _('Indietro') }}</a></p>
 <div class="split" style="grid-template-columns:minmax(0,1fr) minmax(260px,360px)"><div style="min-width:0">
 <div class="uhead" style="padding-left:0"><span class="badge {{ kind_icons[d.kind][1] }}">{{ icon(kind_icons[d.kind][0], 17) }}</span><div><h1 class="title{{ ' shr' if is_shared(d) }}" style="margin:0;font-size:24px">{{ d.title or '—' }}</h1><span class="mut">{{ cloud_icon(d) }} {{ cloud_label(d) }} · {{ _(kind_names[d.kind]) }}{% if is_shared(d) %} · <span class="shr">{{ _('condiviso') }}</span>{% endif %} · {{ d.person }}{% if d.account %} · {{ d.account }}{% endif %}</span></div></div>
 <div class="list" style="margin-bottom:1rem">
@@ -35,5 +35,5 @@
 {% elif d.kind == 'mail' %}<pre class="log" style="font-family:inherit;font-size:14px">{{ body }}</pre>{% endif %}
 </div>
 <aside><details class="grp" data-k="item-info" open style="margin:0"><summary>{{ icon('doc', 15) }}{{ _('Informazioni') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list" id="metabox"></div></details></aside></div>
-{% include "_meta.html" %}<script>renderMeta(document.getElementById("metabox"), {{ d.id }});</script>
+{% include "_meta.html" %}<script nonce="{{ csp_nonce() }}">renderMeta(document.getElementById("metabox"), {{ d.id }});</script>
 {% endblock %}

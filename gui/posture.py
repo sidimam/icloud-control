@@ -47,17 +47,19 @@ def _icloud_control(f):
     out.append(_c(A, "cookie", "Cookie di sessione protetto", OK if good else WARN, 1,
                   "HttpOnly e SameSite=" + str(ck.get("samesite")) if good else "Manca HttpOnly o SameSite."))
     hd = f.get("headers") or {}
-    hdr_ok = bool(hd.get("frame")) and bool(hd.get("nosniff"))
-    out.append(_c(A, "header", "Header di sicurezza (anti-incorniciamento, nosniff)", OK if hdr_ok else WARN, 1,
-                  "Presenti in ogni risposta." if hdr_ok else "Le pagine non dicono al browser di non incorniciarle né di non indovinare il tipo dei file.",
-                  "" if hdr_ok else "Punto dell'audit ancora da fare (CSRF e header): si propone a parte."))
+    hdr_ok = bool(hd.get("frame")) and bool(hd.get("nosniff")) and hd.get("csp", True)
+    out.append(_c(A, "header", "Header di sicurezza (anti-incorniciamento, nosniff, CSP)", OK if hdr_ok else WARN, 1,
+                  ("Presenti in ogni risposta; le pagine eseguono solo gli script di iCloud Control (CSP con nonce)." if hd.get("csp") else "Presenti in ogni risposta.") if hdr_ok else
+                  ("Le pagine non hanno una Content Security Policy che blocchi gli script iniettati." if hd.get("frame") and hd.get("nosniff") else
+                   "Le pagine non dicono al browser di non incorniciarle né di non indovinare il tipo dei file."),
+                  "" if hdr_ok else "Aggiorna iCloud Control (3.53.0: CSP con nonce)."))
     out.append(_c(A, "csrf", "Protezione dalle pagine esterne (CSRF)", OK if f.get("csrf") else WARN, 2,
                   "Ogni modifica deve arrivare da una pagina di iCloud Control (controllo dell'origine), oltre a SameSite=Lax." if f.get("csrf") else
                   "Una pagina esterna aperta da un browser già entrato potrebbe inviare un modulo; SameSite=Lax ne blocca la maggior parte.",
                   "" if f.get("csrf") else "Punto dell'audit ancora da fare (CSRF e header): si propone a parte."))
     out.append(_c(A, "server", "Server web di produzione", WARN if f.get("dev_server") else OK, 1,
-                  "Gira con il server di sviluppo di Flask, adatto a pochi utenti ma senza limiti di risorse." if f.get("dev_server") else "Server di produzione.",
-                  "Punto A3 dell'audit (gunicorn): si propone a parte." if f.get("dev_server") else ""))
+                  "Gira con il server di sviluppo di Flask, adatto a pochi utenti ma senza limiti di risorse." if f.get("dev_server") else "Server di produzione (gunicorn, un processo con più thread).",
+                  "Aggiorna iCloud Control (3.53.0: gunicorn)." if f.get("dev_server") else ""))
     root, sock = f.get("root"), f.get("docker_sock")
     # 3.52.0: punto 5 dell'audit (alta, aperto nella verifica del 7/12) → rischio, con i mount in scrittura e il limite di memoria
     sf = f.get("self") or {}

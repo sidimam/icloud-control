@@ -5,6 +5,23 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.53.0: gunicorn, Content Security Policy con nonce, IP del client solo dai proxy di casa, cookie Secure in HTTPS**
+  (passo 1 del piano RepoCasa `docs/sicurezza/sessioni/icloud-control-socket-root.md`; Simone: «procedi con tutto»).
+  Server: `gunicorn -c gui/gunicorn.conf.py app:app` (pacchetto `py3-gunicorn` di Alpine, un processo `gthread` con 32 thread:
+  cache e stato restano in un solo processo); i 10 lavori in background stanno in `start_background()`, avviata una volta
+  dall'hook `post_worker_init` (con `python3 app.py` dal blocco `__main__`); `GUI_DEV_SERVER=1` torna al server di Flask.
+  CSP sulle pagine HTML: `script-src 'self' 'nonce-…'` (più MapKit JS di Apple), niente `unsafe-inline` per gli script,
+  `object-src 'none'`, `base-uri 'self'`, `report-uri /csp-report` (le violazioni finiscono nel log come «csp: bloccato …»).
+  I 36 handler negli attributi (onsubmit/onclick confirm, onchange submit, onerror delle miniature, oninput) sono diventati
+  attributi `data-*` gestiti da `static/ui.js`; nonce su tutti gli `<script>` dei template. `_ip()` crede a CF-Connecting-IP
+  solo da `TRUSTED_PROXIES` (predefinito 172.16.0.0/12 e 127.0.0.1: cloudflared è un container); il login conta i tentativi
+  falliti anche per nome utente (10 in 10 minuti da qualunque indirizzo). Cookie di sessione, tema e lingua `Secure` quando la
+  richiesta arriva in HTTPS (gunicorn crede a X-Forwarded-Proto solo dai proxy di casa). Livello di sicurezza: «header»
+  controlla anche la CSP. File: `Dockerfile`, `entrypoint.sh`, `gui/gunicorn.conf.py` (nuovo), `gui/static/ui.js` (nuovo),
+  `gui/app.py`, `gui/devices.py`, `gui/posture.py`, 20 template, `tests/test_csp.py` (nuovo). Prove: 144 nell'immagine, fallite
+  solo le 8 di sempre; anteprima sotto gunicorn con dati sintetici (Docker sul Mac): 23 pagine senza violazioni della CSP né
+  errori 500, FullCalendar e Leaflet caricati, conferme, invio automatico, mostra/nascondi, ripiego delle miniature e cambio di
+  tipo dell'account provati nel browser; uno script e un onerror iniettati apposta vengono bloccati e segnalati nel log.
 - **3.52.0 (in produzione dalle 09:35, tag v3.52.0, insieme a iclouddr 0.4.4): i punti 4, 5 e 7 della verifica del 7/12 nel livello di sicurezza, e il punto 4 corretto** (Simone dalla sessione
   Smart Home: «implementare security posture in icloud control + iclouddr»). Punto 4: i permessi di un profilo «Utente»
   seguono l'etichetta della sua persona, e prima poteva rinominarla come un'altra e vederne posta, file e foto. Ora

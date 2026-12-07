@@ -1052,7 +1052,7 @@ def ping():
 
 @api.post("/v1/enroll")
 def enroll():
-    ip = request.headers.get("CF-Connecting-IP") or request.remote_addr
+    ip = A._ip()   # 3.53.0: CF-Connecting-IP solo dai proxy di casa
     now = time.time()
     f = _fails[ip] = [t for t in _fails.get(ip, []) if now - t < 600]
     if len(f) >= 10:

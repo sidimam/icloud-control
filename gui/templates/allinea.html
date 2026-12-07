@@ -105,7 +105,7 @@
 <div class="row" style="justify-content:space-between;align-items:center;gap:.6rem"><h2 id="al-mt" style="margin:0;font-size:19px"></h2><button class="tint small" id="al-mx" aria-label="{{ _('Chiudi') }}">✕</button></div>
 <div id="al-mb" style="margin-top:.8rem"></div></div></div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function(){
 var T = {{ T|tojson }}, SC = {{ scopes|tojson }}, DAYS = {{ settings.retention_days|tojson }}, ADMIN = {{ is_admin|tojson }};
 var ICON = {

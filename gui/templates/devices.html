@@ -13,7 +13,7 @@
 <details class="grp" data-k="dev-list" open><summary>{{ icon('phone', 15) }}{{ _('Dispositivi collegati') }} <span class="tag">{{ devs|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
 {% for d in devs %}<div class="li"><span class="k" style="flex:1;min-width:0"><b>{{ d.name or d.id }}</b>{% if admin %} · {{ d.profile }}{% endif %}
 <br><span class="mut">{{ d.model }} · {{ d.system }} · app {{ d.app_version }} · {{ _('collegato il') }} {{ fmt(d.created) }} · {{ _('ultimo contatto') }} {{ fmt(d.last_seen) }}{% if d.push %} · {{ _('notifiche') }} {{ d.push_env }}{% else %} · {{ _('notifiche spente') }}{% endif %}</span></span>
-<form method="post" class="inline" onsubmit="return confirm({{ _('Scollegare questo dispositivo? Dovrà essere collegato di nuovo.')|tojson }})"><input type="hidden" name="act" value="revoke"><input type="hidden" name="id" value="{{ d.id }}"><button class="small">{{ icon('trash', 14) }}{{ _('Scollega') }}</button></form></div>
+<form method="post" class="inline" data-confirm="{{ _('Scollegare questo dispositivo? Dovrà essere collegato di nuovo.') }}"><input type="hidden" name="act" value="revoke"><input type="hidden" name="id" value="{{ d.id }}"><button class="small">{{ icon('trash', 14) }}{{ _('Scollega') }}</button></form></div>
 {% else %}<div class="li"><span class="mut">{{ _('Nessun iPhone collegato.') }}</span></div>{% endfor %}</div></details>
 
 <details class="grp" data-k="dev-shortcuts" open><summary>{{ icon('bolt', 15) }}{{ _('Comandi Rapidi e Siri') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">

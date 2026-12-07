@@ -2,7 +2,7 @@
 <h2 class="title" id="amministrazione" style="font-size:22px;margin-top:1.6rem">{{ _('Amministrazione') }}</h2>
 <details class="grp" data-k="adm-svc" open><summary>{{ icon('globe', 15) }}{{ _('Stato dei servizi') }} <span id="svc-sum" style="text-transform:none"></span>{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div id="svc-box"><div class="list"><div class="li"><span class="mut">{{ _('Leggo lo stato di Apple, Google e Microsoft…') }}</span></div></div></div></details>
-<script>(function(){   // 3.28.0: lo stato arriva dopo la pagina, così le fonti esterne non la rallentano
+<script nonce="{{ csp_nonce() }}">(function(){   // 3.28.0: lo stato arriva dopo la pagina, così le fonti esterne non la rallentano
   var box = document.getElementById("svc-box"), sum = document.getElementById("svc-sum");
   var TAG = {ok: ["ok", {{ _('tutto regolare')|tojson }}], info: ["warn", {{ _('avvisi')|tojson }}], maint: ["warn", {{ _('manutenzione')|tojson }}], issue: ["warn", {{ _('problemi')|tojson }}], outage: ["bad", {{ _('interruzione')|tojson }}], unknown: ["", {{ _('non raggiungibile')|tojson }}]};
   function load(refresh){
@@ -35,7 +35,7 @@
 <form method="post" action="/admin/profile/{{ r.name }}/password"><label class="f" for="pw-{{ r.name }}">{% if r.p.pw %}{{ _('Reimposta la password') }}{% else %}{{ _('Imposta la password') }}{% endif %}</label><div class="row"><input id="pw-{{ r.name }}" name="new" type="password" autocomplete="new-password" minlength="8" required style="flex:1;width:auto"><button class="small">{{ _('Salva') }}</button></div></form>
 <form method="post" action="/admin/profile/{{ r.name }}/telegram"><label class="f" for="tg-{{ r.name }}">{{ _('Chat Telegram privata per il recupero') }}</label><div class="row"><input id="tg-{{ r.name }}" name="chat" value="{{ r.p.telegram or '' }}" inputmode="numeric" placeholder="{{ _('vuoto = nessuna') }}" style="flex:1;width:auto"><button class="tint small">{{ _('Salva') }}</button></div></form>
 <div class="row">{% if r.p.totp_on %}<form class="inline" method="post" action="/admin/profile/{{ r.name }}/totp_off"><button class="tint small">{{ _('Disattiva il 2FA') }}</button></form>{% endif %}
-{% if r.deletable %}<form class="inline" method="post" action="/admin/profile/{{ r.name }}/delete" onsubmit="return confirm('{{ _('Eliminare il profilo?') }}')"><button class="red small">{{ icon('trash', 15) }}{{ _('Elimina profilo') }}</button></form>{% endif %}</div></div></details>
+{% if r.deletable %}<form class="inline" method="post" action="/admin/profile/{{ r.name }}/delete" data-confirm="{{ _('Eliminare il profilo?') }}"><button class="red small">{{ icon('trash', 15) }}{{ _('Elimina profilo') }}</button></form>{% endif %}</div></div></details>
 {% endfor %}
 <details class="li col" style="display:block"><summary style="list-style:none;display:flex;align-items:center;gap:.7rem;cursor:pointer"><span class="badge b-green">{{ icon('plus', 17) }}</span><span class="k">{{ _('Nuovo profilo') }}</span><span class="v">{{ icon('chevron', 15, 'ic chev') }}</span></summary>
 <form method="post" action="/admin/profile/new" style="padding:.6rem 0;display:grid;gap:.5rem"><label class="f" for="np">{{ _('Nome (es. il nome breve del container iclouddr)') }}</label><input id="np" name="name" autocapitalize="none" required>
@@ -96,7 +96,7 @@
 <label><span class="f">{{ _('Indirizzo di Immich') }}</span><input name="url" value="{{ immich.url }}"></label>
 <div class="row"><button class="small">{{ _('Salva e prova') }}</button><a class="btn tint" href="/users" style="font-size:13px;padding:.32rem .65rem">{{ _('Vai a Utenti') }}</a></div></form></details>
 <details class="grp" data-k="adm-logs"><summary>{{ icon('list', 15) }}{{ _('Log') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
-<form id="logf" class="list" onsubmit="loadLogs();return false" style="padding:12px 16px;display:grid;gap:.6rem">
+<form id="logf" class="list" style="padding:12px 16px;display:grid;gap:.6rem">
 <div class="row" style="flex-wrap:nowrap"><input name="q" placeholder="{{ _('Cerca nei log (testo, es. ERROR, iclouddr, mbsync)…') }}" aria-label="{{ _('Cerca nei log') }}" style="flex:1"><button>{{ icon('search', 15) }}{{ _('Cerca') }}</button></div>
 <div class="fgrid">
 <label><span class="f">{{ _('Sorgente') }}</span><select name="src">{% for k, l in log_srcs %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
@@ -109,8 +109,9 @@
 <div class="row"><label class="row"><input type="checkbox" name="regex" value="1"> <span class="mut">{{ _('espressione regolare') }}</span></label><label class="row"><input type="checkbox" name="noise" value="1"> <span class="mut">{{ _('mostra anche gli errori innocui ripetuti') }}</span></label><label class="row"><input type="checkbox" id="logauto"> <span class="mut">{{ _('aggiorna ogni 15 s') }}</span></label></div>
 <p class="mut" id="logstat" aria-live="polite"></p></form>
 <pre class="log" id="logout" style="max-height:70vh;overflow:auto;margin-top:.6rem" hidden></pre></details>
-<script>
+<script nonce="{{ csp_nonce() }}">
 function esc(s){return s.replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+document.getElementById("logf").addEventListener("submit",function(e){e.preventDefault();loadLogs()});
 function loadLogs(){
   var f=document.getElementById("logf"), p=new URLSearchParams(new FormData(f)), st=document.getElementById("logstat"), o=document.getElementById("logout");
   st.textContent={{ _('Carico…')|tojson }};

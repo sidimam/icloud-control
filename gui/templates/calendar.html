@@ -24,8 +24,8 @@
 </div>
 <style>.mkcall{font:inherit;font-size:.9em;line-height:1.35;max-width:240px;padding:2px 4px}.mkcall a{color:var(--acc)}
 .fc{--fc-border-color:var(--sep);--fc-page-bg-color:var(--card);--fc-neutral-bg-color:var(--fill);--fc-today-bg-color:var(--acc-t);--fc-button-bg-color:var(--fill);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--acc-t);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;font-size:14px}.fc .fc-button{border-radius:8px;text-transform:capitalize;font-weight:500}.fc .fc-toolbar-title{font-size:20px;font-weight:600}.fc a{color:inherit}.leaflet-container{background:var(--fill)}</style>
-<script src="/static/vendor/fullcalendar.js"></script><script src="/static/vendor/fullcalendar-it.js"></script><script src="/static/vendor/luxon.js"></script><script src="/static/vendor/fullcalendar-luxon.js"></script><script src="/static/vendor/leaflet.js"></script>
-<script>
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-it.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/luxon.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-luxon.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/leaflet.js"></script>
+<script nonce="{{ csp_nonce() }}">
 (function(){
   var person = {{ person|tojson }}, lang = {{ cur_lang()|tojson }}, geocodeOn = {{ geocode|tojson }};
   var hidden = new Set(); try { hidden = new Set(JSON.parse(localStorage.getItem("cal:hidden") || "[]")); } catch(e) {}

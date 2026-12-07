@@ -141,7 +141,7 @@ main{max-width:1680px}
  "m_newdir": _('Nuova cartella'), "m_copyo": _('Copia nell\'altro pannello'), "m_moveo": _('Sposta nell\'altro pannello'), "m_selall": _('Seleziona tutto'),
  "icons": _('Icone'), "content": _('Contenuto'), "list": _('Elenco'), "trash_note": _('Gli elementi eliminati restano 30 giorni nel cestino del NAS (/documents/.cestino-dashboard) e si recuperano con «Annulla».')
 } %}
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function(){
 "use strict";
 var S = {{ S|tojson }}, ROOTS = {{ roots|tojson }}, START = {{ start|tojson }}, START_PATH = {{ (start_path or "")|tojson }}, LANG = {{ cur_lang()|tojson }};
@@ -253,7 +253,7 @@ function render(p){
       '<span class="mut c-add">' + esc(fdate(e.added)) + '</span><span class="mut c-acc">' + esc(fdate(e.atime)) + '</span><span class="mut c-kind">' + esc(e.dir ? S.folder : (e.ext || "").toUpperCase()) + '</span></div>'; }).join("");
   else h = '<div class="tiles2">' + p.shown.map(function(e, i){ var s = p.sel[e.name];
     return '<div class="tl' + (s ? " sel" : "") + (p.focus === e.name ? " foc" : "") + (cutset[e.name] ? " cut" : "") + '" data-i="' + i + '" draggable="true"><input type="checkbox" tabindex="-1"' + (s ? " checked" : "") + ' aria-label="' + esc(e.name) + '">' +
-      '<span class="th">' + (thumbable(e) ? '<img loading="lazy" alt="" src="/fm/thumb?' + q({root:p.root, path:join(p.path, e.name)}) + '" onerror="this.outerHTML=\'' + ficon(e).replace(/'/g, "\\'").replace(/"/g, "&quot;") + '\'">' : ficon(e)) + '</span>' +
+      '<span class="th">' + (thumbable(e) ? '<img loading="lazy" alt="" src="/fm/thumb?' + q({root:p.root, path:join(p.path, e.name)}) + '" data-fb-html="' + ficon(e).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '">' : ficon(e)) + '</span>' +
       '<span class="nm" title="' + esc(e.name) + '">' + esc(e.name) + " " + cloudIcon(e) + '</span></div>'; }).join("") + '</div>';
   p.list.innerHTML = h;
   var all = el.querySelector(".cols .all"), ns = Object.keys(p.sel).length; all.checked = ns > 0 && ns === p.shown.length; all.indeterminate = ns > 0 && ns < p.shown.length;
@@ -320,7 +320,7 @@ function preview(){
   var rel = join(p.path, e.name), key = p.root + "|" + rel + "|" + e.mtime; if (key === pvKey) return; pvKey = key;
   var src = "/fm/raw?" + q({root:p.root, path:rel}), pv = "";
   if (e.dir) pv = '<span class="fi d" style="width:72px;height:72px;border-radius:16px">' + FOLDER_SVG.replace('<svg', '<svg style="width:44px;height:44px"') + '</span>';
-  else if (IMG[e.ext]) pv = '<img alt="" src="/fm/thumb?' + q({root:p.root, path:rel, s:"big"}) + '" onerror="this.src=\'' + (WEBIMG[e.ext] ? src : '') + '\'">';
+  else if (IMG[e.ext]) pv = '<img alt="" src="/fm/thumb?' + q({root:p.root, path:rel, s:"big"}) + '" data-fb-src="' + (WEBIMG[e.ext] ? String(src).replace(/&/g, "&amp;").replace(/"/g, "&quot;") : '') + '">';
   else if (VID[e.ext]) pv = '<video controls preload="metadata" src="' + esc(src) + '"></video>';
   else if (AUD[e.ext]) pv = '<audio controls preload="metadata" src="' + esc(src) + '" style="width:100%;margin:2rem .5rem"></audio>';
   else if (e.ext === "pdf") pv = '<iframe title="PDF" src="' + esc(src) + '"></iframe>';
