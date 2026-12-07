@@ -5,7 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
-- **3.52.0: i punti 4, 5 e 7 della verifica del 7/12 nel livello di sicurezza, e il punto 4 corretto** (Simone dalla sessione
+- **3.52.0 (in produzione dalle 09:35, tag v3.52.0, insieme a iclouddr 0.4.4): i punti 4, 5 e 7 della verifica del 7/12 nel livello di sicurezza, e il punto 4 corretto** (Simone dalla sessione
   Smart Home: «implementare security posture in icloud control + iclouddr»). Punto 4: i permessi di un profilo «Utente»
   seguono l'etichetta della sua persona, e prima poteva rinominarla come un'altra e vederne posta, file e foto. Ora
   `_new_label()` in `u_settings` lascia cambiare l'etichetta solo a un amministratore e rifiuta un nome già usato da un'altra

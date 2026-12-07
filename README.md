@@ -300,9 +300,13 @@ controllo con una (i) che spiega il dettaglio e cosa fare.
 I controlli leggono lo stato vero a ogni apertura (`gui/posture.py`, fatti in `posture_facts()`):
 - **accessi:** profili con password o Pocket ID, secondo fattore degli amministratori, solo passkey da fuori;
 - **iCloud Control:** niente comandi in una shell; cookie, header di sicurezza e CSRF; server di produzione; root con il
-  socket Docker; permessi dei segreti OAuth e scadenza del segreto Microsoft;
+  socket Docker (dalla 3.52 è un **rischio**, con le cartelle in scrittura e il limite di memoria letti dal `docker inspect`
+  del container stesso: si chiude solo con un proxy del socket, da decidere); ogni profilo vede solo la propria persona
+  (dalla 3.52: il nome di una persona lo cambia solo un amministratore e due persone non possono averlo uguale, perché i
+  permessi di un profilo «Utente» seguono quel nome); permessi dei segreti OAuth e scadenza del segreto Microsoft;
 - **iclouddr:** porte pubblicate, versione dell'immagine, permessi di `pim-accounts.json`, account Gmail/Outlook con
-  password per app;
+  password per app, nomi di file che restano nella cartella (dalla 3.52: serve iclouddr 0.4.4, che non lascia uscire un
+  nome come `..%2F..%2Fx` dalla cartella della persona);
 - **app iPhone:** dispositivi non visti da 60 giorni, conferma del collegamento, chiave APNs.
 
 Lo stesso JSON è in `/admin/sicurezza.json` e, per l'app iPhone, in `/api/bridge/v1/sicurezza` (solo amministratori).
@@ -311,6 +315,8 @@ Riepilogo per Homepage (dalla 3.51): `GET /api/sicurezza/riepilogo` con `Authori
 con i numeri (`app, versione, punteggio, livello, ok, attenzione, problemi, quando`). `POSTURE_TOKEN` arriva dal template con
 `--env-file=/boot/config/secrets/posture-icloudcontrol.env`; vuoto → 404, sbagliato → 401 (conta come tentativo fallito del
 login). Il token apre solo questo endpoint. Contratto comune alle app di casa: RepoCasa `docs/sicurezza/riepilogo-homepage.md`.
+Con `?ambito=iclouddr` (dalla 3.52) dà lo stesso contratto per i soli controlli dei container iclouddr (`app` = «iclouddr»,
+`versione` = la più vecchia fra i container), per una carta a parte in Homepage; un altro ambito → 404.
 
 ### Confronto con iCloud, cestino e ripristino (dalla 3.42)
 
