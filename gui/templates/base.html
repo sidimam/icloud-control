@@ -19,6 +19,13 @@ nav.tabs a,nav.tabs button{display:inline-flex;align-items:center;gap:.35rem;pad
 nav.tabs a:hover,nav.tabs button:hover{background:var(--fill)}
 nav.tabs a.on{background:var(--acc-t);color:var(--acc);font-weight:600}
 nav.tabs .who{color:var(--mut);font-size:13px;padding:0 .3rem}
+/* 3.50.0: campanella dello stato di salute (verde, gialla, rossa) */
+nav.tabs a.bell{position:relative}
+nav.tabs a.bell.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+nav.tabs a.bell.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 18%,transparent)}
+nav.tabs a.bell.error{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+nav.tabs a.bell.on{font-weight:600;box-shadow:inset 0 0 0 1.5px currentColor}
+nav.tabs a.bell .bn{font-size:12px;font-weight:600;min-width:1.2em;text-align:center}
 main{max-width:1180px;margin:auto;padding:1rem max(16px,env(safe-area-inset-left)) 3rem}
 h1.title{font-size:28px;font-weight:700;margin:.6rem 0 1rem;letter-spacing:-.01em}
 .mut{color:var(--mut);font-size:13px}
@@ -187,7 +194,7 @@ table.t td a{color:var(--acc)}
 <a href="#" data-cleanup="trash" title="{{ _('Cestino') }}" aria-label="{{ _('Cestino') }}">{{ icon('trash') }}</a>
 {% if me_admin or not me %}<a href="/new" class="{{ 'on' if request.endpoint == 'new' }}">{{ icon('plus') }}{{ _('Nuovo utente') }}</a>{% endif %}
 <a href="/account" class="{{ 'on' if request.endpoint in ('account', 'admin') }}">{{ icon('gear' if (me_admin or not me) else 'person') }}{{ _('Profilo e amministrazione') if (me_admin or not me) else _('Il mio profilo') }}</a>
-{% if me %}<span class="who">{{ me }}</span><form class="inline" method="post" action="/logout"><button type="submit" title="{{ _('Esci') }}">{{ icon('logout') }}{{ _('Esci') }}</button></form>{% endif %}
+{% if me %}{% set b = bell() %}{% if b %}<a href="/avvisi" class="bell {{ b.level }}{{ ' on' if request.endpoint == 'alerts_page' }}" title="{{ _('Avvisi: tutto in ordine') if b.level == 'ok' else _('Avvisi: {a0} da vedere', a0=b.n) }}" aria-label="{{ _('Avvisi: tutto in ordine') if b.level == 'ok' else _('Avvisi: {a0} da vedere', a0=b.n) }}">{{ icon('bell') }}{% if b.n %}<span class="bn">{{ b.n }}</span>{% endif %}</a>{% endif %}<span class="who">{{ me }}</span><form class="inline" method="post" action="/logout"><button type="submit" title="{{ _('Esci') }}">{{ icon('logout') }}{{ _('Esci') }}</button></form>{% endif %}
 {% endif %}</nav></div></header>
 {% set side_on = request.endpoint in SIDE_ENDPOINTS %}<div class="shell{{ ' with-side' if side_on }}">{% if side_on %}{% include "_sidebar.html" %}{% endif %}
 <main>

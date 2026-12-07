@@ -4,6 +4,30 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-07
+- **3.50.0: campanella dello stato di salute e avvisi con presa visione** (Simone: «fai in modo che ci sia in alto vicino
+  all'icona "Esci" lo stato di salute icona a forma di campanella: verde se tutto ok, giallo se ci sono dei warning, rosso per
+  problemi seri. e dammi modo di gestire gli alerts facendo acknoledge degli stessi»). Accanto a «Esci» una campanella verde,
+  gialla o rossa con il numero degli avvisi aperti; porta alla pagina `/avvisi`. Ogni avviso ha «Presa visione» (e «Presa
+  visione di tutti»); chi l'ha presa e quando resta in fondo, sotto «Presi visione», con «Riapri». Un avviso preso in visione
+  torna aperto da solo se cambia (un file in più, un errore diverso, da giallo a rosso); la presa visione di un avviso sparito
+  si cancella dopo un giorno. Avvisi raccolti al massimo una volta al minuto da ciò che iCloud Control già legge: container
+  mancante o fermo (rosso), controllo di salute Docker fallito (giallo), sessione Apple a 3 giorni (giallo) o scaduta (rosso),
+  note e promemoria non aggiornati (rosso), account da ricollegare (rosso), servizio di un account che non si sincronizza
+  (rosso), file di Google Drive troppo grandi da esportare (giallo, con nome, percorso nel Drive, data di creazione, dimensione,
+  link a Google e data di modifica dietro la (i)), segreto Microsoft a 30 giorni (giallo) o scaduto (rosso). L'errore
+  «too large to be exported» di iclouddr ≤ 0.4.2 diventa già giallo; i dettagli dei file arrivano con iclouddr 0.4.3. I testi
+  si traducono quando si mostrano (lingua di chi guarda). Gli amministratori vedono tutto, gli altri profili solo la propria
+  persona. Bollino giallo «avviso» anche sulla scheda dell'account e nel riepilogo della persona. Immagine attesa iclouddr
+  0.4.3. File: `gui/alerts.py` (nuovo: impronta, presa visione, colore), `gui/app.py` (`collect_alerts`, `/avvisi`,
+  `/avvisi/presa-visione`, `/avvisi/riapri`, `bell` nel contesto, campo `warn` degli account), `gui/templates/alerts.html`
+  (nuovo), `base.html` (campanella), `_person_manage.html`, `_user_card.html`, `gui/ui.py` (icona `external`),
+  `gui/i18n_en.py`, `tests/test_avvisi.py` (nuovo). Prove: 128 nell'immagine, le 3 nuove OK (colore e presa visione, scadenza
+  dopo un giorno, raccolta da un `pim-status.json` sintetico, pagina, presa visione e riapertura con il client di prova); restano
+  gli 8 errori di `test_parsers`/`test_sync` già presenti sulla 3.49.0. Anteprima nel browser integrato con dati sintetici
+  (rosso → giallo → verde con le prese visione, italiano e inglese, telefono in tema scuro con la tabella a schede).
+  Commit locale, non ancora pubblicato.
+
 ## 2026-12-06
 - **3.49.0: si può eliminare il profilo `admin`** (Simone: «admin lo devo eliminare da icloud control … ti sei dimenticato di
   mettere l'opzione per eliminare gli utenti»). Il pulsante «Elimina profilo» c'era per tutti tranne `admin`, che il codice

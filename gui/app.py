@@ -389,7 +389,7 @@ def _icloud_of(profile):
 @app.context_processor
 def page_ctx():
     from urllib.parse import urlencode
-    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai"}
+    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state}
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
@@ -814,6 +814,7 @@ def drive_view(name, u):
                                                         "drive", "onenote", "caldav", "carddav")},
                               "has_pw": bool(a.get("password")), "type_name": ACC_TYPES.get(a.get("type"), a.get("type")), "oauth": _oauth_view(a, stt),
                               "folder": acc_folder(a), "dir": (person + "/" + acc_folder(a)) if person else stt.get("dir", ""), "st": stt, "error": stt.get("error"), "relinked": relinked,
+                              "warn": ((stt.get("drive") or {}).get("troppo_grandi") or len((stt.get("drive") or {}).get("avvisi") or [])) if a.get("drive") else 0,   # 3.50.0
                               "running": (ago(datetime.datetime.fromtimestamp(stt["running"]["since"])) if stt.get("running") else "")})
     def svc_err(a, key):
         """Errore del solo servizio key (mail/calendar/contacts) con iclouddr ≥ 0.2.13, altrimenti quello dell'account."""
@@ -861,12 +862,12 @@ def drive_view(name, u):
             on = bool(a.get(flag) or (key == "calendar" and a.get("ics"))); r = a["st"].get(key) or {}
             se = svc_err(a, key) if on else ""
             info = (_("prima copia in corso da {a0}", a0=a["running"].replace(_("fa"), "").strip()) if a.get("running") and not r else
-                    se if se and not r else (unit(r) + (" · " + _("ultimo giro non riuscito: {a0}", a0=se) if se else "")) if r else _("in attesa del primo giro") if on else _("non attivo"))
+                    se if se and not r else (unit(r) + (" · " + _("ultimo giro non riuscito: {a0}", a0=se) if se else "") + (" · " + _("{a0} troppo grandi, vedi Avvisi", a0=r.get("troppo_grandi") or len(r["avvisi"])) if key == "drive" and r.get("avvisi") and not se else "")) if r else _("in attesa del primo giro") if on else _("non attivo"))
             rows.append({"name": name_, "icon": icon_, "badge": badge, "on": on, "paths": [a["dir"] + "/" + sub] if a.get("dir") and on else [],
                          "last": _("ultimo giro {a0}", a0=ago(datetime.datetime.fromtimestamp(r["when"]))) if r.get("when") else "", "info": info,
                          "freq": every(env_of(info_ct).get(*{"mail": ("PIM_MAIL_INTERVAL", "900"), "contacts": ("PIM_CONTACTS_INTERVAL", "86400"), "drive": ("PIM_DRIVE_INTERVAL", "3600"), "onenote": ("PIM_DRIVE_INTERVAL", "3600")}.get(key, ("PIM_DAV_INTERVAL", "3600")))) if on else "",
                          "href": go({"mail": "/mail", "calendar": "/calendar", "contacts": "/contacts", "drive": "/files", "onenote": "/files"}[key], a.get("folder")),
-                         "err": bool(se)})
+                         "err": bool(se), "warn": bool(key == "drive" and on and r.get("avvisi") and not se)})
         return rows
     info_ct = info; groups = []
     icl = [a for a in v["accounts"] if a.get("type") == "icloud"]
@@ -968,7 +969,7 @@ def u_logs_txt(name):
 # Il file /config/pim-accounts.json del container iclouddr (600, utente abc 99:100) contiene anche le password per app:
 # la GUI non le mostra mai, le sostituisce solo se ne viene scritta una nuova.
 ACC_TYPES = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook", "other": "Altro (IMAP)"}
-ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.2"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
+ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.3"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
 ACC_FOLDERS = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook"}   # cartella fissa per servizio (3.8.3)
 def acc_folder(a): return a.get("folder") or ACC_FOLDERS.get(a.get("type")) or a.get("label") or "Account"
 def _acc_path(u):
@@ -1179,6 +1180,121 @@ def oauth_loop():
         try: oauth_check()
         except Exception as e: print(f"avvisi OAuth: {e}", flush=True)
         time.sleep(900)
+# ---- 3.50.0: avvisi e stato di salute. Campanella accanto a «Esci» (verde, gialla, rossa) e pagina /avvisi con la presa visione.
+# Si raccolgono da ciò che iCloud Control legge già (docker inspect, sessione Apple, pim-status.json di iclouddr, segreto
+# Microsoft), al massimo una volta al minuto; presa visione e colore in alerts.py.
+import alerts as AV
+ALERTS_ACK = os.path.join(APP_DIR, "state", "alerts-ack.json")
+_ALERTS = {"t": 0, "v": []}
+SVC_LABEL = {"mail": "posta", "calendar": "calendario", "contacts": "contatti", "drive": "Drive", "onenote": "OneNote", "account": "account"}
+TOO_LARGE = "too large to be exported"
+def _m(msg, **kw):
+    """Testo da tradurre quando si mostra (nella lingua di chi guarda): {"m": testo italiano, "a": parametri}."""
+    return {"m": msg, "a": kw}
+def tr(x):
+    if isinstance(x, dict) and "m" in x: return _(x["m"], **{k: tr(v) for k, v in (x.get("a") or {}).items()})
+    return x if isinstance(x, str) else ""
+app.jinja_env.globals["tr"] = tr
+def _clean_err(e):
+    return re.sub(r"^\w+Error: ", "", e or "").strip()[:400]
+def collect_alerts(fresh=False):
+    if not fresh and time.time() - _ALERTS["t"] < 60: return _ALERTS["v"]
+    out = []; c = cfg(); ms_used = False
+    for name, u in c.get("users", {}).items():
+        person = u.get("label", name); cont = u.get("container", ""); href = f"/account#acc-{name}"
+        base = {"person": person, "user": name, "href": href}
+        info = inspect(cont) if cont else None
+        if not info:
+            out.append({**base, "id": f"{name}/container", "level": "error", "title": _m("Container {a0} non trovato", a0=cont or "—"),
+                        "text": _m("Niente si scarica per {a0} finché il container non c'è: ricrealo da Il mio profilo › Amministrazione.", a0=person)}); continue
+        if not info["State"].get("Running"):
+            out.append({**base, "id": f"{name}/fermo", "level": "error", "title": _m("Container {a0} fermo", a0=cont),
+                        "text": _m("Niente si scarica per {a0} finché il container è fermo: avvialo da Unraid o dalla scheda della persona.", a0=person)}); continue
+        if info["State"].get("Health", {}).get("Status") == "unhealthy":
+            out.append({**base, "id": f"{name}/salute", "level": "warn", "title": _m("Container {a0} non in salute", a0=cont),
+                        "text": _m("Il controllo di salute di Docker non riesce: guarda i log della persona.")})
+        if utype(u) != "iclouddrive": continue
+        local = host_to_local(mounts(info).get("/config", ""))
+        days = drive_days(local)
+        if days != "" and int(days) <= 3:
+            out.append({**base, "id": f"{name}/sessione", "level": "error" if int(days) <= 0 else "warn",
+                        "title": _m("Sessione Apple di {a0} scaduta", a0=person) if int(days) <= 0 else _m("Sessione Apple di {a0} in scadenza", a0=person),
+                        "text": _m("Rinnovala con «Rinnova accesso Apple» nella scheda della persona: il codice arriva sui suoi dispositivi Apple."),
+                        "note": _m("mancano {a0} giorni", a0=max(int(days), 0))})
+        try: ps = json.load(open(os.path.join(local, "pim-status.json")))
+        except (OSError, ValueError): ps = {}
+        if ps and ps.get("ok") is False and ps.get("error"):
+            out.append({**base, "id": f"{name}/pim", "level": "error", "title": _m("Note e promemoria di {a0} non aggiornati", a0=person), "text": _m("{a0}", a0=_clean_err(ps["error"]))})
+        for a in acc_load(u):
+            stt, relinked = OL.fresh_status(a, (ps.get("accounts") or {}).get(a["id"]) or {})
+            if (a.get("oauth") or {}).get("provider") == "microsoft": ms_used = True
+            if relinked: continue
+            lab = a.get("label") or a.get("email") or a["id"]; key = f"{name}/{a['id']}"
+            if a.get("auth") == "oauth" and (stt.get("oauth") or {}).get("ricollega"):
+                out.append({**base, "id": key + "/ricollega", "level": "error", "title": _m("{a0} di {a1} va ricollegato", a0=lab, a1=person),
+                            "text": _m("L'accesso è scaduto o è stato revocato: Il mio profilo › Account collegati › «Collega».")})
+            errs = stt.get("errors") if isinstance(stt.get("errors"), dict) else ({"account": stt["error"]} if stt.get("error") else {})
+            for k, e in errs.items():
+                big = TOO_LARGE in (e or "").lower()   # iclouddr ≤ 0.4.2: il limite di Google arrivava come errore, senza i dettagli
+                out.append({**base, "id": f"{key}/{k}/" + ("troppo-grandi" if big else "errore"), "level": "warn" if big else "error",
+                            "title": (_m("{a0} di {a1}: file troppo grandi da scaricare", a0=lab, a1=person) if big else
+                                      _m("{a0} di {a1}: {a2} non si sincronizza", a0=lab, a1=person, a2=_m(SVC_LABEL.get(k, k)))),
+                            "text": _m("{a0}{a1}", a0=_clean_err(e), a1=_m(" I dettagli dei file arrivano con iclouddr 0.4.3.") if big else "")})
+            r = stt.get("drive") or {}
+            if a.get("drive") and r.get("avvisi") and "drive" not in errs:
+                n = r.get("troppo_grandi") or len(r["avvisi"])
+                out.append({**base, "id": f"{key}/drive/troppo-grandi", "level": "warn", "kind": "troppo_grande",
+                            "title": _m("{a0} di {a1}: {a2} file troppo grandi da scaricare", a0=lab, a1=person, a2=n),
+                            "text": _m("Google esporta i suoi documenti (Documenti, Fogli, Presentazioni) solo fino a 10 MB di file convertito: questi restano solo su Google Drive. Gli altri file si scaricano normalmente."),
+                            "items": [{k2: x.get(k2) for k2 in ("nome", "percorso", "file", "creato", "modificato", "dimensione", "formato", "link")} for x in r["avvisi"]]})
+    left = OL.secret_days_left()
+    if ms_used and left is not None and left <= 30:
+        out.append({"person": None, "user": "", "href": "/admin#oauth", "id": "sistema/ms-segreto", "level": "error" if left <= 0 else "warn",
+                    "title": _m("Segreto dell'app Microsoft scaduto") if left <= 0 else _m("Segreto dell'app Microsoft in scadenza"),
+                    "text": _m("Creane uno nuovo in Entra › Certificati e segreti e incollalo in Amministrazione › OAuth."), "note": _m("mancano {a0} giorni", a0=max(left, 0))})
+    _ALERTS.update(t=time.time(), v=out)
+    try: AV.prune(ALERTS_ACK, out)
+    except OSError as e: print(f"avvisi: {e}", flush=True)
+    return out
+def visible_alerts(fresh=False):
+    """Avvisi che il profilo può vedere: tutti per l'amministratore, quelli della propria persona per gli altri."""
+    try: al = collect_alerts(fresh)
+    except Exception as e:
+        print(f"avvisi: {type(e).__name__}: {e}", flush=True); return []
+    if accounts.is_admin(me()): return al
+    mine = set(allowed_persons()); return [a for a in al if a.get("person") in mine]
+def bell_state():
+    if not me(): return None
+    open_, _seen = AV.split(visible_alerts(), AV.load(ALERTS_ACK))
+    return {"level": AV.level(open_), "n": len(open_)}
+def _alert_size(n):
+    if not n: return "—"
+    for u in ("byte", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB": return (f"{n:.0f} {u}" if u in ("byte", "KB") else f"{n:.1f} {u}".replace(".", ","))
+        n /= 1024
+def _alert_date(t):
+    try: return datetime.datetime.fromisoformat((t or "").replace("Z", "+00:00")).astimezone().strftime("%d/%m/%Y %H:%M")
+    except ValueError: return "—"
+@app.route("/avvisi")
+def alerts_page():
+    open_, seen = AV.split(visible_alerts(fresh=request.args.get("aggiorna") == "1"), AV.load(ALERTS_ACK))
+    for a in open_ + seen:
+        a["rows"] = a.get("items") or []   # «items» nel template sarebbe il metodo del dict
+        for x in a["rows"]:
+            x["size_txt"] = _alert_size(x.get("dimensione")); x["created_txt"] = _alert_date(x.get("creato")); x["modified_txt"] = _alert_date(x.get("modificato"))
+            x["path_txt"] = "Il mio Drive" + ("/" + x["percorso"] if x.get("percorso") else "")
+            x["link_ok"] = (x.get("link") or "").startswith("https://docs.google.com/") or (x.get("link") or "").startswith("https://drive.google.com/")
+    return render_template("alerts.html", open_alerts=open_, seen_alerts=seen, level=AV.level(open_))
+@app.route("/avvisi/presa-visione", methods=["POST"])
+def alerts_ack():
+    al = visible_alerts(); ids = request.form.getlist("id")
+    if request.form.get("tutti"): ids = [a["id"] for a in AV.split(al, AV.load(ALERTS_ACK))[0]]
+    n = AV.ack(ALERTS_ACK, al, ids, me() or "")
+    flash(_("Presa visione: {a0} avvisi", a0=n) if n != 1 else _("Presa visione dell'avviso")); return redirect("/avvisi")
+@app.route("/avvisi/riapri", methods=["POST"])
+def alerts_unack():
+    vis = {a["id"] for a in visible_alerts()}
+    AV.unack(ALERTS_ACK, [i for i in request.form.getlist("id") if i in vis]); flash(_("Avviso riaperto")); return redirect("/avvisi")
 def _pim_kick(u):
     """Chiede al modulo PIM di ripartire subito (file /config/pim-run-now, lo controlla ogni 30 s)."""
     p = os.path.join(os.path.dirname(_acc_path(u)), "pim-run-now")

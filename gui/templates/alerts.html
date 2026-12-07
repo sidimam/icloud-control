@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block body %}
+<style>@media (max-width:640px){table.av thead{display:none}table.av tr{display:block;padding:.45rem 0;border-bottom:.5px solid var(--sep)}table.av tr:last-child{border-bottom:0}table.av td{display:flex;gap:.6rem;padding:.1rem 0;border:0}table.av td[data-l]::before{content:attr(data-l);color:var(--mut);font-size:12px;min-width:6.5em;flex:none}}</style>
+<div class="row" style="justify-content:space-between;align-items:center"><h1 class="title">{{ _('Avvisi') }}</h1>
+<span class="row"><span class="tag {{ 'ok' if level == 'ok' else 'warn' if level == 'warn' else 'bad' }}">{{ icon('bell', 14) }}{{ _('tutto in ordine') if level == 'ok' else _('da vedere') if level == 'warn' else _('problemi seri') }}</span>{{ info(_("La campanella in alto è verde quando non c'è niente da vedere, gialla con soli avvisi (qualcosa non si è scaricato ma il resto va), rossa con problemi seri (un container fermo, una sessione Apple scaduta, un account da ricollegare, una sincronizzazione che non riesce). Con «Presa visione» un avviso smette di colorare la campanella e passa in fondo alla pagina; torna aperto da solo se cambia (un file in più, un errore diverso) o con «Riapri». Gli avvisi si aggiornano ogni minuto da ciò che i container scrivono dopo ogni giro.")) }}</span></div>
+
+{% if open_alerts %}
+<form method="post" action="/avvisi/presa-visione" style="margin:0 0 1rem"><input type="hidden" name="tutti" value="1"><button class="tint small">{{ icon('check', 14) }}{{ _('Presa visione di tutti') }}</button> <a class="btn tint small" href="/avvisi?aggiorna=1" style="font-size:13px;padding:.32rem .65rem;border-radius:8px">{{ icon('restart', 14) }}{{ _('Aggiorna') }}</a></form>
+{% else %}
+<div class="flash">{{ icon('check') }}<div>{{ _('Nessun avviso aperto: tutto in ordine.') }} <a href="/avvisi?aggiorna=1">{{ _('Aggiorna') }}</a></div></div>
+{% endif %}
+
+{% macro card(a, seen=False) %}
+<div class="list" style="margin-bottom:1rem"><div class="li col">
+<div class="row" style="align-items:flex-start;gap:.6rem;flex-wrap:nowrap"><span class="badge {{ 'b-red' if a.level == 'error' else 'b-orange' }}">{{ icon('warn', 16) }}</span>
+<div style="flex:1;min-width:0"><b style="font-weight:600">{{ tr(a.title) }}</b>{% if a.note %} <span class="mut">· {{ tr(a.note) }}</span>{% endif %}<br><span class="mut">{{ a.person or _('Sistema') }}{% if seen %} · {{ _('presa visione di {a0} il {a1}', a0=a.ack_by, a1=fmt_ts(a.ack_at)) }}{% endif %}</span></div>
+<span class="tag {{ 'bad' if a.level == 'error' else 'warn' }}">{{ _('serio') if a.level == 'error' else _('avviso') }}</span></div>
+{% if tr(a.text) %}<p style="margin:.2rem 0;font-size:14px">{{ tr(a.text) }}</p>{% endif %}
+{% if a.rows %}<div style="overflow-x:auto"><table class="t av"><thead><tr><th>{{ _('Nome') }}</th><th>{{ _('Percorso') }}</th><th>{{ _('Creato') }}</th><th>{{ _('Dimensione') }}</th><th></th></tr></thead><tbody>
+{% for x in a.rows %}<tr><td data-l="{{ _('Nome') }}"><span>{{ x.nome }}{% if x.formato %} <span class="mut">({{ _('da esportare in .{a0}', a0=x.formato) }})</span>{% endif %}</span></td><td data-l="{{ _('Percorso') }}">{{ x.path_txt }}</td><td data-l="{{ _('Creato') }}" style="white-space:nowrap">{{ x.created_txt }}</td><td data-l="{{ _('Dimensione') }}" style="white-space:nowrap">{{ x.size_txt }}</td>
+<td>{% if x.link_ok %}<a href="{{ x.link }}" target="_blank" rel="noopener noreferrer" title="{{ _('Apri in Google Drive') }}" aria-label="{{ _('Apri in Google Drive') }}">{{ icon('external', 14) }}</a>{% endif %}{{ info(_('Modificato il {a0}. Per averlo anche qui: dividilo in documenti più piccoli, oppure scaricalo a mano da Google Drive (File › Scarica) e mettilo nella cartella della persona.', a0=x.modified_txt)) }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<div class="row">{% if a.href %}<a class="btn tint small" style="font-size:13px;padding:.32rem .65rem;border-radius:8px" href="{{ a.href }}">{{ _('Apri') }}</a>{% endif %}
+<form class="inline" method="post" action="{{ '/avvisi/riapri' if seen else '/avvisi/presa-visione' }}"><input type="hidden" name="id" value="{{ a.id }}"><button class="small {{ '' if seen else 'tint' }}">{{ icon('restart' if seen else 'check', 14) }}{{ _('Riapri') if seen else _('Presa visione') }}</button></form></div>
+</div></div>
+{% endmacro %}
+
+{% for a in open_alerts %}{{ card(a) }}{% endfor %}
+
+{% if seen_alerts %}<details class="grp" data-k="avvisi-visti"><summary>{{ icon('check', 15) }}{{ _('Presi visione') }} ({{ seen_alerts|length }}){{ icon('chevron', 15, 'ic chev') }}</summary>
+{% for a in seen_alerts %}{{ card(a, True) }}{% endfor %}</details>{% endif %}
+{% endblock %}

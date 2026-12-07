@@ -86,6 +86,7 @@ _P = {
     "archive": '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.3"/><path d="M5 9v9.2c0 .7.6 1.3 1.3 1.3h11.4c.7 0 1.3-.6 1.3-1.3V9M10 13h4"/>',
     "mail": '<rect x="3.2" y="5.5" width="17.6" height="13" rx="2.6"/><path d="m4 7 8 6 8-6"/>',
     "sync": '<path d="M19.5 9A7.5 7.5 0 0 0 6 6.6L4.5 8"/><path d="M4.5 4v4h4"/><path d="M4.5 15A7.5 7.5 0 0 0 18 17.4l1.5-1.4"/><path d="M19.5 20v-4h-4"/>',
+    "external": '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',   # 3.50.0: apri fuori (Google Drive)
 }
 
 
