@@ -969,7 +969,7 @@ def u_logs_txt(name):
 # Il file /config/pim-accounts.json del container iclouddr (600, utente abc 99:100) contiene anche le password per app:
 # la GUI non le mostra mai, le sostituisce solo se ne viene scritta una nuova.
 ACC_TYPES = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook", "other": "Altro (IMAP)"}
-ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.3"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
+ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.4"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
 ACC_FOLDERS = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook"}   # cartella fissa per servizio (3.8.3)
 def acc_folder(a): return a.get("folder") or ACC_FOLDERS.get(a.get("type")) or a.get("label") or "Account"
 def _acc_path(u):
@@ -1304,6 +1304,18 @@ def _pim_kick(u):
 @app.post("/u/<name>/sync")
 def u_sync(name):
     u = cfg()["users"].get(name) or abort(404); _pim_kick(u); flash(_("Sincronizzazione chiesta: parte entro un minuto")); back = request.form.get("back", ""); return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
+# 3.52.0 (punto 4 dell'audit del 5/12/2026): i permessi di un profilo «Utente» seguono l'etichetta (nome) della sua persona
+# (allowed_persons, filtri di posta, file e foto). Prima poteva rinominarla come un'altra persona e vederne i dati: ora
+# l'etichetta la cambia solo un amministratore, e due persone non possono averla uguale.
+LABEL_ADMIN_ONLY = True
+def _new_label(c, name, u, f):
+    """(etichetta da salvare, messaggio d'errore o "")."""
+    old = u.get("label", name); new = (f.get("label") or "").strip() or old
+    if new == old: return old, ""
+    if not accounts.is_admin(me()): return old, _("Il nome della persona lo cambia solo un amministratore")
+    if any(n != name and (x.get("label", n)).casefold() == new.casefold() for n, x in c.get("users", {}).items()):
+        return old, _("C'è già una persona che si chiama {a0}: scegli un altro nome", a0=new)
+    return new[:60], ""
 @app.post("/u/<name>/settings")
 def u_settings(name):
     c = cfg(); u = c["users"].get(name) or abort(404); f = request.form; info = inspect(u["container"]) or abort(404)
@@ -1314,13 +1326,17 @@ def u_settings(name):
         y = os.path.join(host_to_local(mounts(info).get("/config", "")), "config.yaml")
         if f.get("sync_interval", "").strip().isdigit(): yaml_set(y, "sync_interval", f["sync_interval"].strip())
         yaml_set(y, "remove_obsolete", "true" if f.get("remove_obsolete") == "on" else "false")
-        u["label"] = f.get("label", u.get("label", name)).strip() or name; u["chat_id"] = f.get("telegram_chat_id", "").strip(); u["apple_id"] = f.get("apple_id", u.get("apple_id", "")).strip() or u.get("apple_id", ""); save(c)
+        lab, err = _new_label(c, name, u, f)
+        if err: flash(err); return redirect(url_for("account") + f"#acc-{name}")
+        u["label"] = lab; u["chat_id"] = f.get("telegram_chat_id", "").strip(); u["apple_id"] = f.get("apple_id", u.get("apple_id", "")).strip() or u.get("apple_id", ""); save(c)
         sh(["docker", "restart", u['container']], 120); flash(_("{a0}: config.yaml aggiornato, container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
     upd = {k: f.get(k, "").strip() for k in ("photo_library", "photo_album", "folder_structure", "telegram_chat_id", "notification_days")}
     upd = {k: v for k, v in upd.items() if v != "" or k in ("photo_album",)}
+    lab, err = _new_label(c, name, u, f)
+    if err: flash(err); return redirect(url_for("account") + f"#acc-{name}")
     write_conf(conf_path(info), upd)
     for k, v in upd.items(): tpl_set(u["container"], k, v)
-    u["label"] = f.get("label", u.get("label", name)).strip() or name; u["chat_id"] = f.get("telegram_chat_id", "").strip(); save(c)
+    u["label"] = lab; u["chat_id"] = f.get("telegram_chat_id", "").strip(); save(c)
     sh(["docker", "restart", u['container']], 120); flash(_("{a0}: impostazioni salvate (conf + template Unraid), container riavviato", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
 @app.post("/u/<name>/delete")
 def u_delete(name):
@@ -3273,6 +3289,7 @@ def posture_facts():
         hdr = {"frame": bool(r.headers.get("X-Frame-Options") or "frame-ancestors" in csp), "nosniff": r.headers.get("X-Content-Type-Options") == "nosniff"}
     oc = OL.conf(); configured = any(oc[p].get("client_id") for p in OL.PROVIDERS)
     cts, apw = [], []
+    labs = [(u.get("label", n)).casefold() for n, u in cfg().get("users", {}).items()]
     for n, u in cfg().get("users", {}).items():
         if utype(u) != "iclouddrive": continue
         info = inspect(u["container"]) or {}
@@ -3289,10 +3306,21 @@ def posture_facts():
             "root": hasattr(os, "geteuid") and os.geteuid() == 0, "docker_sock": os.path.exists("/var/run/docker.sock"),
             "oauth": {"configured": configured, "file_mode": _mode(OL.FILE) if os.path.exists(OL.FILE) else None,
                       "ms_days": OL.secret_days_left(oc) if oc["microsoft"].get("client_id") else None},
-            "iclouddr": cts, "app_passwords": apw,
+            "iclouddr": cts, "app_passwords": apw, "self": _self_facts(), "label_admin_only": LABEL_ADMIN_ONLY,
+            "dup_labels": sorted({l for l in labs if labs.count(l) > 1}),
             "devices": [{"id": d.get("id"), "name": d.get("name"), "last_seen": d.get("last_seen"), "created": d.get("created")} for d in DV.devices()],
             "enroll_confirm": bool(getattr(DV, "ENROLL_CONFIRM", False)),
             "apns_mode": _mode(DV.apns_conf()["p8"]) if os.path.exists(DV.apns_conf()["p8"]) else None}
+def _self_facts():
+    """Mount in scrittura e limite di memoria di iCloud Control (docker inspect di sé), per il controllo dei privilegi."""
+    info = None
+    for ref in (os.environ.get("SELF_CONTAINER", ""), os.environ.get("HOST_CONTAINERNAME", ""), os.environ.get("HOSTNAME", "")):
+        if ref and not info:
+            try: info = inspect(shlex.quote(ref))
+            except Exception: info = None
+    if not info: return {"known": False}
+    rw = sorted(m.get("Destination", "") for m in info.get("Mounts", []) if m.get("RW"))
+    return {"known": True, "rw_mounts": rw, "mem_limit": (info.get("HostConfig") or {}).get("Memory") or 0}
 def posture():
     return PO.valuta(posture_facts(), os.environ.get("ICLOUDDR_IMAGE", ICLOUDDR_DEFAULT_IMAGE))
 @app.get("/admin/sicurezza.json")
@@ -3301,7 +3329,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.51.1"
+APP_VERSION = "3.52.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3310,8 +3338,15 @@ def posture_summary():
     h = request.headers.get("Authorization", "")
     if not secrets.compare_digest((h[7:] if h.startswith("Bearer ") else "").encode(), tok.encode()):
         _fail(); r = jsonify(errore="non autorizzato"); r.status_code = 401; r.headers["Cache-Control"] = "no-store"; return r
-    p = posture(); c = p.get("conteggi") or {}
-    r = jsonify({"app": "iCloud Control", "versione": APP_VERSION, "punteggio": p["punteggio"], "livello": p["livello"],
+    p = posture(); amb = request.args.get("ambito", "")
+    if amb == "iclouddr":   # 3.52.0: carta a parte per i container iclouddr, stesso calcolo sui soli loro controlli
+        sub = PO.riassunto([x for x in p["controlli"] if x["area"] == "iclouddr"])
+        imgs = sorted({PO._ver(x.get("image")) for x in posture_facts().get("iclouddr") or []})
+        p = {**p, **sub}; app_name = "iclouddr"; ver = ".".join(map(str, imgs[0])) if imgs else ""
+    elif amb: abort(404)
+    else: app_name, ver = "iCloud Control", APP_VERSION
+    c = p.get("conteggi") or {}
+    r = jsonify({"app": app_name, "versione": ver, "punteggio": p["punteggio"], "livello": p["livello"],
                  "ok": c.get(PO.OK, 0), "attenzione": c.get(PO.WARN, 0), "problemi": c.get(PO.RISK, 0),
                  "quando": datetime.datetime.fromtimestamp(p["quando"], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
     r.headers["Cache-Control"] = "no-store"; return r

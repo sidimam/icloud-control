@@ -1491,4 +1491,7 @@ EN = {
     'account': 'account',
     'non indicata': 'not given',
     'Google non indica la dimensione dei suoi documenti nativi (Documenti, Fogli, Presentazioni): la dà solo per i file caricati. Il limite di 10 MB vale per il file convertito in .docx, .xlsx o .pptx.': 'Google does not give the size of its native documents (Docs, Sheets, Slides), only of uploaded files. The 10 MB limit applies to the file converted to .docx, .xlsx or .pptx.',
+    # 3.52.0
+    'Il nome della persona lo cambia solo un amministratore': "Only an administrator can change the person's name",
+    "C'è già una persona che si chiama {a0}: scegli un altro nome": 'There is already a person called {a0}: choose another name',
 }

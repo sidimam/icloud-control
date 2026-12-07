@@ -59,10 +59,26 @@ def _icloud_control(f):
                   "Gira con il server di sviluppo di Flask, adatto a pochi utenti ma senza limiti di risorse." if f.get("dev_server") else "Server di produzione.",
                   "Punto A3 dell'audit (gunicorn): si propone a parte." if f.get("dev_server") else ""))
     root, sock = f.get("root"), f.get("docker_sock")
-    out.append(_c(A, "privilegi", "Privilegi del container", WARN if (root and sock) else OK, 2,
-                  "Gira come root con il socket Docker: chi prendesse il controllo della GUI avrebbe il NAS. Serve per gestire i container iclouddr."
+    # 3.52.0: punto 5 dell'audit (alta, aperto nella verifica del 7/12) → rischio, con i mount in scrittura e il limite di memoria
+    sf = f.get("self") or {}
+    rw = sf.get("rw_mounts") or []
+    extra = (" Cartelle in scrittura: " + ", ".join(rw) + "." if rw else "") + \
+            (" Nessun limite di memoria." if sf.get("known") and not sf.get("mem_limit") else "")
+    out.append(_c(A, "privilegi", "Privilegi del container", RISK if (root and sock) else OK, 2,
+                  ("Gira come root con il socket Docker in scrittura: chi prendesse il controllo della GUI avrebbe il NAS. Serve per gestire i container iclouddr." + extra)
                   if (root and sock) else "Senza root o senza socket Docker.",
-                  "Punto dell'audit «montaggi e root» (proxy del socket con solo i comandi usati): si propone a parte." if (root and sock) else ""))
+                  "Punto 5 dell'audit: proxy del socket con i soli comandi usati (è un container nuovo: serve l'ok di Simone), mount in sola lettura dove basta, limite di memoria." if (root and sock) else ""))
+    # 3.52.0: punto 4 dell'audit. I permessi di un profilo «Utente» seguono l'etichetta (nome) della sua persona: se potesse
+    # cambiarla in quella di un altro ne vedrebbe posta, file e foto. Ora l'etichetta la cambia solo un amministratore e due
+    # persone non possono averla uguale.
+    dup = f.get("dup_labels") or []
+    users = sorted(n for n, p in ps.items() if p.get("role") != "admin")
+    lab_ok = f.get("label_admin_only") and not dup
+    out.append(_c(A, "etichetta", "Ogni profilo vede solo la propria persona", OK if lab_ok else (RISK if users else WARN), 3,
+                  ("Solo un amministratore cambia il nome di una persona e due persone non possono averlo uguale: un profilo «Utente» resta sulla propria." if lab_ok else
+                   ("Persone con lo stesso nome (i loro dati si mescolano): " + ", ".join(dup)) if dup else
+                   "Un profilo «Utente» può rinominare la propria persona come un'altra e vederne posta, file e foto."),
+                  "" if lab_ok else ("Dai nomi diversi alle persone in «Profilo e amministrazione»." if dup else "Aggiorna iCloud Control (punto 4 dell'audit, 3.52.0).")))
     oa = f.get("oauth") or {}
     if oa.get("configured"):
         mode_ok = oa.get("file_mode") in (None, 0o600)
@@ -91,6 +107,12 @@ def _iclouddr(f, expected):
     out.append(_c(A, "versione", "Immagine aggiornata", WARN if old else OK, 2,
                   ("Non sono su " + expected + ": " + ", ".join(old)) if old else f"Tutti su {expected or 'la stessa immagine'}.",
                   "Aggiorna il tag nei template e ricrea i container." if old else ""))
+    # 3.52.0: punto 7 dell'audit, corretto in iclouddr 0.4.4 (nomi con «%2F» o «..%2F» che uscivano dalla cartella)
+    vecchi = sorted(f"{c['name']} ({c.get('image') or '?'})" for c in cts if _ver(c.get("image")) < (0, 4, 4))
+    out.append(_c(A, "nomi", "Nomi di file che restano nella cartella", RISK if vecchi else OK, 2,
+                  ("Senza la correzione dei nomi («..%2F» può scrivere fuori dalla cartella della persona): " + ", ".join(vecchi)) if vecchi else
+                  "Un nome di file o cartella con «/» o «..» (anche codificato, %2F) non esce dalla cartella della persona (iclouddr ≥ 0.4.4).",
+                  "Aggiorna i container a iclouddr 0.4.4 o successiva." if vecchi else ""))
     bad = sorted(c["name"] for c in cts if c.get("accounts_mode") not in (None, 0o600))
     out.append(_c(A, "segreti", "Password e token degli account protetti", RISK if bad else OK, 3,
                   ("pim-accounts.json leggibile da altri in: " + ", ".join(bad)) if bad else
@@ -129,19 +151,31 @@ def _app(f, now):
     return out
 
 
-def valuta(f, expected_image="", now=None):
-    """Torna {"punteggio": 0–100, "livello": "alto|medio|basso", "controlli": [...], "aree": {area: punteggio}}."""
-    now = now or time.time()
-    cs = _icloud_control(f) + _iclouddr(f, expected_image) + _app(f, now)
-    def score(items):
-        w = sum(c["peso"] for c in items)
-        return round(100 * sum(c["peso"] * VAL[c["stato"]] for c in items) / w) if w else 100
-    s = score(cs)
+def _ver(image):
+    """Versione dal tag dell'immagine («ghcr.io/sidimam/iclouddr:0.4.4» → (0, 4, 4)); (0,) se non c'è."""
+    try:
+        return tuple(int(x) for x in (image or "").rsplit(":", 1)[1].split("."))
+    except (IndexError, ValueError):
+        return (0,)
+
+
+def riassunto(cs):
+    """Punteggio, livello e conteggi di un elenco di controlli (tutti, o quelli di un'area)."""
+    w = sum(c["peso"] for c in cs)
+    s = round(100 * sum(c["peso"] * VAL[c["stato"]] for c in cs) / w) if w else 100
     livello = "alto" if s >= 90 else ("medio" if s >= 65 else "basso")
     if any(c["stato"] == RISK and c["peso"] >= 3 for c in cs):
         livello = "basso"        # un rischio grave non si compensa con tanti controlli a posto
     elif livello == "alto" and any(c["stato"] == RISK for c in cs):
         livello = "medio"
-    return {"punteggio": s, "livello": livello, "controlli": cs, "quando": now,
-            "aree": {a: score([c for c in cs if c["area"] == a]) for a in AREE},
-            "conteggi": {k: sum(1 for c in cs if c["stato"] == k) for k in (OK, WARN, RISK)}}
+    return {"punteggio": s, "livello": livello, "conteggi": {k: sum(1 for c in cs if c["stato"] == k) for k in (OK, WARN, RISK)}}
+
+
+def valuta(f, expected_image="", now=None):
+    """Torna {"punteggio": 0–100, "livello": "alto|medio|basso", "controlli": [...], "aree": {area: punteggio}}."""
+    now = now or time.time()
+    cs = _icloud_control(f) + _iclouddr(f, expected_image) + _app(f, now)
+    r = riassunto(cs)
+    return {"punteggio": r["punteggio"], "livello": r["livello"], "controlli": cs, "quando": now,
+            "aree": {a: riassunto([c for c in cs if c["area"] == a])["punteggio"] for a in AREE},
+            "conteggi": r["conteggi"]}

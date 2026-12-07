@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.52.0: i punti 4, 5 e 7 della verifica del 7/12 nel livello di sicurezza, e il punto 4 corretto** (Simone dalla sessione
+  Smart Home: «implementare security posture in icloud control + iclouddr»). Punto 4: i permessi di un profilo «Utente»
+  seguono l'etichetta della sua persona, e prima poteva rinominarla come un'altra e vederne posta, file e foto. Ora
+  `_new_label()` in `u_settings` lascia cambiare l'etichetta solo a un amministratore e rifiuta un nome già usato da un'altra
+  persona; il campo è in sola lettura per gli altri. Nuovo controllo «Ogni profilo vede solo la propria persona» (peso 3). Punto
+  5: «Privilegi del container» passa da attenzione a **rischio** (root con il socket Docker in scrittura), con le cartelle in
+  scrittura e il limite di memoria letti dal `docker inspect` di sé; il proxy del socket resta da decidere con Simone (container
+  nuovo). Punto 7: nuovo controllo «Nomi di file che restano nella cartella» per iclouddr, ok da iclouddr 0.4.4; immagine
+  attesa 0.4.4. Il riepilogo per Homepage accetta `?ambito=iclouddr` (stesso contratto, solo i controlli dei container
+  iclouddr; `versione` = la più vecchia fra i container); `posture.riassunto()` calcola punteggio e livello di un sottoinsieme.
+  File: `gui/posture.py`, `gui/app.py`, `gui/templates/_person_manage.html`, `gui/i18n_en.py`, `tests/test_posture.py`,
+  `tests/test_riepilogo.py`. Prove: 136 nell'immagine, fallite solo le 8 di sempre (fusi orari in test_parsers e test_sync); nuove `test_punti_4_5_7_della_verifica`, `test_riassunto_per_area`, `test_ambito_iclouddr`, `test_etichetta_solo_admin`.
 - **3.50.0–3.51.1 in produzione** (ok di Simone: «Sì, pubblica»). Template Unraid con
   `--env-file=/boot/config/secrets/posture-icloudcontrol.env` (copia `my-icloud-control.xml.bak-20261207-posture` e
   `templates-backup-20261207`); revisione `50cf0eb`, `/healthz` 200; `curl` col token → `{"app":"iCloud Control",

@@ -5,7 +5,7 @@ import os, sys, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gui"))
 import posture as PO  # noqa: E402
 
-IMG = "ghcr.io/sidimam/iclouddr:0.4.2"
+IMG = "ghcr.io/sidimam/iclouddr:0.4.4"
 NOW = 1_800_000_000
 
 
@@ -18,7 +18,8 @@ def buoni():
             "oauth": {"configured": True, "file_mode": 0o600, "ms_days": 400},
             "iclouddr": [{"name": "iclouddr-a", "image": IMG, "ports": [], "running": True, "accounts_mode": 0o600}],
             "app_passwords": [], "devices": [{"id": "d1", "name": "iPhone", "last_seen": NOW - 3600}],
-            "enroll_confirm": True, "apns_mode": 0o600}
+            "enroll_confirm": True, "apns_mode": 0o600, "label_admin_only": True, "dup_labels": [],
+            "self": {"known": True, "rw_mounts": ["/appdata"], "mem_limit": 1 << 30}}
 
 
 def stato(r, cid, area=None):
@@ -36,8 +37,9 @@ class Livello(unittest.TestCase):
         f = buoni(); f.update(headers={}, csrf=False, dev_server=True, root=True, enroll_confirm=False)
         r = PO.valuta(f, IMG, NOW)
         self.assertEqual(r["livello"], "medio", r["punteggio"])
-        for cid in ("header", "csrf", "server", "privilegi"):
+        for cid in ("header", "csrf", "server"):
             self.assertEqual(stato(r, cid), "attenzione")
+        self.assertEqual(stato(r, "privilegi"), "rischio")   # 3.52.0: punto 5 dell'audit, alta
         self.assertTrue(next(c for c in r["controlli"] if c["id"] == "csrf")["rimedio"])   # ogni «attenzione» dice cosa fare
 
     def test_profilo_senza_password_e_basso(self):
@@ -77,6 +79,31 @@ class Livello(unittest.TestCase):
         self.assertEqual(stato(PO.valuta(f, IMG, NOW), "oauth", "iCloud Control"), "rischio")
         f["oauth"] = {"configured": False}
         self.assertFalse(any(c["id"] == "oauth" and c["area"] == "iCloud Control" for c in PO.valuta(f, IMG, NOW)["controlli"]))
+
+    def test_punti_4_5_7_della_verifica(self):
+        """3.52.0: privilegi (5), etichetta (4) e nomi di file di iclouddr (7) pesano nel punteggio."""
+        f = buoni(); f.update(root=True); f["self"] = {"known": True, "rw_mounts": ["/appdata", "/var/run/docker.sock"], "mem_limit": 0}
+        r = PO.valuta(f, IMG, NOW)
+        p = next(c for c in r["controlli"] if c["id"] == "privilegi")
+        self.assertEqual(p["stato"], "rischio"); self.assertIn("/var/run/docker.sock", p["dettaglio"]); self.assertIn("limite di memoria", p["dettaglio"])
+        self.assertEqual(r["livello"], "medio")
+        f = buoni(); f["label_admin_only"] = False
+        self.assertEqual(stato(PO.valuta(f, IMG, NOW), "etichetta"), "rischio")   # c'è un profilo «Utente»
+        f["profiles"].pop("daniela"); self.assertEqual(stato(PO.valuta(f, IMG, NOW), "etichetta"), "attenzione")
+        f = buoni(); f["dup_labels"] = ["anna"]
+        r = PO.valuta(f, IMG, NOW)
+        self.assertEqual(stato(r, "etichetta"), "rischio")   # nomi doppi con profili «Utente»: i dati si mescolano
+        self.assertIn("anna", next(c for c in r["controlli"] if c["id"] == "etichetta")["dettaglio"])
+        f = buoni(); f["iclouddr"][0]["image"] = "ghcr.io/sidimam/iclouddr:0.4.3"
+        r = PO.valuta(f, IMG, NOW)
+        self.assertEqual(stato(r, "nomi"), "rischio"); self.assertEqual(r["livello"], "medio")
+        self.assertEqual(stato(PO.valuta(buoni(), IMG, NOW), "nomi"), "ok")
+        self.assertEqual(PO._ver("ghcr.io/sidimam/iclouddr:0.4.10"), (0, 4, 10)); self.assertEqual(PO._ver("x:latest"), (0,))
+
+    def test_riassunto_per_area(self):
+        r = PO.valuta(buoni(), IMG, NOW)
+        sub = PO.riassunto([c for c in r["controlli"] if c["area"] == "iclouddr"])
+        self.assertEqual((sub["punteggio"], sub["livello"]), (r["aree"]["iclouddr"], "alto"))
 
     def test_aree_e_pesi(self):
         r = PO.valuta(buoni(), IMG, NOW)

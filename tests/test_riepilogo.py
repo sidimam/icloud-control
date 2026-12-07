@@ -57,6 +57,44 @@ class TestRiepilogo(unittest.TestCase):
         # le altre pagine restano chiuse anche con il token
         self.assertEqual(self.c.get("/admin/sicurezza.json", headers={"Authorization": "Bearer " + self.TOK}).status_code, 302)
 
+    def test_ambito_iclouddr(self):
+        """3.52.0: ?ambito=iclouddr dà lo stesso contratto con i soli controlli dei container iclouddr."""
+        os.environ["POSTURE_TOKEN"] = self.TOK
+        h = {"Authorization": "Bearer " + self.TOK}
+        d = self.c.get("/api/sicurezza/riepilogo?ambito=iclouddr", headers=h).get_json()
+        self.assertEqual(d["app"], "iclouddr")
+        with self.A.app.test_request_context("/"):
+            p = self.A.posture()
+        sub = self.A.PO.riassunto([x for x in p["controlli"] if x["area"] == "iclouddr"])
+        self.assertEqual((d["punteggio"], d["livello"], d["ok"] + d["attenzione"] + d["problemi"]),
+                         (sub["punteggio"], sub["livello"], sum(1 for x in p["controlli"] if x["area"] == "iclouddr")))
+        self.assertEqual(self.c.get("/api/sicurezza/riepilogo?ambito=altro", headers=h).status_code, 404)
+        self.assertEqual(self.c.get("/api/sicurezza/riepilogo?ambito=iclouddr").status_code, 401)
+
+    def test_etichetta_solo_admin(self):
+        """3.52.0, punto 4: un profilo «Utente» non rinomina la propria persona; un amministratore non crea doppioni."""
+        import time
+        A = self.A; saved = {k: getattr(A, k) for k in ("cfg", "inspect", "save", "sh", "yaml_set", "host_to_local", "_own_icloud")}
+        c = {"users": {"anna": {"label": "Anna", "type": "iclouddrive", "container": "iclouddr-anna"},
+                       "bea": {"label": "Bea", "type": "iclouddrive", "container": "iclouddr-bea"}}, "aliases": {}}
+        salvati = []
+        A.cfg = lambda: c; A.inspect = lambda *a, **k: {"Mounts": [], "State": {"Running": True}}
+        A.save = lambda x: salvati.append(json.loads(json.dumps(x))); A.sh = lambda *a, **k: (0, "", "")
+        A.yaml_set = lambda *a, **k: None; A.host_to_local = lambda p: p; A._own_icloud = lambda: "anna"
+        try:
+            json.dump({"seeded": True, "profiles": {"simone": {"role": "admin", "pw": "x"}, "anna": {"role": "user", "pw": "x"}}},
+                      open(A.accounts.FILE, "w"))
+            for who in ("anna", "simone"):
+                cl = A.app.test_client()
+                with cl.session_transaction() as s:
+                    s.update(user=who, login_ts=time.time(), seen_ts=time.time())
+                cl.post("/u/anna/settings", data={"label": "Bea"}, headers={"Origin": "http://localhost"})
+                self.assertEqual(c["users"]["anna"]["label"], "Anna", who)   # «Utente»: rifiutato; admin: doppione rifiutato
+            cl.post("/u/anna/settings", data={"label": "Anna Maria"}, headers={"Origin": "http://localhost"})
+            self.assertEqual(c["users"]["anna"]["label"], "Anna Maria")   # l'amministratore la cambia
+        finally:
+            for k, v in saved.items(): setattr(A, k, v)
+
     def test_versione_uguale_al_changelog(self):
         """APP_VERSION va alzata a ogni versione: deve essere quella dell'ultima voce del changelog."""
         top = re.search(r"\*\*(\d+\.\d+\.\d+)", open(os.path.join(ROOT, "changelog.md")).read()).group(1)

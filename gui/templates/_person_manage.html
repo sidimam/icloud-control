@@ -34,7 +34,7 @@
 
 <details class="li col" style="display:block"><summary style="list-style:none;display:flex;align-items:center;gap:.6rem;cursor:pointer"><span class="badge b-gray">{{ icon('gear', 17) }}</span><span class="k">{{ _('Impostazioni') }}</span><span class="v">{{ icon('chevron', 15, 'ic chev') }}</span></summary>
 <form method="post" action="/u/{{u.name}}/settings" style="padding:.6rem 0;display:grid;gap:.45rem">
-{{ lab(_('Etichetta'), _('Il nome della persona in tutta la dashboard.')) }}<input name="label" value="{{u.label}}">
+{{ lab(_('Etichetta'), _('Il nome della persona in tutta la dashboard.')) }}<input name="label" value="{{u.label}}"{% if not me_admin %} readonly title="{{ _('Il nome della persona lo cambia solo un amministratore') }}"{% endif %}>
 {% if u.type == "iclouddrive" %}{{ lab('Apple ID') }}<input name="apple_id" value="{{u.apple_id}}">
 {{ lab(_('Controllo di iCloud Drive'), _('Ogni quanti secondi iclouddr controlla iCloud Drive: 1800 = 30 minuti.')) }}<input name="sync_interval" value="{{u.sync_interval}}" inputmode="numeric">
 <div class="row" style="justify-content:space-between;align-items:center"><span>{{ _('Rimuovi in locale i file cancellati su iCloud') }}</span><span class="row">{{ info(_("Spento (consigliato): ciò che viene cancellato da iCloud resta sul NAS. Acceso: iclouddr lo cancella anche qui al giro successivo.")) }}<input class="sw" type="checkbox" name="remove_obsolete" {% if u.remove_obsolete == 'true' %}checked{% endif %}></span></div>
