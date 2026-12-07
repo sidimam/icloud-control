@@ -694,14 +694,16 @@ irrobustita (quella di casa dal 7/12/2026) toglie il socket e passa da un proxy 
    (`wollomatic/socket-proxy:1.14.0`): rete `icc-docker`, nessuna porta, socket in sola lettura, utente `65534:281`
    (281 = gruppo `docker` di Unraid), `--read-only --cap-drop=ALL --security-opt=no-new-privileges:true`. Accetta solo il
    container `icloud-control` e solo: `_ping`, `version`, inspect e log di `iclouddr-*`, `icloud-control`, `Immich`,
-   `Immich_PostgreSQL`; exec su `iclouddr-*`, `Immich`, `Immich_PostgreSQL`; restart/start/stop di `iclouddr-*`. Il resto
+   `Immich_PostgreSQL` (i log anche per ID a 64 cifre: `docker logs` legge prima il container per nome e poi chiede i log
+   per ID; gli ID non si possono elencare); exec su `iclouddr-*`, `Immich`, `Immich_PostgreSQL`; restart/start/stop di
+   `iclouddr-*`. Il resto
    riceve 403 (e finisce nel log del proxy come «blocked request»). Va avviato prima di iCloud Control.
 3. Template di iCloud Control: rete `icc-docker` (la porta 8787 resta pubblicata), variabile
    `DOCKER_HOST=tcp://icloud-control-socket-proxy:2375`, niente `/var/run/docker.sock`; al posto di `/mnt/user` o
    `/mnt/user/appdata` un mount per persona `/mnt/user/appdata/iclouddr-<nome>` → `/appdata/iclouddr-<nome>`, più
    documenti, foto (`/photos` in scrittura: il cestino `.cestino-dashboard` sta lì), `/app` e `/templates`; in ExtraParams
-   `--memory=1g --pids-limit=512 --security-opt=no-new-privileges:true --cap-drop=ALL` con le sole capability che servono
-   (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `KILL`; vedi il changelog della 3.54).
+   `--memory=1g --pids-limit=512 --security-opt=no-new-privileges:true --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE
+   --cap-add=FOWNER` (scrivere e dare 99:100 ai file nelle share; nient'altro serve).
 4. **Persona nuova** con il proxy: «Aggiungi persona» crea cartelle e modello `my-iclouddr-<nome>.xml` (con `APPLE_ID`,
    `PERSONA`, `ICLOUD_IGNORE`: iclouddr scrive `config.yaml` al primo avvio), poi da Unraid **Docker › Aggiungi container ›
    modello `iclouddr-<nome>`**, e nel template di iCloud Control il mount della sua appdata. Senza proxy resta il `docker run`

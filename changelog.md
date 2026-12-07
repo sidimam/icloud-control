@@ -5,6 +5,20 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **3.54.0 in produzione con i passi 2 e 3 (dalle 10:10): Docker solo dal proxy, mount per persona, limiti; livello di sicurezza
+  100/100 «alto»** (prima 95 «medio»). Sul NAS (backup `my-icloud-control.xml.bak-20261207-passo2` e `-passo3`): al posto di
+  `/mnt/user/appdata` → `/appdata` quattro mount `/mnt/user/appdata/iclouddr-<persona>` → `/appdata/iclouddr-<persona>`;
+  `--memory=1g --pids-limit=512 --security-opt=no-new-privileges:true --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE
+  --cap-add=FOWNER`; rete `icc-docker` (172.23.0.0/16, dentro `TRUSTED_PROXIES`), porta 8787 sempre pubblicata, niente socket,
+  `DOCKER_HOST=tcp://icloud-control-socket-proxy:2375`; container `icloud-control-socket-proxy` dal modello del repo, nella
+  lista di avvio prima di icloud-control. Correzione del modello del proxy: `docker logs` legge il container per nome e poi
+  chiede i log **per ID**, che erano rifiutati (403 nel log del proxy, log vuoti nell'app): nuova regola
+  `GET containers/<ID a 64 cifre>/logs` (gli ID non si possono elencare dal proxy). Prove in produzione, dall'interno di
+  icloud-control: version, inspect di iclouddr e di sé, log (2434 righe come dall'host), exec, exec `-i` con stdin su iclouddr
+  e su Immich_PostgreSQL (`psql`), exec su Immich, start; rifiutati con 403 `docker run`, exec e inspect di Vaultwarden,
+  `docker ps`, `docker image ls`, stop di un altro container. Lettura di `pim-accounts.json` dei 4 container, scrittura e chown
+  99:100 in `/documents` e `/photos`; healthz 200; 2FA 0 prima di ogni riavvio. File: `unraid/my-icloud-control-socket-proxy.xml`,
+  `README.md` (installazione irrobustita).
 - **3.54.0: Docker solo attraverso un proxy del socket, mount stretti e limiti nel livello di sicurezza, persona nuova senza
   «docker run» quando c'è il proxy** (passi 2 e 3 del piano RepoCasa `docs/sicurezza/sessioni/icloud-control-socket-root.md`;
   Simone: «procedi con tutto»). Nuovo modello `unraid/my-icloud-control-socket-proxy.xml`: `wollomatic/socket-proxy:1.14.0`
