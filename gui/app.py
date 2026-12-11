@@ -1010,7 +1010,7 @@ def u_code(name):
     if not (d_auth_running(u["container"]) if drive else auth_running(u["container"])): flash(_("{a0}: nessuna autenticazione in corso, prima «Rinnova accesso Apple»", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
     (d_send_code if drive else send_code)(u["container"], code)
     if drive:
-        time.sleep(20); rc, out, _ = dexec(u["container"], "cat /tmp/2fa.log 2>/dev/null | tail -3")
+        time.sleep(20); rc, out, _e = dexec(u["container"], "cat /tmp/2fa.log 2>/dev/null | tail -3")   # 3.54.1: «_» qui copriva la traduzione → 500
         if "EXIT=0" in out and not re.search(r"failed|invalid|error", out, re.I): d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(_("{a0}: sessione Apple rinnovata, container riavviato", a0=name))
         else: flash(_("{a0}: esito non ancora confermato ({a1}) — ricontrolla tra poco o riprova «Rinnova accesso Apple»", a0=name, a1=out[-120:]))
         return redirect(url_for("account") + f"#acc-{name}")
@@ -3445,7 +3445,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.54.0"
+APP_VERSION = "3.54.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

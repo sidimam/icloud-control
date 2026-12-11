@@ -4,6 +4,18 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-11
+- **3.54.1: il codice 2FA di un container Drive non dà più «Internal Server Error».** Rinnovando la sessione Apple di Maria
+  (Simone: «Sì, rinnovala»), il codice è stato accettato, la sessione sostituita e il container riavviato, ma la pagina ha
+  risposto 500: in `u_code` la riga `rc, out, _ = dexec(...)` rendeva `_` (la traduzione) una variabile locale di tutta la
+  funzione, quindi ogni messaggio dopo l'invio del codice andava in errore (`TypeError: 'str' object is not callable`; con
+  un codice di lunghezza sbagliata o senza accesso in corso sarebbe stato `UnboundLocalError`). Ora `_e`. File:
+  `gui/app.py` (riga in `u_code`, `APP_VERSION`), `tests/test_traduzioni.py` (nuovo: nessuna funzione di `gui/` che assegna
+  `_` e chiama `_()`, controllo sull'albero sintattico; `u_code` con codice accettato → `d_finish`, riavvio, «rinnovata»;
+  esito non confermato → nessun riavvio). Prove nell'immagine 3.54.0 con il codice nuovo montato: 3/3 nuove OK, e le stesse
+  fanno fallire l'`app.py` di prima (2 TypeError + 1 «app.py:u_code»); suite completa 153 prove, restano gli 8 fallimenti già
+  presenti prima (`test_parsers`/`test_sync` delle spedizioni, legati alle date).
+
 ## 2026-12-07
 - **3.54.0 in produzione con i passi 2 e 3 (dalle 10:10): Docker solo dal proxy, mount per persona, limiti; livello di sicurezza
   100/100 «alto»** (prima 95 «medio»). Sul NAS (backup `my-icloud-control.xml.bak-20261207-passo2` e `-passo3`): al posto di
