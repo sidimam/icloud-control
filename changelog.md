@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-11
+- **3.54.1 e 3.54.2 in produzione** (Simone: «Sì, pubblica»): tag v3.54.1 (`00f8309`) e v3.54.2 (`aa2c726`), immagini di
+  GitHub Actions, `update_container icloud-control` con il controllo 2FA a 0 prima. Verifica alle 16:37: container `running`
+  su `icc-docker`, revisione `aa2c726`, `/healthz` ok, niente socket nel container, nessun traceback, nessun blocco inatteso
+  nel proxy; riepilogo per Homepage `{versione 3.54.2, punteggio 100, alto, 19 ok, 0 attenzione, 0 problemi}` e carta
+  iclouddr `{0.4.5, 100, alto, 5 ok}` (con la 3.54.1 era 97: vedi la voce della 3.54.2). Il rinnovo di Maria fatto con la
+  3.54.0 era riuscito nonostante il 500: sessione sostituita, container ripartito alle 16:26, nessun accesso fallito dopo.
 - **3.54.2: livello di sicurezza di nuovo 100 con iclouddr 0.4.5.** Dopo la 0.4.5 il riepilogo dava 97 (18 ok, 1 attenzione):
   il controllo «Immagine aggiornata» segnava come vecchio ogni container diverso dall'immagine attesa, anche se più nuovo, e
   l'attesa era fissata a `iclouddr:0.4.4`. Ora conta solo chi è indietro (confronto di versione con `_ver`; un tag mancante
