@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-11
+- **3.54.2: livello di sicurezza di nuovo 100 con iclouddr 0.4.5.** Dopo la 0.4.5 il riepilogo dava 97 (18 ok, 1 attenzione):
+  il controllo «Immagine aggiornata» segnava come vecchio ogni container diverso dall'immagine attesa, anche se più nuovo, e
+  l'attesa era fissata a `iclouddr:0.4.4`. Ora conta solo chi è indietro (confronto di versione con `_ver`; un tag mancante
+  resta da aggiornare) e `ICLOUDDR_DEFAULT_IMAGE` (immagine dei container nuovi e versione attesa) è `iclouddr:0.4.5`. File:
+  `gui/posture.py`, `gui/app.py` (`ICLOUDDR_DEFAULT_IMAGE`, `APP_VERSION`), `tests/test_posture.py`
+  (`test_iclouddr_piu_nuovo_va_bene`: 0.4.10 ok, 0.4.3 e senza tag attenzione).
 - **3.54.1: il codice 2FA di un container Drive non dà più «Internal Server Error».** Rinnovando la sessione Apple di Maria
   (Simone: «Sì, rinnovala»), il codice è stato accettato, la sessione sostituita e il container riavviato, ma la pagina ha
   risposto 500: in `u_code` la riga `rc, out, _ = dexec(...)` rendeva `_` (la traduzione) una variabile locale di tutta la

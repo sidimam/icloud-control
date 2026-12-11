@@ -1044,7 +1044,7 @@ def u_logs_txt(name):
 # Il file /config/pim-accounts.json del container iclouddr (600, utente abc 99:100) contiene anche le password per app:
 # la GUI non le mostra mai, le sostituisce solo se ne viene scritta una nuova.
 ACC_TYPES = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook", "other": "Altro (IMAP)"}
-ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.4"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
+ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.5"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
 ACC_FOLDERS = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook"}   # cartella fissa per servizio (3.8.3)
 def acc_folder(a): return a.get("folder") or ACC_FOLDERS.get(a.get("type")) or a.get("label") or "Account"
 def _acc_path(u):
@@ -3445,7 +3445,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.54.1"
+APP_VERSION = "3.54.2"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

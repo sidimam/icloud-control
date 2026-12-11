@@ -124,9 +124,11 @@ def _iclouddr(f, expected):
                   ("Porte pubblicate: " + ", ".join(exposed)) if exposed else
                   f"{len(cts)} container senza porte pubblicate: i dati si raggiungono solo da Unraid; iCloud Control mostra lo stato, non i dati.",
                   "Togli le porte dal template del container." if exposed else ""))
-    old = sorted(f"{c['name']} ({c.get('image') or '?'})" for c in cts if expected and c.get("image") != expected)
+    # 3.54.2: conta solo chi è INDIETRO rispetto alla versione attesa; un container già su una versione più nuova va bene
+    # (con iclouddr 0.4.5 e l'attesa ancora a 0.4.4 il livello scendeva a 97 per un aggiornamento).
+    old = sorted(f"{c['name']} ({c.get('image') or '?'})" for c in cts if expected and _ver(c.get("image")) < _ver(expected))
     out.append(_c(A, "versione", "Immagine aggiornata", WARN if old else OK, 2,
-                  ("Non sono su " + expected + ": " + ", ".join(old)) if old else f"Tutti su {expected or 'la stessa immagine'}.",
+                  ("Più vecchi di " + expected + ": " + ", ".join(old)) if old else f"Tutti su {expected or 'la stessa immagine'} o successiva.",
                   "Aggiorna il tag nei template e ricrea i container." if old else ""))
     # 3.52.0: punto 7 dell'audit, corretto in iclouddr 0.4.4 (nomi con «%2F» o «..%2F» che uscivano dalla cartella)
     vecchi = sorted(f"{c['name']} ({c.get('image') or '?'})" for c in cts if _ver(c.get("image")) < (0, 4, 4))

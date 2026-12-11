@@ -67,6 +67,17 @@ class Livello(unittest.TestCase):
         self.assertEqual(stato(r, "segreti", "iclouddr"), "rischio"); self.assertEqual(stato(r, "spenti"), "attenzione")
         self.assertEqual(r["livello"], "basso")
 
+    def test_iclouddr_piu_nuovo_va_bene(self):
+        """3.54.2: un container su una versione successiva a quella attesa non abbassa il livello."""
+        f = buoni(); f["iclouddr"].append({"name": "iclouddr-b", "image": "ghcr.io/sidimam/iclouddr:0.4.10", "running": True,
+                                          "accounts_mode": 0o600})
+        r = PO.valuta(f, IMG, NOW)
+        self.assertEqual(stato(r, "versione"), "ok")
+        f["iclouddr"][-1]["image"] = "ghcr.io/sidimam/iclouddr:0.4.3"
+        self.assertEqual(stato(PO.valuta(f, IMG, NOW), "versione"), "attenzione")
+        f["iclouddr"][-1]["image"] = "ghcr.io/sidimam/iclouddr"   # senza tag: non si sa, quindi da aggiornare
+        self.assertEqual(stato(PO.valuta(f, IMG, NOW), "versione"), "attenzione")
+
     def test_password_per_app_e_dispositivi_vecchi(self):
         f = buoni(); f["app_passwords"] = ["Simone · Gmail"]
         f["devices"].append({"id": "d2", "name": "Vecchio iPad", "last_seen": NOW - 90 * 86400})
