@@ -5,6 +5,10 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-14
+- **3.54.3 e 3.54.4 in produzione** (Simone: «Sì, pubblica»): tag v3.54.3 (`5c05b59`) e v3.54.4 (`fe9a8b0`), immagine di
+  GitHub Actions, `update_container icloud-control` con il controllo 2FA a 0 prima. Verifica alle 07:27: `running` su
+  `icc-docker`, revisione `fe9a8b0`, `/healthz` ok, niente socket, nessun traceback né blocco inatteso nel proxy, riepilogo
+  `{3.54.4, 100, alto, 19 ok}`; `al_compare_after()` nel container: 3,1 s.
 - **3.54.4: «Sposta nel cestino» dall'app non finisce più in «Server non raggiungibile».** Simone il 14/12 alle 07:13 ha
   spostato 865 file di iCloud Drive (registro del bridge: «865 spostati»), ma il server ha risposto solo alle 07:14:30 perché
   dopo l'azione rifaceva tutto il confronto (di solito 2-3 s, quella volta ~48 s); l'app, che aspetta 60 s e poi riprova
