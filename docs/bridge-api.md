@@ -169,6 +169,12 @@ nella pagina web, non i nomi di `/me`. Ambiti (`ambito`): `drive`, `foto`, `post
 - `GET /allinea/elementi?persona=Simone&ambito=drive&quali=solo_nas|solo_cloud|diversi[&sotto=<key>][&da=0]` → al più 200
   per volta: `{"elementi": [{"path", "size", "pronto", "giri", "titolo", "da", "cartella", "motivo", "cloud_size"}], "totale": n}`
   (i campi presenti dipendono dall'ambito).
+- `GET /allinea/file?persona=Simone&ambito=foto&path=<path>` oppure `GET /allinea/file?cestino=<id>` (3.55.0) → il file per
+  l'anteprima (Quick Look nell'app, build 15): solo un elemento che il Confronto mostra a quella persona (`solo_nas` o
+  `diversi`) o che sta nel suo cestino; niente collegamenti simbolici, al più 200 MB (`413 too_large`), `Cache-Control:
+  no-store`, nome in `Content-Disposition`. Ambito `posta`: testo semplice (`messaggio.txt`) con intestazioni, testo e nomi
+  degli allegati, senza HTML. File non mostrato o sparito → `404 not_found`; persona di un altro profilo → 403. Ogni
+  anteprima va nel registro del bridge (`allinea-anteprima`).
 - `POST /allinea/prova` `{"persona"?, "ambito"?, "sotto"?, "elementi"?: ["<path>", …]}` → prova a secco, non sposta niente:
   `{"id": "<12 hex>", "n", "oltre": bool, "retention_days", "groups": [{"persona", "ambito", "label", "n", "totale", "soglia",
   "oltre", "in_attesa", "size", "esempi": ["…"]}]}`. Senza `persona` un amministratore prova tutte le persone, gli altri la propria.

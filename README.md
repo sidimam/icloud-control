@@ -348,6 +348,9 @@ Dalla 3.43 tutto questo c'è anche nell'**app iPhone** (build 11): Controllo ›
 capsule colorate, dettaglio per ambito e scelta dei singoli elementi, prova a secco con soglia e conferma, cestino con
 filtri, ripristino ed eliminazione, registro e (solo amministratori) impostazioni. Passa da `/api/bridge/v1/allinea/*`
 con le stesse regole della pagina: un utente vede e allinea solo la persona del suo profilo, un amministratore tutte.
+Dalla 3.55 (app build 15) ogni elemento «solo su Unraid», «diverso» o nel cestino ha l'**anteprima** (occhio → Quick Look:
+foto, video, PDF, documenti; la posta come testo semplice). Dopo «Sposta nel cestino» i file escono subito anche dall'indice
+di ricerca, così il Confronto non li rimostra fino alla scansione dopo.
 
 **Cestino**: `<share>/.cestino-icloud/<persona>/<ambito>/<data>-<lavoro>/…`. La retention si sceglie in Impostazioni da
 1 giorno a 6 mesi (vale anche per ciò che è già nel cestino e per il cestino della scheda Files); alla scadenza gli elementi

@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-14
+- **3.55.0 in produzione** (Simone: «Sì, pubblica»): tag v3.55.0 (`5e3bbf8`), immagine di GitHub Actions, `update_container
+  icloud-control` con il controllo 2FA a 0 prima. Verifica alle 09:06: `running` sulla revisione `5e3bbf8`, `/healthz` ok,
+  riepilogo `{3.55.0, 100, alto, 19 ok}`, nessun traceback. Anteprima provata con curl e un dispositivo di prova (poi
+  revocato): una foto di Simone «solo su Unraid» → 200 `image/png`, `/etc/passwd` → 404, senza token → 401, un messaggio di
+  posta → 200 testo con From e Subject; tutte nel registro del bridge (`allinea-anteprima`). Da sistemare alla prossima
+  versione: la posta esce con `charset=utf-8` ripetuto nel Content-Type (innocuo). README › Confronto e
+  `docs/bridge-api.md` (`GET /allinea/file`) aggiornati. App iPhone build 15 caricata su TestFlight.
 - **3.55.0, ritocco della posta in anteprima** (dopo la prova nel simulatore: «il pacco arriva domani .»): i tag in linea
   (`<b>`, `<a>`, `<span>`…) si tolgono senza lasciare spazi e le righe non iniziano più con uno spazio. Prova aggiornata in
   `tests/test_allinea_anteprima.py`; prove nell'immagine: 165, ok tranne le 8 già note. Commit locale, non pubblicata.
