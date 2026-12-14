@@ -63,7 +63,7 @@ class Posta(unittest.TestCase):
                "Content-Type: multipart/mixed; boundary=XX\r\n\r\n"
                "--XX\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
                "<html><head><style>p{color:red}</style></head><body><p>Ciao&nbsp;Simone,</p>"
-               "<img src=\"https://traccia.example/p.gif\"><p>il saldo &egrave; pronto.</p></body></html>\r\n"
+               "<img src=\"https://traccia.example/p.gif\"><p>il saldo &egrave; <b>pronto</b>.</p></body></html>\r\n"
                "--XX\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"estratto.pdf\"\r\n"
                "Content-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--XX--\r\n")
         p = os.path.join(tempfile.mkdtemp(), "1.eml:2,S")
@@ -74,6 +74,7 @@ class Posta(unittest.TestCase):
         self.assertIn("From: Banca <info@banca.example>", t)
         self.assertIn("Ciao\xa0Simone", t)
         self.assertIn("il saldo è pronto.", t)
+        self.assertIn("\nil saldo", t)              # niente spazio all'inizio della riga
         self.assertIn("• estratto.pdf", t)
         self.assertNotIn("<", t.split("\n\n", 1)[1].replace("<info@", ""))   # nessun tag, nessun link all'immagine
         self.assertNotIn("traccia.example", t)

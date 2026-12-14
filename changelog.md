@@ -5,6 +5,9 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-14
+- **3.55.0, ritocco della posta in anteprima** (dopo la prova nel simulatore: «il pacco arriva domani .»): i tag in linea
+  (`<b>`, `<a>`, `<span>`…) si tolgono senza lasciare spazi e le righe non iniziano più con uno spazio. Prova aggiornata in
+  `tests/test_allinea_anteprima.py`; prove nell'immagine: 165, ok tranne le 8 già note. Commit locale, non pubblicata.
 - **3.55.0 — anteprima degli elementi del Confronto e indice ripulito dopo lo spostamento** (Simone, 14/12/2026, dalla
   schermata «Solo su Unraid» dell'app: «manca un visualizzatore anteprima veloce per capire ad esempio di che foto si tratta»).
   - Nuovo `GET /api/bridge/v1/allinea/file?persona=&ambito=&path=` (o `?cestino=<id>`) per Quick Look nell'app: legge

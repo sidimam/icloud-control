@@ -856,9 +856,11 @@ def mail_preview(local, limit=200_000):
     if body is None and html:
         t = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", html)
         t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>", "\n", t)
+        t = re.sub(r"(?i)</?(b|i|u|em|strong|span|a|font|small|big|sup|sub)\b[^>]*>", "", t)   # in linea: senza spazi
         t = re.sub(r"<[^>]+>", " ", t)
         import html as _h
         body = re.sub(r"[ \t]+", " ", _h.unescape(t))
+        body = re.sub(r"[ \t]*\n[ \t]*", "\n", body)
         body = re.sub(r"\n\s*\n+", "\n\n", body).strip()
     out = "\n".join(head) + "\n\n" + (body or "").strip()
     if att:
