@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-14
+- **3.54.4: «Sposta nel cestino» dall'app non finisce più in «Server non raggiungibile».** Simone il 14/12 alle 07:13 ha
+  spostato 865 file di iCloud Drive (registro del bridge: «865 spostati»), ma il server ha risposto solo alle 07:14:30 perché
+  dopo l'azione rifaceva tutto il confronto (di solito 2-3 s, quella volta ~48 s); l'app, che aspetta 60 s e poi riprova
+  sull'indirizzo di casa, ha mostrato l'errore e il Confronto vecchio («Pronti per il cestino 865»), così sembrava che non
+  cestinasse. Ora `al_compare_after()` rifà il confronto in un thread e la risposta lo aspetta al più 10 s (poi finisce in
+  background), per l'app (`/v1/allinea/esegui`, `/ripristina`) e per il web (`/allinea/api/esegui`, `/ripristina`). File:
+  `gui/app.py`, `gui/devices.py`, `tests/test_allinea_attesa.py` (nuovo: confronto lento di 1,5 s con attesa 0,2 s → risposta
+  sotto il secondo e cache aggiornata dopo; confronto veloce → aggiornato subito). Gli 865 (449 `Documents/Home`, 394
+  `Procreate Brushes`, 6 `iFarmaci/backup`, 16 sparsi) sono nel cestino di Allinea per 30 giorni.
 - **3.54.3: tolto l'avviso «✅ il collegamento Google funziona ancora dopo 8 giorni»** (Simone, sull'email per Sofia: «questo
   tipo di avviso non mi serve»). Era una conferma una tantum per ogni account Google collegato con OAuth (serviva a vedere
   che l'app «In produzione» non scade a 7 giorni come in «Test»). Restano gli avvisi su cui fare qualcosa: account da

@@ -1312,7 +1312,7 @@ def al_esegui():
         msg = str(e) if isinstance(e, ValueError) else "Prova a secco non trovata: rifalla"
         return err("bad_request", msg, 400)
     audit("allinea", r.get("ok", False), f"{r.get('spostati', 0)} spostati" if r.get("ok") else "bloccato dalla soglia", request.dev)
-    A.al_compare(fresh=True); A.SI.agg_clear()
+    A.al_compare_after()   # 3.54.4: al più 10 s, poi in background
     return jsonify(r)
 
 
@@ -1338,7 +1338,7 @@ def al_ripristina():
         p = _al_own_or_403()
     r = A.AL_ENGINE.restore(request.dev["profile"], ids, p, sc)
     audit("allinea-ripristina", not r.get("errori"), f"{r.get('ripristinati', 0)} ripristinati", request.dev)
-    A.al_compare(fresh=True); A.SI.agg_clear()
+    A.al_compare_after()   # 3.54.4: al più 10 s, poi in background
     return jsonify(r)
 
 

@@ -3442,7 +3442,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.54.3"
+APP_VERSION = "3.54.4"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3586,6 +3586,15 @@ def al_compare(fresh=False):
                 finally: _ALC["busy"] = False
             threading.Thread(target=run, daemon=True).start()
     return _ALC["v"]
+def al_compare_after(wait=10):
+    """3.54.4: dopo un'azione (sposta, ripristina) il confronto si rifà in un thread e la risposta lo aspetta al più `wait`
+    secondi. Di solito dura 2-3 s; il 14/12/2026, dopo 865 file spostati, ne ha impiegati ~48 e l'app (attesa 60 s) ha
+    mostrato «Server non raggiungibile» con lo spostamento già fatto. Se non finisce in tempo, finisce in background."""
+    def run():
+        try: _ALC.update(v=AL_ENGINE.compare(), t=time.time())
+        except Exception as e: print(f"allinea: confronto {e}", flush=True)
+    t = threading.Thread(target=run, daemon=True); t.start(); t.join(wait)
+    SI.agg_clear()
 def allinea_loop():
     """Ogni 10 minuti: registra gli elenchi nuovi (giri in cui un file manca), cancella dal cestino ciò che è scaduto, avvisa
     delle scadenze vicine e rifà il confronto. Le novità pronte per «Allinea» arrivano come riepilogo (3.47.0, AL.Engine.digest):
@@ -3640,7 +3649,7 @@ def allinea_api_run():
     d = _al_json()
     try: r = AL_ENGINE.execute(str(d.get("id", "")), me() or "admin", forza=bool(d.get("forza")))
     except (ValueError, FileNotFoundError) as e: return jsonify({"ok": False, "errore": str(e)}), 400
-    al_compare(fresh=True); SI.agg_clear(); return jsonify(r)
+    al_compare_after(); return jsonify(r)
 @app.get("/allinea/api/cestino")
 def allinea_api_trash():
     p = request.args.get("persona") or None; _al_person_ok(p)
@@ -3654,7 +3663,7 @@ def allinea_api_restore():
     ok = set(allowed_persons()); ids = d.get("ids")
     if ids is not None: ids = [r["id"] for r in AL_ENGINE.trash_list() if r["id"] in {int(i) for i in ids} and r["person"] in ok]
     elif not p and not ((not accounts.any_password()) or accounts.is_admin(me())): p = _icloud_label_of_me() or abort(403)
-    r = AL_ENGINE.restore(me() or "admin", ids, p, d.get("ambito") or None); al_compare(fresh=True); SI.agg_clear(); return jsonify(r)
+    r = AL_ENGINE.restore(me() or "admin", ids, p, d.get("ambito") or None); al_compare_after(); return jsonify(r)
 @app.post("/allinea/api/elimina")
 def allinea_api_purge():
     d = _al_json(); ok = set(allowed_persons())
