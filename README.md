@@ -766,8 +766,8 @@ Cloud, una volta sola): [`docs/oauth-registrazione.md`](docs/oauth-registrazione
 - **Server CalDAV e CardDAV** già compilati con gli indirizzi standard del servizio (iCloud, Gmail); si salva solo un
   indirizzo diverso, così un account «Altro» può avere il suo CalDAV/CardDAV.
 - **Avvisi** (Telegram ed email, prefisso di iCloud Control, una volta sola finché la situazione non cambia): account da
-  ricollegare, account OAuth che non sincronizza da 6 ore, collegamento Google che dura oltre gli 8 giorni (conferma che
-  l'app «In produzione» non scade a 7 giorni), segreto Microsoft che scade fra 30 e fra 7 giorni.
+  ricollegare, account OAuth che non sincronizza da 6 ore, segreto Microsoft che scade fra 30 e fra 7 giorni. Solo cose da
+  fare: dalla 3.54.3 non arriva più la conferma «il collegamento Google funziona ancora dopo 8 giorni».
 
 - **Informativa sulla privacy** (dalla 3.47.1): `/privacy` si apre senza login, in italiano o inglese. Google la chiede
   per pubblicare l'app «In produzione»: va nel campo «Link alle norme sulla privacy» del Branding. Non mostra nessun dato

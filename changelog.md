@@ -4,6 +4,13 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-14
+- **3.54.3: tolto l'avviso «✅ il collegamento Google funziona ancora dopo 8 giorni»** (Simone, sull'email per Sofia: «questo
+  tipo di avviso non mi serve»). Era una conferma una tantum per ogni account Google collegato con OAuth (serviva a vedere
+  che l'app «In produzione» non scade a 7 giorni come in «Test»). Restano gli avvisi su cui fare qualcosa: account da
+  ricollegare, sincronizzazione ferma da 6 ore, segreto Microsoft in scadenza. File: `gui/app.py` (`oauth_check`,
+  `APP_VERSION`), `tests/test_oauth_link.py` (ora si aspetta 0 avvisi «8 giorni»), README (sezione Avvisi).
+
 ## 2026-12-11
 - **3.54.1 e 3.54.2 in produzione** (Simone: «Sì, pubblica»): tag v3.54.1 (`00f8309`) e v3.54.2 (`aa2c726`), immagini di
   GitHub Actions, `update_container icloud-control` con il controllo 2FA a 0 prima. Verifica alle 16:37: container `running`

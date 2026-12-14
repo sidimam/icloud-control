@@ -1234,11 +1234,8 @@ def oauth_check(now=None):
                     out.append(f"⚠️ {person}: {a.get('label')} ({prov}) non riesce a sincronizzare da 6 ore: " + "; ".join(f"{k}: {v}" for k, v in r["errors"].items())[:500])
                     new[key + "/errore-avvisato"] = now
                 elif old.get(key + "/errore-avvisato"): new[key + "/errore-avvisato"] = old[key + "/errore-avvisato"]
-            if o["provider"] == "google" and o.get("connected_at"):
-                k8 = key + "/8giorni"
-                if old.get(k8): new[k8] = old[k8]
-                elif now - o["connected_at"] >= 8 * 86400 and (ro.get("refreshed") or 0) >= o["connected_at"] + 7 * 86400 and ro.get("ok"):
-                    new[k8] = now; out.append(f"✅ {person}: il collegamento Google di {a.get('label')} funziona ancora dopo 8 giorni (il rinnovo non scade come in «Test»).")
+            # 3.54.3: niente più «✅ il collegamento Google funziona ancora dopo 8 giorni» (Simone, 14/12/2026: «questo tipo di
+            # avviso non mi serve»). Gli avvisi dicono solo cosa c'è da fare; un collegamento scaduto arriva comunque da «ricollega».
     left = OL.secret_days_left()
     if left is not None and any((a.get("oauth") or {}).get("provider") == "microsoft" for u in c.get("users", {}).values() if utype(u) == "iclouddrive" for a in acc_load(u)):
         for soglia in (30, 7):
@@ -3445,7 +3442,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.54.2"
+APP_VERSION = "3.54.3"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

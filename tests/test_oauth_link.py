@@ -226,7 +226,7 @@ class TestAvvisi(Base):
         self.acc(accs=list(a.values()))
         self.stato({"oauth": {"ok": True, "refreshed": t0 + 8 * 86400}, "errors": {"mail": "HTTP 500"}})
         self.A.oauth_check(); self.A.oauth_check(now=time.time() + 7 * 3600); self.A.oauth_check(now=time.time() + 8 * 3600)
-        self.assertEqual(sum("8 giorni" in x for x in self.notifiche), 1)
+        self.assertEqual(sum("8 giorni" in x for x in self.notifiche), 0)   # 3.54.3: niente avvisi di sola conferma
         self.assertEqual(sum("6 ore" in x for x in self.notifiche), 1)
 
     def test_niente_avviso_per_errori_di_prima_del_collegamento(self):
