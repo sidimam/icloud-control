@@ -5,6 +5,22 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-14
+- **3.55.0 — anteprima degli elementi del Confronto e indice ripulito dopo lo spostamento** (Simone, 14/12/2026, dalla
+  schermata «Solo su Unraid» dell'app: «manca un visualizzatore anteprima veloce per capire ad esempio di che foto si tratta»).
+  - Nuovo `GET /api/bridge/v1/allinea/file?persona=&ambito=&path=` (o `?cestino=<id>`) per Quick Look nell'app: legge
+    solo un file che il Confronto mostra a quella persona (solo su Unraid o diverso, `Engine.preview_path`) o che sta nel
+    suo cestino (`preview_trash`); niente collegamenti simbolici, al massimo 200 MB, `Cache-Control: no-store`, ogni
+    anteprima nel registro del bridge (`allinea-anteprima`). La posta arriva come testo semplice (`mail_preview`:
+    intestazioni, testo, nomi degli allegati; l'HTML diventa testo, così niente immagini remote né pixel di tracciamento).
+  - Dopo «Sposta nel cestino» i file spostati escono subito dall'indice di ricerca (`AllineaCtx.forget`). Prima restavano
+    fino alla scansione successiva e il Confronto li rimostrava come «solo su Unraid, manca da 0 giri su 2»: è quello che
+    mostrava la schermata delle 08:33, con le 707 foto `__original__` che Simone aveva già spostato alle 08:00.
+  - File: `gui/allinea.py`, `gui/app.py` (3.55.0, `forget`), `gui/devices.py` (endpoint), nuovo
+    `tests/test_allinea_anteprima.py` (elementi mostrati e non, `/etc/passwd` e `..`, link simbolico, cestino e ripristino,
+    indice ripulito e indice bloccato che non ferma lo spostamento, posta HTML → testo, endpoint: persona di altri 403,
+    ambito sbagliato 400, file non mostrato 404, cestino solo delle proprie persone, posta in text/plain). Prove
+    nell'immagine: 165, ok tranne le 8 già note di `test_parsers`/`test_sync` (date delle spedizioni). Commit locale, non
+    pubblicata.
 - **3.54.3 e 3.54.4 in produzione** (Simone: «Sì, pubblica»): tag v3.54.3 (`5c05b59`) e v3.54.4 (`fe9a8b0`), immagine di
   GitHub Actions, `update_container icloud-control` con il controllo 2FA a 0 prima. Verifica alle 07:27: `running` su
   `icc-docker`, revisione `fe9a8b0`, `/healthz` ok, niente socket, nessun traceback né blocco inatteso nel proxy, riepilogo

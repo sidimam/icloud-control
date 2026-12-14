@@ -14,7 +14,7 @@ Stato in /app/state/bridge/ (600); chiave APNs (.p8) in /app/state/bridge/apns/,
 """
 import base64, gzip, hashlib, json, os, re, secrets, socket, struct, subprocess, threading, time, urllib.parse, zlib
 
-from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 _G = {}
@@ -1290,6 +1290,49 @@ def al_elementi():
     except ValueError:
         abort(400)
     return jsonify(A.AL_ENGINE.items(p, sc, w, a.get("sotto") or None, da, 200))
+
+
+# 3.55.0: anteprima di un elemento per Quick Look nell'app (Simone, 14/12/2026: «manca un visualizzatore anteprima veloce per
+# capire ad esempio di che foto si tratta»). Solo file che il Confronto mostra alla persona (solo su Unraid o diversi) o che
+# stanno nel suo cestino; la posta arriva come testo semplice. Ogni anteprima va nel registro del bridge.
+AL_PREVIEW_MAX = 200 * 1024 * 1024
+
+
+@api.get("/v1/allinea/file")
+def al_file():
+    a = request.args
+    if a.get("cestino"):
+        try:
+            tid = int(a["cestino"])
+        except ValueError:
+            abort(400)
+        row, local = A.AL_ENGINE.preview_trash(tid)
+        if not row or row["person"] not in set(_al_labels()):
+            abort(404)
+        scope, name = row["scope"], row.get("title") or os.path.basename(row["orig"] or "")
+    else:
+        p = _al_person(a.get("persona", "")) or abort(400)
+        scope = _al_scope(a.get("ambito", "")) or abort(400)
+        path = a.get("path") or abort(400)
+        local = A.AL_ENGINE.preview_path(p, scope, path)
+        name = os.path.basename(path)
+    if not local:
+        return err("not_found", "File non trovato su Unraid (spostato o cancellato): rifai il confronto", 404)
+    audit("allinea-anteprima", True, f"{scope}: {name[:80]}", request.dev)
+    if scope == "posta":
+        try:
+            text = A.AL.mail_preview(local)
+        except Exception as e:
+            return err("bad_request", f"Messaggio non leggibile: {type(e).__name__}", 422)
+        r = Response(text, mimetype="text/plain; charset=utf-8")
+        r.headers["Content-Disposition"] = "inline; filename=messaggio.txt"
+        r.headers["Cache-Control"] = "no-store"
+        return r
+    if os.path.getsize(local) > AL_PREVIEW_MAX:
+        return err("too_large", "File troppo grande per l'anteprima (oltre 200 MB)", 413)
+    r = send_file(local, download_name=name or os.path.basename(local), as_attachment=False, conditional=False)
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
 @api.post("/v1/allinea/prova")

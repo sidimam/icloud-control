@@ -3442,7 +3442,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.54.4"
+APP_VERSION = "3.55.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3525,6 +3525,17 @@ class AllineaCtx:
                 return [(r[0], r[1], {"folder": r[2], "title": r[3], "from": r[4]}) for r in c.execute("select path, size, json_extract(extra, '$.folder'), title, json_extract(extra, '$.from') from items where kind='mail' and person=?", (person,))]
             return [(r[0], r[1], None) for r in c.execute("select path, size from items where kind=? and person=?", (kind, person))]
         finally: c.close()
+    def forget(self, paths):
+        """3.55.0: toglie dall'indice i file appena spostati nel cestino (senza aspettare la scansione dopo)."""
+        c = SI.connect()
+        try:
+            for i in range(0, len(paths), 500):
+                part = list(paths[i:i + 500]); q = ",".join("?" * len(part))
+                c.execute(f"delete from fts where rowid in (select id from items where path in ({q}))", part)
+                c.execute(f"delete from items where path in ({q})", part)
+            c.commit()
+        finally: c.close()
+        SI.agg_clear()
     def index_count(self, kind, person):
         c = SI.connect()
         try: return c.execute("select count(*) from items where kind=? and person=?", (kind, person)).fetchone()[0]

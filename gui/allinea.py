@@ -593,7 +593,7 @@ class Engine:
                 return {"ok": False, "bloccato": True, "gruppi": [{k: v for k, v in g.items() if k != "paths"} for g in over]}
             job = uuid.uuid4().hex[:10]
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
-            moved, skipped, errors, summary = 0, 0, [], []
+            moved, skipped, errors, summary, gone = 0, 0, [], [], []
             for g in plan["groups"]:
                 lst, _t = self.candidates(g["persona"], g["ambito"], g["paths"])
                 ok_paths = {x["path"]: x for x in lst}
@@ -605,7 +605,7 @@ class Engine:
                         skipped += 1; continue
                     try:
                         self._to_trash(job, stamp, g["persona"], g["ambito"], x, q.get(pth))
-                        n += 1
+                        n += 1; gone.append(pth)
                     except Exception as e:
                         errors.append(f"{os.path.basename(pth)}: {type(e).__name__}: {str(e)[:100]}")
                 moved += n
@@ -614,6 +614,13 @@ class Engine:
             for g in plan["groups"]:
                 if g["ambito"] in PIM_SCOPES:
                     self._clean_lots(g["persona"])
+            # 3.55.0: l'indice ricordava i file spostati fino alla scansione dopo, e il Confronto li rimostrava come
+            # «solo su Unraid, manca da 0 giri su 2» (Simone, 14/12/2026: 707 foto già nel cestino)
+            if gone and hasattr(self.ctx, "forget"):
+                try:
+                    self.ctx.forget(gone)
+                except Exception as e:
+                    print(f"allinea: indice non aggiornato: {e}", flush=True)
             try:
                 os.remove(ppath)
             except OSError:
@@ -676,6 +683,32 @@ class Engine:
                         shutil.rmtree(ld, ignore_errors=True)
 
     # -- cestino
+    # -- anteprima (3.55.0): Simone, 14/12/2026: «manca un visualizzatore anteprima veloce per capire ad esempio di che
+    # foto si tratta». Si legge solo un file che il Confronto mostra (solo su Unraid o diverso) o che sta nel cestino.
+    def preview_path(self, person, scope, path):
+        """Percorso locale del file di un elemento del Confronto, o None se non è fra quelli mostrati."""
+        r = self.scope_data(person, scope)
+        if not r:
+            return None
+        if not any(x.get("path") == path for w in ("solo_nas", "diversi") for x in r[2].get(w, [])):
+            return None
+        return self._readable(self.ctx.to_local(path))
+
+    def preview_trash(self, tid):
+        """(riga, percorso locale) di un elemento ancora nel cestino, o (None, None)."""
+        with self.s.c() as c:
+            row = c.execute("select * from trash where id=? and state='in'", (tid,)).fetchone()
+        if not row:
+            return None, None
+        return dict(row), self._readable(row["tpath"])
+
+    @staticmethod
+    def _readable(local):
+        # un collegamento simbolico potrebbe portare fuori dalle cartelle della persona: non si segue
+        if not local or os.path.islink(local) or not os.path.isfile(local):
+            return None
+        return local
+
     def trash_list(self, person=None, scope=None, state="in"):
         st = self.settings(); days = st["retention_days"]
         q, a = "select * from trash where state=?", [state]
@@ -795,6 +828,42 @@ class Engine:
         for r in rows:
             r["detail"] = json.loads(r["detail"] or "{}")
         return rows
+
+
+def mail_preview(local, limit=200_000):
+    """Messaggio di posta (file di mbsync) come testo semplice per l'anteprima: intestazioni, testo, nomi degli allegati.
+    Niente HTML: aprirlo caricherebbe le immagini remote (pixel di tracciamento)."""
+    from email import policy
+    from email.parser import BytesParser
+    with open(local, "rb") as f:
+        m = BytesParser(policy=policy.default).parse(f)
+    head = [f"{k}: {m[k]}" for k in ("From", "To", "Cc", "Date", "Subject") if m[k]]
+    body, html, att = None, None, []
+    for part in m.walk():
+        if part.is_multipart():
+            continue
+        name = part.get_filename()
+        if name or part.get_content_disposition() == "attachment":
+            att.append(name or part.get_content_type())
+            continue
+        try:
+            if part.get_content_type() == "text/plain" and body is None:
+                body = part.get_content()
+            elif part.get_content_type() == "text/html" and html is None:
+                html = part.get_content()
+        except (LookupError, ValueError):
+            continue
+    if body is None and html:
+        t = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", html)
+        t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>", "\n", t)
+        t = re.sub(r"<[^>]+>", " ", t)
+        import html as _h
+        body = re.sub(r"[ \t]+", " ", _h.unescape(t))
+        body = re.sub(r"\n\s*\n+", "\n\n", body).strip()
+    out = "\n".join(head) + "\n\n" + (body or "").strip()
+    if att:
+        out += "\n\nAllegati:\n" + "\n".join(f"• {a}" for a in att)
+    return out[:limit]
 
 
 def _summary(rows):
