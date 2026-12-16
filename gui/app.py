@@ -1613,12 +1613,13 @@ def create_drive(c, f, name, short):
 # ---- riavvio automatico dei giri bloccati (2.5). mandarons/icloud-drive a volte resta appeso su una connessione morta (CLOSE_WAIT)
 # a metà giro: nessuna riga di log, rete e CPU ferme, e non riparte più da solo (visto il 3/11/2026: 13:26→17:19 e 17:19→21:38).
 # Ogni AUTOHEAL_CHECK_S secondi, per ogni container iclouddr acceso con un giro in corso: se negli ultimi AUTOHEAL_IDLE_MIN minuti
-# ha ricevuto meno di 5 MB e usato meno di 1 s di CPU, oppure il giro dura da più di max(AUTOHEAL_MAX_CYCLE_H, 3 × l'ultimo) senza
+# ha ricevuto meno di 5 MB, inviato meno di 100 KB (3.56.2) e usato meno di 1 s di CPU, oppure il giro dura da più di max(AUTOHEAL_MAX_CYCLE_H, 3 × l'ultimo) senza
 # scaricare (meno di 50 MB negli ultimi AUTOHEAL_IDLE_MIN minuti), il container viene riavviato. Al massimo AUTOHEAL_MAX_RESTARTS riavvii in 6 ore per container, poi un avviso Telegram e basta.
 AH_ON = os.environ.get("AUTOHEAL", "1") != "0"; AH_CHECK = int(os.environ.get("AUTOHEAL_CHECK_S", "120"))
 AH_IDLE = int(os.environ.get("AUTOHEAL_IDLE_MIN", "10")); AH_MAXH = float(os.environ.get("AUTOHEAL_MAX_CYCLE_H", "4"))
 AH_MAXR = int(os.environ.get("AUTOHEAL_MAX_RESTARTS", "3")); AH_FILE = os.path.join(APP_DIR, "state", "autoheal.json")
-_ah_samples = {}   # container -> [(ts, byte ricevuti, µs di CPU)]
+AH_IDLE_TX = 100_000   # 3.56.2: byte inviati in AUTOHEAL_IDLE_MIN minuti sotto cui un giro può dirsi fermo
+_ah_samples = {}   # container -> [(ts, byte ricevuti, µs di CPU, byte inviati)]
 _ah_started = {}   # container -> StartedAt dell'ultimo campione
 def ah_events():
     try: return json.load(open(AH_FILE))
@@ -1626,19 +1627,23 @@ def ah_events():
 def ah_log(ev):
     evs = (ah_events() + [ev])[-200:]; os.makedirs(os.path.dirname(AH_FILE), exist_ok=True); json.dump(evs, open(AH_FILE, "w"), ensure_ascii=False, indent=1)
 def ah_counters(c):
-    """(byte ricevuti dal container, µs di CPU del solo programma iclouddr src/main.py). Il traffico e la CPU del modulo PIM
-    o un filo di keep-alive non devono far sembrare vivo un giro appeso (visto il 5/11/2026: ~1 KB/s con il giro fermo da 2 h)."""
+    """(byte ricevuti dal container, µs di CPU del solo programma iclouddr src/main.py, byte inviati dal container). Il traffico
+    e la CPU del modulo PIM o un filo di keep-alive non devono far sembrare vivo un giro appeso (visto il 5/11/2026: ~1 KB/s in
+    arrivo con il giro fermo da 2 h). I byte inviati (3.56.2) distinguono un elenco lento da un giro appeso: chi elenca manda una
+    richiesta ogni 1-2 s (~1 MB in 10 min), chi aspetta su una connessione morta manda solo qualche ACK."""
     import shlex
     cmd = "cat /proc/net/dev; for p in /proc/[0-9]*; do grep -qs src/main.py $p/cmdline && cat $p/stat; done"
     rc, out, _ = dexec(c, cmd, 30)
-    rx = next((int(l.split(":", 1)[1].split()[0]) for l in out.splitlines() if l.strip().startswith("eth0:")), None)
+    eth = next((l.split(":", 1)[1].split() for l in out.splitlines() if l.strip().startswith("eth0:")), None)
+    try: rx, tx = (int(eth[0]), int(eth[8])) if eth else (None, None)
+    except (IndexError, ValueError): rx = tx = None
     cpu = 0; found = False
     for l in out.splitlines():
         if ") " in l and l.split(" ", 1)[0].isdigit():
             f = l.rsplit(") ", 1)[1].split()
             try: cpu += (int(f[11]) + int(f[12])) * 10000; found = True   # tick di 10 ms → µs
             except (IndexError, ValueError): pass
-    return (rx, cpu) if rx is not None and found else None
+    return (rx, cpu, tx) if rx is not None and found else None
 def ah_check(name, u, c):
     ct = u["container"]; info = inspect(ct)
     if not info or not info["State"]["Running"]: _ah_samples.pop(ct, None); return
@@ -1654,13 +1659,16 @@ def ah_check(name, u, c):
     reason = None; run = max(x["running_min"] for x in cyc)
     long_ = max(AH_MAXH * 60, 3 * max((x["last_min"] or 0) for x in cyc))
     full = len(smp) >= 2 and smp[-1][0] - smp[0][0] >= AH_IDLE * 60
-    drx, dcpu = (smp[-1][1] - smp[0][1], (smp[-1][2] - smp[0][2]) / 1e6) if full else (None, None)
-    if full and (drx < 0 or dcpu < 0): _ah_samples.pop(ct, None); return   # contatori azzerati: ricomincia a misurare
+    drx, dcpu, dtx = (smp[-1][1] - smp[0][1], (smp[-1][2] - smp[0][2]) / 1e6, smp[-1][3] - smp[0][3]) if full else (None, None, None)
+    if full and (drx < 0 or dcpu < 0 or dtx < 0): _ah_samples.pop(ct, None); return   # contatori azzerati: ricomincia a misurare
     # 3.19.4: oltre il limite si riavvia solo se il giro non sta scaricando: l'8/11 il limite di 4 h ha interrotto un giro di
     # una persona che scaricava gigabyte (una cartella di lavoro appena sincronizzata), e il giro dopo ricominciava da capo.
     if run > long_ and not (full and drx >= 50_000_000): reason = f"giro {cyc[0]['kind']} in corso da {run} min (limite {int(long_)})"
-    elif full and run >= AH_IDLE and dcpu < 1 and drx < 5_000_000:
-        reason = f"giro {cyc[0]['kind']} fermo: il programma ha usato {dcpu:.1f} s di CPU in {AH_IDLE} min ({drx // 1000} KB ricevuti)"
+    # 3.56.2: «fermo» solo se il container non manda quasi niente. Il 14 e il 16/12 la regola ha riavviato 6 volte un giro sano
+    # di Simone che elencava le cartelle di Drive (una richiesta ogni 1-2 s, Apple lenta): 0,6-1,0 s di CPU e 0,2-3,8 MB
+    # ricevuti in 10 min, ma ~1 MB inviato. Ogni riavvio rifaceva l'elenco da zero e il giro non arrivava mai in fondo.
+    elif full and run >= AH_IDLE and dcpu < 1 and drx < 5_000_000 and dtx < AH_IDLE_TX:
+        reason = f"giro {cyc[0]['kind']} fermo: il programma ha usato {dcpu:.1f} s di CPU in {AH_IDLE} min ({drx // 1000} KB ricevuti, {dtx // 1000} KB inviati)"
     # 3.19.4: tolta la regola «lento e quasi fermo» della 3.19.1 (doppio del solito + < 5 s di CPU e < 20 MB in 10 min). Mentre
     # elenca le cartelle iclouddr aspetta Apple a ogni richiesta e usa 2-4 s di CPU ogni 10 min ANCHE quando lavora: lo stack
     # campionato ogni 15 s l'8/11 mostrava un container su una cartella diversa a ogni campione. La regola riavviava giri sani
@@ -3513,7 +3521,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.56.1"
+APP_VERSION = "3.56.2"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

@@ -218,10 +218,14 @@ ma non lascia scaricare, come i database dei password manager, e foto senza vers
 `mandarons/icloud-drive` a volte resta appeso a metà giro su una connessione morta: nessuna riga di log, rete e CPU ferme, e non
 riparte da solo. Ogni 2 minuti il dispatcher guarda i container iCloud Drive accesi con un giro in corso e li **riavvia** se:
 
-- negli ultimi 10 minuti hanno ricevuto meno di 5 MB e usato meno di 1 s di CPU (un giro sano, anche quando non scarica niente,
-  scorre le cartelle e riceve centinaia di KB al minuto), oppure
+- negli ultimi 10 minuti hanno ricevuto meno di 5 MB, **inviato meno di 100 KB** e usato meno di 1 s di CPU, oppure
 - il giro dura da più di 4 ore (o di 3 volte l'ultimo giro completo, se più lungo) **e non sta scaricando** (meno di 50 MB negli
   ultimi 10 minuti; dalla 3.19.4: prima il limite interrompeva anche i giri lunghi che scaricavano gigabyte).
+
+Dalla 3.56.2 conta anche quanto il container **invia**: mentre elenca le cartelle di Drive iclouddr manda una richiesta ogni
+1–2 secondi (circa 1 MB in 10 minuti) anche quando Apple risponde piano e la CPU resta sotto 1 s; un giro appeso su una
+connessione morta manda solo qualche ACK, anche se in arrivo c'è un filo di keep-alive. Prima la regola riavviava i giri lenti ma
+vivi (Simone 6 volte fra il 14 e il 16/12) e ogni riavvio rifaceva l'elenco da zero.
 
 Dalla 3.19.4 non c'è più la regola «lento e quasi fermo» della 3.19.1 (doppio del solito con meno di 5 s di CPU e 20 MB in
 10 minuti): mentre elenca le cartelle iclouddr aspetta Apple a ogni richiesta e consuma 2–4 s di CPU ogni 10 minuti anche quando

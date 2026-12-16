@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
+- **3.56.2: l'autoheal non riavvia più un giro lento ma vivo.** Simone: «devi controllare bene iCloud DR, soprattutto quello
+  di Simone, perché vedo che fa parecchi riavvii, si ferma». La regola «giro fermo» (meno di 1 s di CPU e meno di 5 MB ricevuti
+  in 10 min) ha riavviato iclouddr-sdimambro il 14/12 alle 16:39, 17:00 e 17:35 e il 16/12 alle 09:57, 10:13 e 10:33, poi
+  alle 11:02 si è sospesa per 6 ore. Il giro non era appeso: elencava le cartelle di Drive, una richiesta ogni 1-2 s con Apple
+  lenta (connessione verso Apple viva, ultimi invii e ricezioni di 1-3 s prima; alle 11:35, in 60 s, +56 KB ricevuti e +97 KB
+  inviati), con 0,6-1,0 s di CPU e 0,2-3,8 MB ricevuti in 10 min. Ogni riavvio rifaceva l'elenco da zero: l'ultimo «Drive
+  synced» era delle 08:06. Ora `ah_counters` legge anche i byte inviati da eth0 e il giro è «fermo» solo se, oltre a CPU e
+  ricezione, ha inviato meno di 100 KB in 10 min (`AH_IDLE_TX`): un giro appeso su una connessione morta manda solo qualche ACK
+  (il caso del 5/11, ~1 KB/s di keep-alive in arrivo, resta coperto), uno che elenca manda ~1 MB. Il motivo del riavvio ora dice
+  anche i KB inviati. Limite delle 4 ore invariato. File: `gui/app.py` (`ah_counters`, `ah_check`, `APP_VERSION`),
+  `tests/test_autoheal.py` (nuovo: lettura di /proc/net/dev e cinque giri sintetici), `README.md`.
 - **3.56.1 in produzione** (Simone: «Sì, pubblica»): prima la 3.56.0 (tag v3.56.0, `5387ada`, alle 07:50), poi la 3.56.1 (tag
   v3.56.1, `2721aa9`, alle 07:57), entrambe con l'immagine di GitHub Actions e `update_container icloud-control`, controllo 2FA a
   0 prima; iclouddr 0.4.6 già sui 4 container. Verifica: `running` sulla revisione `2721aa9`, `/healthz` ok, riepilogo
