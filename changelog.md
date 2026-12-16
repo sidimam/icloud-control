@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
+- **3.56.2 in produzione** (tag v3.56.2, `59939c0`, alle 11:40, immagine di GitHub Actions e `update_container icloud-control`,
+  controllo 2FA a 0 prima). Verifica: `running` sulla revisione `59939c0`, `/healthz` ok, riepilogo `{3.56.2, 100, alto, 19 ok}`,
+  nessun traceback. Contatori del giro Drive di Simone ogni 2 min dalle 11:41 alle 13:25: in ogni finestra di 10 min 4-6 MB
+  inviati (soglia 100 KB), quindi mai «fermo». Il giro (iniziato alle 10:34) non era ancora finito alle 13:25: sta scaricando
+  migliaia di file piccoli da `Documents/Codex/2026-12-16/*/work/*-env/lib/python3.9/site-packages` (sympy, torch: ambienti
+  Python creati dentro iCloud Drive), 3.410 file in 4 ore; anche `Documents/Codex/2026-12-14` c'è. Proposta a Simone: aggiungere
+  `Documents/Codex` alle cartelle ignorate, come `Documents/Claude`.
 - **3.56.2: l'autoheal non riavvia più un giro lento ma vivo.** Simone: «devi controllare bene iCloud DR, soprattutto quello
   di Simone, perché vedo che fa parecchi riavvii, si ferma». La regola «giro fermo» (meno di 1 s di CPU e meno di 5 MB ricevuti
   in 10 min) ha riavviato iclouddr-sdimambro il 14/12 alle 16:39, 17:00 e 17:35 e il 16/12 alle 09:57, 10:13 e 10:33, poi
