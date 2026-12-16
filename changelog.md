@@ -5,6 +5,11 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
+- **3.56.1: un ID Apple in più della stessa persona non sembra più un doppione.** Con i dati veri, nella (i) di iCloud
+  «Daniela» compariva due volte: Daniela ha nel piano di famiglia il suo ID Apple e uno di lavoro (73,9 e 90,3 GB), e Apple
+  manda per entrambi lo stesso nome. Ora un nome già visto (anche quello della persona della scheda) diventa «Daniela (altro ID
+  Apple)». «Famiglia» è l'ID Apple di famiglia (0,9 GB). File: `gui/app.py` (`cloud_rows`, `APP_VERSION`), `gui/i18n_en.py`,
+  `tests/test_spazio_cloud.py` (nuova prova con due nomi ripetuti).
 - **3.56.0 (solo in locale, non pubblicata): spazio nel cloud nella scheda della persona.** Simone: «integra in icloud control
   lo stato di occupazione dei vari servizi icloud drive, gdrive, onedrive» (Google aveva scritto a Sofia «Spazio di
   archiviazione di Gmail in uso: 78%»). Nella scheda, sotto «Spazio sul NAS», la sezione «Spazio nel cloud»: una barra per

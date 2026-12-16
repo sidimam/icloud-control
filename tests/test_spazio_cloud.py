@@ -52,6 +52,11 @@ class Righe(unittest.TestCase):
         self.assertIn("Gmail, Google Drive e Google Foto", g["info"])
         self.assertEqual((r["o1"]["level"], r["o1"]["sub"]), ("ok", "OneDrive"))
 
+    def test_piu_id_apple_della_stessa_persona(self):
+        fam = {"byte": 900 * GB, "membri": [{"nome": "Sofia", "byte": 90 * GB}, {"nome": "Luca", "byte": 800 * GB}, {"nome": "Luca", "byte": 10 * GB}]}
+        i = self.A.cloud_rows("Sofia", {"spazio": {**ICLOUD, "famiglia": fam}}, [])[0]
+        self.assertIn("Sofia 640.0 GB · Sofia (altro ID Apple) 90.0 GB · Luca 800.0 GB · Luca (altro ID Apple) 10.0 GB", i["info"])
+
     def test_soglie(self):
         L = self.A.space_level
         self.assertEqual(L({"usato": 84, "totale": 100}), "ok")

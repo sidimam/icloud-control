@@ -856,8 +856,11 @@ def cloud_rows(person, ps, accs, pim_on=True):
         free = max(tot - max(used, sum(b for _n, b, _c in parts)), 0)
         det = [_("{a0} usati su {a1} ({a2}%), liberi {a3}.", a0=_fmt_size(used), a1=_fmt_size(tot), a2=round(100 * used / tot), a3=_fmt_size(free))]
         if srv == "icloud" and fam.get("membri"):
-            det.append(_("Piano iCloud+ condiviso in famiglia: {a0}.", a0=" · ".join(
-                [f"{person} {_fmt_size(sum(t['byte'] for t in sp.get('per_tipo') or []))}"] + [f"{m['nome'] or '—'} {_fmt_size(m['byte'])}" for m in fam["membri"]])))
+            names, seen = [f"{person} {_fmt_size(sum(t['byte'] for t in sp.get('per_tipo') or []))}"], {person}
+            for mb in fam["membri"]:   # 3.56.1: la stessa persona può avere più ID Apple nel piano (Daniela: personale e di lavoro)
+                nm = mb["nome"] or "—"
+                names.append(f"{_('{a0} (altro ID Apple)', a0=nm) if nm in seen else nm} {_fmt_size(mb['byte'])}"); seen.add(nm)
+            det.append(_("Piano iCloud+ condiviso in famiglia: {a0}.", a0=" · ".join(names)))
         elif srv == "google": det.append(_("Lo spazio di Google è uno solo per Gmail, Google Drive e Google Foto: quando è pieno non arrivano più email."))
         det.append(" · ".join(f"{n} {_fmt_size(b)}" for n, b, _c in parts) + ".")
         if sp.get("when"): det.append(_("Letto {a0}.", a0=ago(datetime.datetime.fromtimestamp(sp["when"]))))
@@ -3510,7 +3513,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.56.0"
+APP_VERSION = "3.56.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

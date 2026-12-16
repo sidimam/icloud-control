@@ -1500,7 +1500,7 @@ EN = {
     'Il nome della persona lo cambia solo un amministratore': "Only an administrator can change the person's name",
     "C'è già una persona che si chiama {a0}: scegli un altro nome": 'There is already a person called {a0}: choose another name',
     # 3.56.0: spazio nel cloud
-    'Spazio nel cloud': 'Cloud storage', 'Dettagli dello spazio di {a0}': '{a0} storage details', '{a0}: {a1} di {a2}': '{a0}: {a1} of {a2}',
+    'Spazio nel cloud': 'Cloud storage', '{a0} (altro ID Apple)': '{a0} (another Apple ID)', 'Dettagli dello spazio di {a0}': '{a0} storage details', '{a0}: {a1} di {a2}': '{a0}: {a1} of {a2}',
     'Foto e video': 'Photos and videos', 'iCloud Drive e documenti': 'iCloud Drive and documents', 'Backup': 'Backups', 'Messaggi': 'Messages',
     'Google Drive': 'Google Drive', 'Gmail e Google Foto': 'Gmail and Google Photos', 'OneDrive': 'OneDrive', 'Altri della famiglia': 'Rest of the family',
     '{a0} usati su {a1} ({a2}%), liberi {a3}.': '{a0} used of {a1} ({a2}%), {a3} free.',

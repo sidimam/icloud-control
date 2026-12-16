@@ -276,6 +276,16 @@ o `SMTP_FROM` l'invio è spento. Pulsante «Invia un'email di prova» accanto a 
   la lettura diretta dell'analisi di Immich; i risultati si alternano. Anche con una sola chiave si cerca sempre in tutte le foto.
 - In Amministrazione resta l'indirizzo di Immich e il riepilogo di quali librerie hanno la chiave.
 
+### Spazio nel cloud (dalla 3.56)
+
+Nella scheda di ogni persona, sotto «Spazio sul NAS», la sezione «Spazio nel cloud» mostra una barra per servizio con la
+percentuale usata: verde, gialla dall'85% (o se il servizio dice «quasi pieno»), rossa dal 95% o se è pieno. **iCloud**: Foto e
+video, iCloud Drive e documenti, Backup, Posta e Messaggi della persona, più «Altri della famiglia» se il piano è condiviso;
+dietro la (i) l'uso di ogni familiare. **Google**: uno spazio solo per Gmail, Google Drive e Google Foto. **OneDrive**: file e
+cestino. Anche la posta IMAP con quota. Nella campanella arriva un avviso dal 90% (rosso dal 98% o pieno), uno solo per il piano
+iCloud di famiglia. I dati li legge iclouddr ≥ 0.4.6, in sola lettura e con gli accessi che ha già: iCloud una volta al giorno
+con la sessione di note e promemoria, Google, OneDrive e IMAP ogni 6 ore.
+
 ### Campanella e avvisi (dalla 3.50)
 
 Accanto a «Esci» una campanella dice lo stato di salute: **verde** se non c'è niente da vedere, **gialla** con soli avvisi,
