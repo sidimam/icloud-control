@@ -4,6 +4,28 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-16
+- **3.56.0 (solo in locale, non pubblicata): spazio nel cloud nella scheda della persona.** Simone: «integra in icloud control
+  lo stato di occupazione dei vari servizi icloud drive, gdrive, onedrive» (Google aveva scritto a Sofia «Spazio di
+  archiviazione di Gmail in uso: 78%»). Nella scheda, sotto «Spazio sul NAS», la sezione «Spazio nel cloud»: una barra per
+  servizio con percentuale (verde, gialla dall'85% o se il servizio dice «quasi pieno», rossa dal 95% o se è pieno), segmenti per
+  tipo e legenda; dietro la (i) usato/totale/libero, la ripartizione e l'ora della lettura. iCloud: Foto e video, iCloud Drive e
+  documenti, Backup, Posta, Messaggi della persona più «Altri della famiglia» se il piano è condiviso, con l'uso di ogni
+  familiare nella (i); se non è ancora letto, la riga dice perché (sessione Apple scaduta o in attesa del giro). Google: spazio
+  unico per Gmail, Drive e Foto (Drive, Cestino, Gmail e Google Foto). OneDrive: OneDrive e Cestino. Posta IMAP con quota.
+  Avviso nella campanella (stessa logica: c'è da fare qualcosa, liberare o cambiare piano) dal 90% o con «quasi pieno», rosso
+  dal 98% o pieno; il piano iCloud condiviso dà un solo avviso «iCloud della famiglia» invece di uno per persona; la
+  percentuale sta nella nota, così la presa visione non si riapre a ogni lettura. I dati li scrive iclouddr 0.4.6 in
+  `pim-status.json` (`spazio` e `accounts[id].spazio`): con iclouddr 0.4.5 la sezione mostra solo «iCloud: si legge al prossimo
+  giro». File: `gui/app.py` (`SPACE_*`, `space_level`, `space_items`, `cloud_rows`, `drive_view`, `collect_alerts`,
+  `APP_VERSION` 3.56.0), `gui/templates/_user_card.html`, `gui/i18n_en.py`, `tests/test_spazio_cloud.py` (nuovo, 6 prove su
+  dati sintetici: righe e ripartizione, soglie, iCloud non letto, errore di lettura nella (i), HTML della scheda, avvisi con il
+  piano di famiglia una volta sola). Prove nell'immagine: 171, restano solo gli 8 errori di sempre di `test_parsers` e
+  `test_sync` (date). Anteprima statica della scheda (dati sintetici, italiano e inglese, larghezza telefono) nel browser
+  integrato: barre, percentuali e legende a posto. Dati veri letti in sola lettura dai container con il modulo nuovo: Gmail di
+  Sofia 15,0 GB su 15,0 GB (Google: 16.106.355.372 byte usati su 16.106.127.360, pieno), Outlook di Sofia 4,6 GB su 1,1 TB,
+  Gmail di Simone 0,4 GB su 431 GB, iCloud di Simone 74% di 2 TB (famiglia compresa).
+
 ## 2026-12-14
 - **3.55.0 in produzione** (Simone: «Sì, pubblica»): tag v3.55.0 (`5e3bbf8`), immagine di GitHub Actions, `update_container
   icloud-control` con il controllo 2FA a 0 prima. Verifica alle 09:06: `running` sulla revisione `5e3bbf8`, `/healthz` ok,

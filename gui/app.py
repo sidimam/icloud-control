@@ -817,6 +817,58 @@ def sync_cycles(c, interval):
                     "last_min": dur, "stalled": stalled})
     return res
 
+# 3.56.0: spazio occupato nel cloud (Simone il 16/12/2026: «integra in icloud control lo stato di occupazione dei vari servizi
+# icloud drive, gdrive, onedrive»). Lo legge iclouddr ≥ 0.4.6 e lo scrive in pim-status.json: «spazio» (piano iCloud, con la
+# sessione Apple, una volta al giorno) e accounts[id]["spazio"] (Google e OneDrive via OAuth, posta IMAP; ogni 6 ore).
+SPACE_NAMES = {"icloud": "iCloud", "google": "Google", "onedrive": "OneDrive", "posta": "Posta"}
+SPACE_PARTS = {"photos": ("Foto e video", "var(--c2)"), "docs": ("iCloud Drive e documenti", "var(--c1)"), "backup": ("Backup", "var(--c7)"),
+               "mail": ("Posta", "var(--c3)"), "messages": ("Messaggi", "var(--c6)"), "drive": ("Google Drive", "var(--c1)"),
+               "gmail_foto": ("Gmail e Google Foto", "var(--c4)"), "onedrive": ("OneDrive", "var(--c1)"), "cestino": ("Cestino", "#aeaeb2")}
+SPACE_FAMILY = "#8e8e93"
+def space_level(sp):
+    """«bad» pieno o dal 95%, «warn» quasi pieno (anche per il servizio stesso) o dall'85%, altrimenti «ok»."""
+    tot, used = sp.get("totale") or 0, sp.get("usato") or 0
+    pct = 100 * used / tot if tot else 0
+    if sp.get("pieno") or pct >= 95: return "bad"
+    if sp.get("quasi_pieno") or pct >= 85: return "warn"
+    return "ok"
+def space_items(ps, accs):
+    """(chiave, etichetta, email, spazio) di una persona: prima il piano iCloud, poi gli account collegati con lo spazio letto."""
+    out = []
+    sp = (ps or {}).get("spazio")
+    if sp and sp.get("totale"): out.append(("icloud", "iCloud", "", sp))
+    st = (ps or {}).get("accounts") or {}
+    for a in accs:
+        x = (st.get(a.get("id")) or {}).get("spazio") or {}
+        if x.get("totale") and not x.get("nd"): out.append((a["id"], a.get("label") or SPACE_NAMES.get(x.get("servizio"), ""), a.get("email") or "", x))
+    return out
+def cloud_rows(person, ps, accs, pim_on=True):
+    """Righe «Spazio nel cloud» della scheda: nome, usato/totale, percentuale, livello, segmenti (nome, byte, colore), dettagli per la (i)."""
+    rows = []
+    for key, lab, email, sp in space_items(ps, accs):
+        tot, used = sp["totale"], sp.get("usato") or 0
+        srv = sp.get("servizio") or ""
+        parts = [(_(SPACE_PARTS.get(t.get("chiave"), (t.get("nome") or t.get("chiave") or "", "var(--c5)"))[0]), t["byte"],
+                  SPACE_PARTS.get(t.get("chiave"), ("", "var(--c5)"))[1]) for t in sp.get("per_tipo") or [] if t.get("byte")]
+        fam = sp.get("famiglia") or {}
+        if fam.get("byte"): parts.append((_("Altri della famiglia"), fam["byte"], SPACE_FAMILY))
+        if not parts: parts = [(SPACE_NAMES.get(srv, lab), used, "var(--c1)")]
+        free = max(tot - max(used, sum(b for _n, b, _c in parts)), 0)
+        det = [_("{a0} usati su {a1} ({a2}%), liberi {a3}.", a0=_fmt_size(used), a1=_fmt_size(tot), a2=round(100 * used / tot), a3=_fmt_size(free))]
+        if srv == "icloud" and fam.get("membri"):
+            det.append(_("Piano iCloud+ condiviso in famiglia: {a0}.", a0=" · ".join(
+                [f"{person} {_fmt_size(sum(t['byte'] for t in sp.get('per_tipo') or []))}"] + [f"{m['nome'] or '—'} {_fmt_size(m['byte'])}" for m in fam["membri"]])))
+        elif srv == "google": det.append(_("Lo spazio di Google è uno solo per Gmail, Google Drive e Google Foto: quando è pieno non arrivano più email."))
+        det.append(" · ".join(f"{n} {_fmt_size(b)}" for n, b, _c in parts) + ".")
+        if sp.get("when"): det.append(_("Letto {a0}.", a0=ago(datetime.datetime.fromtimestamp(sp["when"]))))
+        err = ((ps or {}).get("accounts") or {}).get(key, {}).get("spazio_errore") if key != "icloud" else ""
+        if err: det.append(_("Ultima lettura non riuscita: {a0}", a0=re.sub(r"^\w+: ", "", err).strip()[:200]))
+        rows.append({"key": key, "name": lab, "sub": SPACE_NAMES.get(srv, "") if SPACE_NAMES.get(srv, "") not in lab else "", "email": email,
+                     "used": used, "total": tot, "pct": round(100 * used / tot), "level": space_level(sp), "parts": parts, "free": free, "info": " ".join(det)})
+    if pim_on and not (ps or {}).get("spazio"):   # iCloud non ancora letto (iclouddr < 0.4.6 o sessione Apple scaduta)
+        rows.insert(0, {"key": "icloud", "name": "iCloud", "sub": "", "total": 0, "parts": [], "info": "",
+                        "note": _("si legge al prossimo giro di note e promemoria") if (ps or {}).get("ok") is not False else _("non letto: serve la sessione Apple valida")})
+    return rows
 def user_view(name, u):
     if utype(u) == "iclouddrive": return drive_view(name, u)
     return photos_view(name, u)
@@ -962,6 +1014,9 @@ def drive_view(name, u):
         l["href"] = "/photos?" + urllib.parse.urlencode({"person": l["label"] if l["label"] in shared else L})
     dd = (disk_load().get("data") or {}).get(v["label"]) or {}
     v["storage"] = [(KIND_NAMES[k], dd[k], KIND_SLOT[k]) for k in KIND_SLOT if dd.get(k)]; v["storage_total"] = sum(dd.values())
+    try: ps_all = json.load(open(os.path.join(local, "pim-status.json")))
+    except (OSError, ValueError): ps_all = {}
+    v["cloud"] = cloud_rows(v["label"], ps_all, accs, pim_on and v.get("pim") is not None)
     return v
 def photos_view(name, u):
     c = u["container"]; info = inspect(c); v = {"name": name, "type": "icloudpd", "label": u.get("label", name), "container": c, "chat_id": u.get("chat_id", ""), "exists": info is not None}
@@ -1271,7 +1326,7 @@ def _clean_err(e):
     return re.sub(r"^\w+Error: ", "", e or "").strip()[:400]
 def collect_alerts(fresh=False):
     if not fresh and time.time() - _ALERTS["t"] < 60: return _ALERTS["v"]
-    out = []; c = cfg(); ms_used = False
+    out = []; c = cfg(); ms_used = False; space_seen = set()
     for name, u in c.get("users", {}).items():
         person = u.get("label", name); cont = u.get("container", ""); href = f"/account#acc-{name}"
         base = {"person": person, "user": name, "href": href}
@@ -1297,6 +1352,19 @@ def collect_alerts(fresh=False):
         except (OSError, ValueError): ps = {}
         if ps and ps.get("ok") is False and ps.get("error"):
             out.append({**base, "id": f"{name}/pim", "level": "error", "title": _m("Note e promemoria di {a0} non aggiornati", a0=person), "text": _m("{a0}", a0=_clean_err(ps["error"]))})
+        for key, lab, _e, sp in space_items(ps, acc_load(u)):   # 3.56.0: spazio quasi pieno (si fa qualcosa: liberare o cambiare piano)
+            tot, used = sp["totale"], sp.get("usato") or 0; pct = 100 * used / tot
+            full = bool(sp.get("pieno") or pct >= 98)
+            if not (full or pct >= 90 or sp.get("quasi_pieno")): continue
+            fam = key == "icloud" and (sp.get("famiglia") or {}).get("membri")
+            plan = ("icloud-famiglia", tot) if fam else (name, key)
+            if plan in space_seen: continue
+            space_seen.add(plan)
+            what = (_m("iCloud della famiglia") if fam else _m("{a0} di {a1}", a0=lab, a1=person))
+            out.append({**base, "id": "famiglia/icloud/spazio" if fam else f"{name}/{key}/spazio", "level": "error" if full else "warn", "kind": "spazio",
+                        "title": _m("Spazio {a0} pieno", a0=what) if full else _m("Spazio {a0} quasi pieno", a0=what),
+                        "text": _m("Libera spazio o passa a un piano più grande: quando lo spazio è pieno non arrivano più email e non si salvano file e foto nuovi."),
+                        "note": _m("{a0}% · {a1} di {a2}", a0=round(pct), a1=_fmt_size(used), a2=_fmt_size(tot))})
         for a in acc_load(u):
             stt, relinked = OL.fresh_status(a, (ps.get("accounts") or {}).get(a["id"]) or {})
             if (a.get("oauth") or {}).get("provider") == "microsoft": ms_used = True
@@ -3442,7 +3510,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.55.0"
+APP_VERSION = "3.56.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

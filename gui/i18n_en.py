@@ -1499,4 +1499,17 @@ EN = {
     # 3.52.0
     'Il nome della persona lo cambia solo un amministratore': "Only an administrator can change the person's name",
     "C'è già una persona che si chiama {a0}: scegli un altro nome": 'There is already a person called {a0}: choose another name',
+    # 3.56.0: spazio nel cloud
+    'Spazio nel cloud': 'Cloud storage', 'Dettagli dello spazio di {a0}': '{a0} storage details', '{a0}: {a1} di {a2}': '{a0}: {a1} of {a2}',
+    'Foto e video': 'Photos and videos', 'iCloud Drive e documenti': 'iCloud Drive and documents', 'Backup': 'Backups', 'Messaggi': 'Messages',
+    'Google Drive': 'Google Drive', 'Gmail e Google Foto': 'Gmail and Google Photos', 'OneDrive': 'OneDrive', 'Altri della famiglia': 'Rest of the family',
+    '{a0} usati su {a1} ({a2}%), liberi {a3}.': '{a0} used of {a1} ({a2}%), {a3} free.',
+    'Piano iCloud+ condiviso in famiglia: {a0}.': 'iCloud+ plan shared with the family: {a0}.',
+    'Lo spazio di Google è uno solo per Gmail, Google Drive e Google Foto: quando è pieno non arrivano più email.':
+        'Google storage is shared by Gmail, Google Drive and Google Photos: when it is full, no more email arrives.',
+    'Letto {a0}.': 'Read {a0}.', 'si legge al prossimo giro di note e promemoria': 'read on the next notes and reminders cycle',
+    'non letto: serve la sessione Apple valida': 'not read: a valid Apple session is needed', 'iCloud della famiglia': 'family iCloud',
+    'Spazio {a0} pieno': '{a0} storage full', 'Spazio {a0} quasi pieno': '{a0} storage almost full', '{a0}% · {a1} di {a2}': '{a0}% · {a1} of {a2}',
+    'Libera spazio o passa a un piano più grande: quando lo spazio è pieno non arrivano più email e non si salvano file e foto nuovi.':
+        'Free up space or move to a bigger plan: when storage is full, no more email arrives and new files and photos are not saved.',
 }
