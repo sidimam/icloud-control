@@ -48,7 +48,7 @@ p_ok(){ local ck; ck=$(p_cookie "$1"); [ -n "$ck" ] && docker exec "$1" grep -q 
 d_running(){ docker exec "$1" sh -c 'pgrep -f "[i]cloud --username" >/dev/null' 2>/dev/null; }
 d_start(){ # $1 container $2 apple id [$3=forza] — il codice arriva da una FIFO tenuta aperta in lettura/scrittura (fd 3) così icloud non si blocca
   # 3.35.4: «forza» accede in /config/session_new (Apple chiede sempre il codice); la sessione buona resta in uso fino al codice accettato (d_finish)
-  local SD=/config/session_data PREP="rm -rf /config/session_new;"
+  local SD=/config/session_data PREP="rm -rf /config/session_new /tmp/2fa.lock; mkdir /tmp/2fa.lock;"   # 3.57.0: lo stesso blocco di iCloud Control (d_start_auth)
   [ "$3" = forza ] && { SD=/config/session_new; PREP="$PREP mkdir -p $SD; chown abc:users $SD;"; }
   # 3.45.0 (C1): Apple ID controllato e passato come argomento ($1 dentro il container), mai dentro il testo del comando
   valid_apple "$2" || { log "Apple ID non valido per $1: accesso non avviato"; return 1; }
@@ -59,9 +59,13 @@ d_code(){ docker exec "$1" sh -c "printf '%s\n' '$2' > /tmp/2fa.fifo"; }
 d_days(){ # giorni alla scadenza del cookie di fiducia Apple (X-APPLE-WEBAUTH-HSA-TRUST, ~90 gg; l'app lo rinnova da sola finche' la sessione vive)
   docker exec "$1" sh -c 'f=$(ls /config/session_data/* 2>/dev/null | grep -v "\.session$" | head -1); [ -n "$f" ] || exit 0; e=$(sed -n "s/^Set-Cookie3: X-APPLE-WEBAUTH-HSA-TRUST=.*expires=\"\([^\"]*\)Z\".*/\1/p" "$f" | head -1); [ -n "$e" ] || exit 0; echo $(( ($(date -u -d "$e" +%s) - $(date +%s)) / 86400 ))' 2>/dev/null; }
 d_ok(){ docker exec "$1" sh -c 'grep -q "EXIT=0" /tmp/2fa.log 2>/dev/null && ! grep -qi "failed\|invalid\|error" /tmp/2fa.log'; }
+d_kill(){ docker exec "$1" sh -c 'pkill -f "[i]cloud --username" 2>/dev/null; rm -rf /tmp/2fa.fifo /tmp/2fa.lock; true'; }
 d_outcome(){ # 3.35.3: con la sessione ancora fidata icloud esce con 0 in ~8 s senza chiedere nulla e Apple NON manda il codice
+  # 3.57.0: «unavailable» = Apple rifiuta il servizio (503…), «password» = nel container manca la password: nessun codice in arrivo
   local i out; for i in $(seq 30); do sleep 1; out=$(docker exec "$1" sh -c 'tail -c 2000 /tmp/2fa.log 2>/dev/null')
     if echo "$out" | grep -qiE -- "-->|validation code|verification code|Two-(step|factor) authentication required"; then echo code; return; fi
+    if echo "$out" | grep -qiE "ICLOUDDR: Apple al momento rifiuta|Failed to initiate srp|Service (Temporarily )?Unavailable|\(5[0-9][0-9]\)|EXIT=75"; then d_kill "$1"; echo unavailable; return; fi
+    if echo "$out" | grep -q "Enter iCloud password"; then d_kill "$1"; echo password; return; fi
     if echo "$out" | grep -qE "Bad username or password|Failed to verify|RuntimeError"; then echo error; return; fi
     if echo "$out" | grep -q "EXIT=0"; then echo valid; return; fi
     if echo "$out" | grep -q "EXIT="; then echo error; return; fi
@@ -106,6 +110,8 @@ while true; do
                      H=" Per rinnovarlo comunque (codice nuovo, la scadenza riparte da oggi): #$N auth forza"; [ -n "$FORZA" ] && H=
                      d=$(days "$N"); say "$CHAT" "✅ $I $N: accesso Apple ancora valido${d:+ (~$d giorni)}: Apple non chiede il codice, non serve fare nulla.$H"; continue;;
               error) say "$CHAT" "❌ $I $N: accesso Apple non riuscito. Guarda #$N log o riprova con #$N auth"; continue;;
+              unavailable) say "$CHAT" "⛔ $I $N: Apple al momento rifiuta l'accesso (servizio non disponibile). Non è un problema di password e non arriva nessun codice: la password salvata resta com'è, riprova più tardi con #$N auth"; continue;;
+              password) say "$CHAT" "🔑 $I $N: nel container manca la password dell'Apple ID e Apple la chiede prima di mandare il codice. Inseriscila da iCloud Control («Aggiorna password» in Profilo e amministrazione) o dall'app iPhone, non qui in chat"; continue;;
             esac
           fi
           say "$CHAT" "🔐 $I $N: riautenticazione avviata su $CT. Apple sta inviando il codice a 6 cifre ai dispositivi dell'account. Rispondi entro 10 minuti con: #$N 123456"

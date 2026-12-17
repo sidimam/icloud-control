@@ -683,14 +683,22 @@ def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la she
     if hit and not fresh and time.time() - hit[0] < 10: return hit[1]
     v = dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0; _AUTH[c] = (time.time(), v); return v
 NEW_SESS = "/config/session_new"   # 3.35.4: accesso forzato in una cartella a parte; la sessione buona resta in uso finché Apple non accetta il codice
+# 3.57.0: un solo accesso alla volta. Il 17/12/2026 due «Rinnova» ravvicinati hanno avviato due `icloud --username` sullo stesso
+# container. /tmp/2fa.lock nasce all'avvio; un secondo avvio entro 1 minuto, o mentre il comando gira, non parte.
+D_AUTH_LOCK = "/tmp/2fa.lock"
+D_AUTH_GUARD = (f'if pgrep -f "[i]cloud --username" >/dev/null || [ -n "$(find {D_AUTH_LOCK} -maxdepth 0 -mmin -1 2>/dev/null)" ]; '
+                f'then echo GIA_IN_CORSO; exit 0; fi; rm -rf {D_AUTH_LOCK}; mkdir {D_AUTH_LOCK}; ')
+D_AUTH_KILL = f'pkill -f "[i]cloud --username" 2>/dev/null; rm -rf /tmp/2fa.fifo {D_AUTH_LOCK}; true'
 def d_start_auth(c, apple, force=False):
+    """Avvia `icloud --username` nel container. False se ce n'è già uno in corso (3.57.0): non ne parte un secondo."""
     if not valid_apple(apple): raise ValueError("Apple ID non valido")   # 3.45.0: ultima difesa, i chiamanti lo controllano prima
     sd = NEW_SESS if force else "/config/session_data"
     prep = f"rm -rf {NEW_SESS}; " + (f"mkdir -p {NEW_SESS}; chown abc:users {NEW_SESS}; " if force else "")
     _AUTH.pop(c, None)
-    dexec(c, prep + "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud"
+    rc, out, _e = dexec(c, D_AUTH_GUARD + prep + "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud"
              " --username=\"$1\" --session-directory=\"$2\" <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' sh \"$1\" \"$2\""
              " >/dev/null 2>&1 &", args=(apple, sd))
+    return "GIA_IN_CORSO" not in (out or "")
 def d_finish(c):
     """Dopo un codice accettato: se l'accesso era forzato, la sessione nuova prende il posto di quella vecchia (copia in session_data.bak)."""
     dexec(c, D_FINISH)
@@ -708,15 +716,19 @@ def d_set_password(c, apple, pw):
     now = time.time(); t = _PWTRY[c] = [x for x in _PWTRY.get(c, []) if now - x < 600]
     if len(t) >= 5: return "error", _("Troppi tentativi: riprova fra qualche minuto")
     t.append(now)
-    dexec(c, f'pkill -f "[i]cloud --username" 2>/dev/null; [ -f {KEYRING_FILE} ] && cp -p {KEYRING_FILE} {KEYRING_FILE}.prev; true')
+    dexec(c, f'{D_AUTH_KILL}; [ -f {KEYRING_FILE} ] && cp -p {KEYRING_FILE} {KEYRING_FILE}.prev; true')
     py = f"import sys,keyring; keyring.set_password({KEYRING_SYSTEM!r}, sys.argv[1], sys.stdin.readline().rstrip(chr(10)))"
     r = subprocess.run(["docker", "exec", "-i", c, "su-exec", "abc", "python3", "-c", py, apple], input=pw + "\n", capture_output=True, text=True, timeout=60)
-    restore = f'pkill -f "[i]cloud --username" 2>/dev/null; rm -rf {NEW_SESS} /tmp/2fa.fifo; [ -f {KEYRING_FILE}.prev ] && mv -f {KEYRING_FILE}.prev {KEYRING_FILE}; true'
+    restore = f'{D_AUTH_KILL}; rm -rf {NEW_SESS}; [ -f {KEYRING_FILE}.prev ] && mv -f {KEYRING_FILE}.prev {KEYRING_FILE}; true'
     if r.returncode != 0:
         dexec(c, restore); return "error", _("Non riesco a salvare la password nel container: {a0}", a0=(r.stderr or r.stdout)[-200:])
-    d_start_auth(c, apple, force=True)
+    if not d_start_auth(c, apple, force=True):
+        dexec(c, restore); return "running", _("C'è già un accesso Apple in corso: aspetta un minuto e riprova")
     st, out = d_auth_outcome(c)
-    if st == "error":
+    if st == "unavailable":   # 3.57.0: Apple non ha guardato la password; la nuova resta salvata (non ancora verificata)
+        dexec(c, f"rm -f {KEYRING_FILE}.prev")
+        return "unavailable", _("Password salvata, ma Apple al momento rifiuta l'accesso (servizio non disponibile): non l'ha ancora verificata e non manda codici. Riprova «Rinnova accesso Apple» più tardi")
+    if st in ("error", "password"):
         dexec(c, restore); return "error", _("Apple non ha accettato la password: resta quella di prima")
     if st == "running":
         return "running", _("Apple non ha ancora risposto: se arriva il codice a 6 cifre scrivilo in «Invia codice», altrimenti riprova")
@@ -729,18 +741,41 @@ FORCE_S = 120
 def d_force_wanted(c):
     t = _FORCE.pop(c, None); return bool(t and time.time() - t < FORCE_S)
 def d_send_code(c, code): dexec(c, f"printf '%s\\n' '{code}' > /tmp/2fa.fifo")
+# 3.57.0: Apple che rifiuta il SERVIZIO (503 all'avvio dell'accesso SRP, 16-17/12/2026 per Sofia) non è una password sbagliata.
+# iclouddr ≥ 0.4.7 lo dice con «ICLOUDDR: Apple al momento rifiuta l'accesso» ed esce con 75; le immagini precedenti scrivono
+# «Failed to initiate srp» o il codice 5xx, poi cancellano la password e restano ferme su «Enter iCloud password».
+D_UNAVAILABLE = re.compile(r"ICLOUDDR: Apple al momento rifiuta|Failed to initiate srp|Service (Temporarily )?Unavailable|\(5\d\d\)|EXIT=75\b", re.I)
+D_NEEDS_PASSWORD = re.compile(r"Enter iCloud password")
+def d_auth_state(out):
+    """Stato dal testo di /tmp/2fa.log (vedi d_auth_outcome); None se non c'è ancora un esito."""
+    if re.search(r"-->|validation code|verification code|Two-(step|factor) authentication required", out, re.I): return "code"
+    if D_UNAVAILABLE.search(out): return "unavailable"
+    if D_NEEDS_PASSWORD.search(out): return "password"
+    if re.search(r"Bad username or password|Failed to verify|RuntimeError", out): return "error"
+    if "EXIT=" in out: return "valid" if "EXIT=0" in out else "error"
+    return None
 def d_auth_outcome(c, wait=30):
     """3.35.3: esito dei primi secondi di `icloud --username`. Se la sessione è ancora fidata il comando entra, esce con 0 in
     ~8 s e Apple NON manda alcun codice (prima la GUI, l'app e il bot dicevano comunque «Apple invia il codice»).
-    "valid" = nessun codice da aspettare · "code" = Apple l'ha chiesto · "error" = rifiutato · "running" = ancora nessun esito."""
+    "valid" = nessun codice da aspettare · "code" = Apple l'ha chiesto · "error" = rifiutato · "running" = ancora nessun esito ·
+    3.57.0: "password" = nel container manca la password (il comando la chiede: si inserisce con d_set_password) ·
+    "unavailable" = Apple rifiuta il servizio (503…): nessun codice, riprovare più tardi. In questi due casi il comando, che
+    resterebbe fermo sul prompt della password, viene chiuso."""
     out = ""
     for _i in range(wait):
         time.sleep(1)
         out = ANSI.sub("", dexec(c, "tail -c 2000 /tmp/2fa.log 2>/dev/null")[1] or "")
-        if re.search(r"-->|validation code|verification code|Two-(step|factor) authentication required", out, re.I): return "code", out
-        if re.search(r"Bad username or password|Failed to verify|RuntimeError", out): return "error", out
-        if "EXIT=" in out: return ("valid" if "EXIT=0" in out else "error"), out
+        st = d_auth_state(out)
+        if st in ("password", "unavailable"): dexec(c, D_AUTH_KILL); _AUTH.pop(c, None)
+        if st: return st, out
     return "running", out
+class _DMsg:
+    """3.57.0: testi per gli esiti senza codice, tradotti al momento (GUI, app; il bot ha i suoi in bot.sh)."""
+    def __getitem__(self, k):
+        return {"running": _("c'è già un accesso Apple in corso: inserisci il codice se è arrivato, oppure aspetta un minuto e riprova"),
+                "password": _("nel container manca la password dell'Apple ID e Apple la chiede prima di mandare il codice. Inseriscila con «Aggiorna password» (Profilo e amministrazione): subito dopo arriva il codice"),
+                "unavailable": _("Apple al momento rifiuta l'accesso (servizio non disponibile): non è un problema di password e non arriva nessun codice. La password salvata resta com'è: riprova più tardi")}[k]
+D_MSG = _DMsg()
 def d_valid_msg(u, again):
     """Testo per «sessione ancora valida»: con la data di scadenza del cookie di fiducia, se si legge, e come rinnovare comunque
     (again = nome del pulsante). Apple rifiuta il rinnovo della fiducia senza codice (trust_session → 403, provato il 30/11/2026)."""
@@ -875,6 +910,16 @@ def cloud_rows(person, ps, accs, pim_on=True):
 def user_view(name, u):
     if utype(u) == "iclouddrive": return drive_view(name, u)
     return photos_view(name, u)
+def apple_ko(local):
+    """3.57.0: /config/accesso-apple.json di iclouddr ≥ 0.4.7, presente finché Apple rifiuta il servizio all'accesso (503…):
+    da quando, ultimo e prossimo tentativo (l'attesa cresce da 30 minuti a 6 ore), codice HTTP. None se Apple risponde."""
+    try:
+        d = json.load(open(os.path.join(local, "accesso-apple.json")))
+        f = lambda t: datetime.datetime.fromtimestamp(float(t)).strftime("%d/%m %H:%M") if t else ""
+        return {"dal": f(d["dal"]), "ultimo": f(d.get("ultimo")), "prossimo": f(d.get("prossimo")),
+                "tentativi": int(d.get("tentativi") or 0), "codice": d.get("codice") or ""}
+    except (FileNotFoundError, ValueError, TypeError, KeyError, OSError):
+        return None
 def drive_view(name, u):
     c = u["container"]; info = inspect(c); v = {"name": name, "type": "iclouddrive", "label": u.get("label", name), "container": c, "chat_id": u.get("chat_id", ""), "exists": info is not None, "apple_id": u.get("apple_id", "")}
     if not info: return v
@@ -883,6 +928,7 @@ def drive_view(name, u):
     v.update(apple_id=yaml_get(y, "username", u.get("apple_id", "")), sync_interval=yaml_get(y, "sync_interval", ""), remove_obsolete=yaml_get(y, "remove_obsolete", "false"),
              drive_host=m.get("/icloud/drive", ""), config_host=conf_host, running=info["State"]["Running"], health=info["State"].get("Health", {}).get("Status", ""), image=info["Config"]["Image"],
              webui_port=(ports[0].get("HostPort") if ports else ""), days=drive_days(local))
+    v["apple_ko"] = apple_ko(local)
     if v["running"]:
         v["auth"] = d_auth_running(c)
         last = next((l for l in reversed(drive_log_lines(c)) if re.search("Downloading|completed|2FA|Retrying login|Syncing drive", l)), "")
@@ -1045,8 +1091,10 @@ def u_auth(name):
     if utype(u) == "iclouddrive":
         if not u.get("apple_id"): flash(_("{a0}: manca l'Apple ID in config.json", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
         if not valid_apple(u["apple_id"]): flash(_("{a0}: l'Apple ID salvato non è valido, correggilo nelle impostazioni della persona", a0=name)); return redirect(url_for("account") + f"#acc-{name}")
-        force = d_force(u); d_start_auth(u["container"], u["apple_id"], force)
+        force = d_force(u)
+        if not d_start_auth(u["container"], u["apple_id"], force): flash(f"{name}: " + D_MSG["running"]); return redirect(url_for("account") + f"#acc-{name}")
         st, out = d_auth_outcome(u["container"])
+        if st in ("password", "unavailable"): flash(f"{name}: " + D_MSG[st]); return redirect(url_for("account") + f"#acc-{name}")
         if st == "valid" and force: d_finish(u["container"]); sh(["docker", "restart", u['container']], 120); flash(f"{name}: " + _d_valid_text(u)); return redirect(url_for("account") + f"#acc-{name}")
         if st == "valid": flash(f"{name}: " + d_valid_msg(u, _("Rinnova accesso Apple"))); return redirect(url_for("account") + f"#acc-{name}")
         if st == "error": flash(_("{a0}: accesso Apple non riuscito ({a1})", a0=name, a1=out.replace("EXIT=", "")[-160:].strip())); return redirect(url_for("account") + f"#acc-{name}")
@@ -1102,7 +1150,7 @@ def u_logs_txt(name):
 # Il file /config/pim-accounts.json del container iclouddr (600, utente abc 99:100) contiene anche le password per app:
 # la GUI non le mostra mai, le sostituisce solo se ne viene scritta una nuova.
 ACC_TYPES = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook", "other": "Altro (IMAP)"}
-ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.5"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
+ICLOUDDR_DEFAULT_IMAGE = "ghcr.io/sidimam/iclouddr:0.4.7"   # immagine dei container nuovi e versione attesa nel livello di sicurezza
 ACC_FOLDERS = {"icloud": "iCloud", "gmail": "Gmail", "outlook": "Outlook"}   # cartella fissa per servizio (3.8.3)
 def acc_folder(a): return a.get("folder") or ACC_FOLDERS.get(a.get("type")) or a.get("label") or "Account"
 def _acc_path(u):
@@ -3521,7 +3569,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.56.2"
+APP_VERSION = "3.57.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

@@ -1512,4 +1512,17 @@ EN = {
     'Spazio {a0} pieno': '{a0} storage full', 'Spazio {a0} quasi pieno': '{a0} storage almost full', '{a0}% · {a1} di {a2}': '{a0}% · {a1} of {a2}',
     'Libera spazio o passa a un piano più grande: quando lo spazio è pieno non arrivano più email e non si salvano file e foto nuovi.':
         'Free up space or move to a bigger plan: when storage is full, no more email arrives and new files and photos are not saved.',
+    # 3.57.0: accesso Apple senza codice (manca la password, Apple rifiuta il servizio), un accesso alla volta
+    "c'è già un accesso Apple in corso: inserisci il codice se è arrivato, oppure aspetta un minuto e riprova":
+        "an Apple sign-in is already in progress: enter the code if it has arrived, or wait a minute and try again",
+    "nel container manca la password dell'Apple ID e Apple la chiede prima di mandare il codice. Inseriscila con «Aggiorna password» (Profilo e amministrazione): subito dopo arriva il codice":
+        "the container has no Apple ID password and Apple asks for it before sending the code. Enter it with “Update password” (Profile and administration): the code arrives right after",
+    "Apple al momento rifiuta l'accesso (servizio non disponibile): non è un problema di password e non arriva nessun codice. La password salvata resta com'è: riprova più tardi":
+        "Apple is refusing sign-in right now (service unavailable): it is not a password problem and no code is coming. The saved password stays as it is: try again later",
+    "C'è già un accesso Apple in corso: aspetta un minuto e riprova": "An Apple sign-in is already in progress: wait a minute and try again",
+    "Password salvata, ma Apple al momento rifiuta l'accesso (servizio non disponibile): non l'ha ancora verificata e non manda codici. Riprova «Rinnova accesso Apple» più tardi":
+        "Password saved, but Apple is refusing sign-in right now (service unavailable): it has not checked it yet and sends no codes. Try “Renew Apple access” again later",
+    "Apple rifiuta l'accesso dal {a0}": "Apple refusing sign-in since {a0}",
+    "Dal {a0} Apple risponde «servizio non disponibile» ({a1}) quando il container prova ad accedere: non è un problema di password e Apple non manda codici. iclouddr riprova da solo e dirada i tentativi fino a uno ogni 6 ore ({a2} finora, l'ultimo il {a3}, il prossimo verso il {a4}); la password salvata resta com'è. Quando Apple torna a rispondere questa riga sparisce.":
+        "Since {a0} Apple answers “service unavailable” ({a1}) when the container tries to sign in: it is not a password problem and Apple sends no codes. iclouddr retries on its own, spacing the attempts out to one every 6 hours ({a2} so far, the last on {a3}, the next around {a4}); the saved password stays as it is. When Apple answers again this line disappears.",
 }

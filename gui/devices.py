@@ -295,22 +295,28 @@ def person_status(name, u):
 
 
 def act_auth(name, u):
+    """(ok, messaggio, stato). 3.57.0: stato «password» (l'app deve chiedere la nuova password e mandarla a /password),
+    «unavailable» (Apple rifiuta il servizio, nessun codice), «running» (accesso già in corso), «valid», «code», «error»."""
     if A.utype(u) == "iclouddrive":
         if not u.get("apple_id"):
-            return False, "Manca l'Apple ID in config.json"
+            return False, "Manca l'Apple ID in config.json", "error"
         if not A.valid_apple(u["apple_id"]):   # 3.45.0
-            return False, "L'Apple ID salvato non è valido: correggilo in iCloud Control"
+            return False, "L'Apple ID salvato non è valido: correggilo in iCloud Control", "error"
         force = A.d_force(u)   # 3.35.4: secondo «Rinnova» entro 2 minuti → codice nuovo; 3.35.6: anche se mancano ≤ 14 giorni
-        A.d_start_auth(u["container"], u["apple_id"], force)
+        if not A.d_start_auth(u["container"], u["apple_id"], force):   # 3.57.0: mai due accessi insieme
+            return False, A.D_MSG["running"][:1].upper() + A.D_MSG["running"][1:], "running"
         st, out = A.d_auth_outcome(u["container"])   # 3.35.3: sessione ancora fidata → Apple non manda codici
+        if st in ("password", "unavailable"):   # 3.57.0: nessun codice in arrivo
+            _ST.pop(name, None)
+            return False, A.D_MSG[st][:1].upper() + A.D_MSG[st][1:], st
         if st == "valid":
             _ST.pop(name, None)
             if force:
                 A.d_finish(u["container"]); A.sh(["docker", "restart", u['container']], 120)
-                return True, A._d_valid_text(u)
-            return True, A.d_valid_msg(u, "Rinnova accesso Apple")
+                return True, A._d_valid_text(u), "valid"
+            return True, A.d_valid_msg(u, "Rinnova accesso Apple"), "valid"
         if st == "error":
-            return False, "Accesso Apple non riuscito: " + out.replace("EXIT=", "")[-160:].strip()
+            return False, "Accesso Apple non riuscito: " + out.replace("EXIT=", "")[-160:].strip(), "error"
     else:
         A.start_auth(u["container"])
     c = A.cfg()
@@ -319,7 +325,7 @@ def act_auth(name, u):
     except Exception:   # noqa: BLE001
         pass
     _ST.pop(name, None)
-    return True, "Rinnovo avviato: Apple manda il codice a 6 cifre ai dispositivi dell'Apple ID"
+    return True, "Rinnovo avviato: Apple manda il codice a 6 cifre ai dispositivi dell'Apple ID", "code"
 
 
 def act_code(name, u, code):
@@ -1122,9 +1128,9 @@ def _person_or_403(name):
 @api.post("/v1/persons/<name>/auth")
 def p_auth(name):
     u = _person_or_403(name)
-    ok, msg = act_auth(name, u)
+    ok, msg, st = act_auth(name, u)
     audit("auth", ok, name, request.dev)
-    return jsonify(ok=ok, message=msg)
+    return jsonify(ok=ok, message=msg, state=st)
 
 
 @api.post("/v1/persons/<name>/password")

@@ -4,6 +4,31 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-17
+- **3.57.0: accesso Apple senza codice spiegato, un accesso alla volta, «Apple rifiuta l'accesso» nella scheda.** Simone: «sto
+  rinnovando il codice icloud di Sofia ma non arriva il codice», «sistema iclouddr e icloud control». Dal 16/12 07:45 Apple
+  risponde 503 («Service Temporarily Unavailable») all'avvio dell'accesso SRP di Sofia (gli altri tre entrano dallo stesso IP).
+  Il «Rinnova» delle 09:12 (premuto due volte) ha avviato due `icloud --username`: la CLI di icloudpy ha preso il 503 per una
+  password sbagliata, l'ha cancellata dal portachiavi del container ed è rimasta ferma su «Enter iCloud password», quindi
+  Apple non ha mandato nessun codice. Ora:
+  - `d_auth_state`/`d_auth_outcome`: due esiti nuovi. «password» se il comando chiede «Enter iCloud password» (manca la
+    password: la GUI, l'app e il bot dicono di inserirla con «Aggiorna password», cioè `d_set_password`, invece di annunciare
+    un codice); «unavailable» con il messaggio di iclouddr ≥ 0.4.7 (uscita 75), «Failed to initiate srp», un 5xx o «Service
+    Unavailable»: «Apple al momento rifiuta l'accesso, riprova più tardi», nessun codice. In tutti e due i casi il comando
+    viene chiuso (altrimenti resterebbe fermo sul prompt) e nessun messaggio Telegram «Apple invia il codice».
+  - `d_start_auth` non avvia un secondo accesso se `icloud --username` gira già o se ne è partito uno da meno di 1 minuto
+    (`/tmp/2fa.lock` nel container; lo usa anche il bot): ritorna False e GUI/app rispondono «c'è già un accesso in corso».
+  - `d_set_password`: se Apple rifiuta il servizio la nuova password resta salvata (non ancora verificata) e il messaggio lo
+    dice; prima sarebbe tornata quella di prima.
+  - App iPhone: `POST /api/bridge/v1/persons/<nome>/auth` restituisce anche `state` (password, unavailable, running, valid,
+    code, error), così l'app può chiedere la password.
+  - Scheda della persona: «Apple rifiuta l'accesso dal …» (rosso) con la (i) che spiega tentativi, ultimo e prossimo, da
+    `/config/accesso-apple.json` di iclouddr ≥ 0.4.7 (`apple_ko`).
+  - Immagine dei container nuovi e versione attesa nel livello di sicurezza: iclouddr 0.4.7 (era rimasta 0.4.5).
+  File: `gui/app.py`, `gui/devices.py`, `gui/templates/_user_card.html`, `gui/i18n_en.py`, `bot.sh`,
+  `tests/test_accesso_apple.py` (nuovo: stati dai log sintetici vecchi e nuovi, chiusura del comando, guardia in sh, stato per
+  l'app, scheda, `d_outcome` del bot con un docker finto).
+
 ## 2026-12-16
 - **3.56.2 in produzione** (tag v3.56.2, `59939c0`, alle 11:40, immagine di GitHub Actions e `update_container icloud-control`,
   controllo 2FA a 0 prima). Verifica: `running` sulla revisione `59939c0`, `/healthz` ok, riepilogo `{3.56.2, 100, alto, 19 ok}`,
