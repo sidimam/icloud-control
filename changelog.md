@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.57.1 in produzione** (immagine di `c32fae6`, stesso codice di v3.57.1; prima la 3.57.0 alle 09:28), con iclouddr 0.4.7
+  sui 4 container; controllo 2FA a 0 prima. Verifica: `running` sulla revisione `c32fae6`, `/healthz` ok, riepilogo
+  `{3.57.1, 100, alto, 19 ok}`, nessun traceback; 187 prove, falliscono solo le 8 di sempre sulle date dei corrieri. Prova sul
+  container di Sofia con le funzioni del pulsante: primo avvio sì, secondo subito dopo no («già in corso»), esito «password»
+  con il messaggio di «Aggiorna password», comando chiuso, nessun `/tmp/2fa.lock` o FIFO rimasti, portachiavi invariato
+  (38 byte). README: rinnovo senza codice e un accesso alla volta (`dccd2a9`).
 - **3.57.1: la guardia «un accesso alla volta» non vede più sé stessa.** Nella prova sul container di Sofia, subito dopo il
   deploy della 3.57.0, anche il primo «Rinnova» rispondeva «c'è già un accesso in corso»: la guardia stava nello stesso `sh -c`
   del lancio, che contiene il testo `icloud --username`, e `pgrep -f "[i]cloud --username"` trovava quella shell. Ora la
