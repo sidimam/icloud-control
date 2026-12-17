@@ -161,7 +161,7 @@ class Allineamento(Base):
     def test_errore_annunciato_una_volta(self):
         self.cf.fail = "Cloudflare: 10000: Authentication error"
         r = self.sync(D(2099, 1, 1)); self.sync(D(2099, 1, 1))
-        self.assertFalse(r["ok"]); self.assertEqual(len(self.msg), 1); self.assertIn("Authentication error", self.msg[0])
+        self.assertFalse(r["ok"]); self.assertEqual(len(self.msg), 1); self.assertIn("Authentication error", self.msg[0]); self.assertIn("🇮🇹 IT", self.msg[0])
 
     def test_senza_token(self):
         os.environ["CLOUDFLARE_WAF_TOKEN"] = ""
@@ -170,7 +170,7 @@ class Allineamento(Base):
         with mock.patch.object(VG, "kick"):
             VG.add_trip(today.isoformat(), today.isoformat(), "MY")
         self.sync(today); self.sync(today)
-        self.assertEqual(len(self.msg), 1); self.assertIn("manca il token", self.msg[0])
+        self.assertEqual(len(self.msg), 1); self.assertIn("manca il token", self.msg[0]); self.assertIn("🇲🇾 MY", self.msg[0])
         self.assertEqual(VG.view()["level"], "warn")
 
     def test_token_mai_in_vista(self):

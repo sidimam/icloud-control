@@ -5,6 +5,10 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.3 — bandiere in tutti i messaggi Telegram dei Viaggi**. Simone: «anche su telegram aggiungi le emoji con le
+  bandiere». Apertura e chiusura le avevano già dalla 3.60.2 (la prova delle 15:08 era ancora sulla 3.60.1, senza); ora
+  anche gli avvisi «manca il token» ed «errore di Cloudflare» elencano i paesi con la bandiera (e iniziano con ⚠️). File:
+  `gui/viaggi.py`, `gui/app.py`, `tests/test_viaggi.py`. Prove: suite intera, restano le 8 note di date.
 - **3.60.2 — Viaggi: bandiere, parti comprimibili, avviso Telegram più chiaro; prova su Cloudflare vero riuscita**.
   Simone: «aggiungi le bandiere vicino al nome del paese. rendi la sezione collassabile» e «manda telegram bot quando viene
   attivata la regola WAF». Bandiere emoji accanto a ogni codice (paesi ammessi, regole, viaggi, suggerimenti del campo);

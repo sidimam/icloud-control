@@ -396,7 +396,7 @@ def sync(notify=None, log=print, today=None):
         if not tok:
             d["last"] = {"ts": now, "ok": False, "error": "Manca il token di Cloudflare", "want": want, "notoken": True}
             if extra and d.get("err_sent", {}).get("text") != "notoken":
-                notify(f"Viaggi: manca il token di Cloudflare, quindi {label(extra)} NON sono aperti. "
+                notify(f"⚠️ Viaggi: manca il token di Cloudflare, quindi {flags(extra)} NON sono aperti. "
                        "Incollalo in Amministrazione › Viaggi.")
                 d["err_sent"] = {"text": "notoken", "ts": now}
             save(d); return d["last"]
@@ -453,7 +453,7 @@ def sync(notify=None, log=print, today=None):
                          "ts": now, "ok": False, "error": err, "want": want}
             last = d.get("err_sent") or {}
             if last.get("text") != err or now - last.get("ts", 0) > ERR_REPEAT:
-                notify(f"Viaggi: allineamento di Cloudflare non riuscito ({err}). Paesi da ammettere: {label(want)}")
+                notify(f"⚠️ Viaggi: allineamento di Cloudflare non riuscito ({err}). Paesi da ammettere: {flags(want)}")
                 d["err_sent"] = {"text": err, "ts": now}
             log(f"viaggi: {err}")
         save(d)
