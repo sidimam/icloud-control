@@ -5,7 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
-- **3.59.2 — motivo della campanella mai vuoto** (in locale, non pubblicata). Segnalato dalla sessione dell'app iPhone
+- **3.59.2 — motivo della campanella mai vuoto** (in produzione dalle 11:03, revisione `b0129e3`, sicurezza 100; Foto di Simone ora «ultimo giro …»). Segnalato dalla sessione dell'app iPhone
   (build 16): il servizio Foto di Simone arrivava in `/v1/status` con `text` vuoto (nessuna info né ultimo giro), così
   toccando la campanella si vedeva solo il titolo. Ora «Attivo» o «Non attivo» quando non c'è altro. File: `gui/app.py`,
   `gui/i18n_en.py`, `tests/test_campanelle.py`.
