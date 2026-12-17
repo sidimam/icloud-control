@@ -5,6 +5,34 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.59.0 — spedizioni dei negozi che nominano il corriere solo nel testo**. Segnalazione di Simone (17/12): l'ordine Mimeo
+  Photos 1558380 (FedEx 386698120622, «out for delivery» alle 10:05) non era mai entrato in Spedizioni né in Wallet. Tre cause:
+  il filtro su mittente e oggetto scartava l'email (nessun nome di corriere o negozio noto), il parser accettava i negozi solo
+  se erano inoltri noti (Vinted, Shopify…), e l'etichetta del tracking FedEx distingueva le maiuscole («Tracking number» non
+  passava). Ora: parole tipiche delle spedizioni nell'oggetto («out for delivery», «shipped», «spedito», «in consegna»…)
+  bastano per leggere l'email; un negozio qualsiasi che cita un corriere per nome e dà un numero nel formato di quel corriere
+  produce la spedizione (via «shop»), col nome del mittente senza «Support/Service/Team»; etichetta FedEx senza distinzione di
+  maiuscole. File: `gui/bridge/scan.py`, `gui/bridge/parsers.py`, `gui/bridge/carriers.py`, `tests/test_parsers.py`
+  (`test_corriere_solo_nel_testo`, email inventata della stessa forma). Prova sulle 3 email Mimeo vere già copiate (14, 15 e
+  16/12, sola lettura): tutte danno FedEx 386698120622, negozio Mimeo Photos. Confronto codice vecchio/nuovo sugli ultimi
+  30 giorni della posta vera dei quattro (sola lettura): in più Mimeo FedEx e un altro ordine Mimeo con UPS 1Z0W… in
+  consegna; il filtro più largo faceva leggere anche le email che manda iCloud Control stesso («Spedizioni di casa», doppione
+  DPD di Snapmaker), ora escluse dal parser (mittente «Spedizioni di casa» o firma «Spedizioni di casa (iCloud Control)»).
+  Snapmaker (DPD 0265…) era già in archivio da Parcel col codice `dpdpcode` (DPD Germania) e l'email lo leggeva come
+  `dpditpcode`: `import_scan` ora aggiorna la spedizione esistente della stessa persona con lo stesso numero normalizzato
+  (almeno 8 caratteri) anche se il codice del corriere è diverso (`_same_tracking` in `gui/bridge/sync.py`, prova
+  `test_stesso_tracking_altro_corriere`). Prove: 203, falliscono solo le 8 di sempre sulle date dei corrieri.
+- **3.59.0 — una chiave di Parcel per persona** (in locale). Richiesta di Simone: «integrare nella gui l'accesso a parcel per
+  ciascun utente con la rispettiva chiave API. se un domani ciascuno volesse integrarsi». Le chiavi stanno in
+  `wallet-orders/parcel/<Persona>.key` (0600), ognuna col suo limite di 20 letture all'ora (`state/parcel-budget-<Persona>.json`);
+  le consegne nuove vanno alla persona della chiave. La chiave unica di prima (`parcel.key` + «parcel_person») passa da sola al
+  suo titolare al primo uso, insieme al conteggio delle letture. Dove: Profilo e amministrazione › persona › «Spedizioni di
+  Parcel» (campanella, Salva, Rimuovi la chiave; chi non è amministratore cambia solo la sua), pagina di configurazione
+  Spedizioni con una riga per persona, API dell'app `POST /api/bridge/v1/persons/<nome>/parcel` (`{"key"}` o `{"remove": true}`,
+  la chiave non torna mai indietro). L'API `/v1/status` dà anche `status` di ogni persona: livello e motivo di sessione Apple,
+  gruppi di account con i servizi, account collegati e Parcel (le campanelle della 3.58.0), senza percorsi né segreti. File:
+  `gui/shipments.py`, `gui/app.py` (`parcel_people`, `parcel_view`, `u_parcel`), `gui/devices.py` (`status_levels`, `p_parcel`),
+  `_person_manage.html`, `shipments_setup.html`, `gui/i18n_en.py`, `tests/test_parcel_persone.py` (nuovo).
 - **3.58.0 — termini standard**. Richiesta di Simone: «usa sempre termini standard (togli ad esempio non va bene, metti
   rimuovi al suo posto)». «Togli», «Togli account», «Togliere…?» → «Rimuovi», «Rimuovi account», «Rimuovere…?»; «tolto/tolta»
   nei messaggi → «rimosso/rimossa»; «a mano» → «manualmente» (Aggiungi manualmente, inserisci manualmente…); nella scheda Casa

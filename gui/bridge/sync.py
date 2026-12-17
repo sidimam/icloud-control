@@ -25,11 +25,27 @@ def _ts(s):
         return None
 
 
+def _same_tracking(store, person, carrier, tracking):
+    """Spedizione della stessa persona con lo stesso numero (normalizzato) ma un altro codice di corriere, o None."""
+    norm = model.normalize_tracking(tracking)
+    if not norm or len(norm) < 8:
+        return None
+    for x in store.shipments(person):
+        if x["carrier"] != carrier and x.get("tracking_norm") == norm:
+            return x
+    return None
+
+
 def import_scan(store, res):
     """Ritorna (importate, ignorate, orderIdentifier cambiati)."""
     n = skipped = 0
     changed = []
     for s in res.get("shipments", []):
+        # 3.59.0: stessa persona e stesso numero già presenti con un altro codice di corriere (Parcel «dpdpcode» = DPD
+        # Germania, le email «dpditpcode»): l'email aggiorna quella spedizione invece di farne un doppione.
+        other = _same_tracking(store, s["person"], s["carrier"], s["tracking"])
+        if other:
+            s = {**s, "carrier": other["carrier"], "carrier_name": other["carrier_name"]}
         if not model.proposable(s)[0] and not store.known(s["person"], s["carrier"], s["tracking"]):
             skipped += 1
             continue

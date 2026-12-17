@@ -1108,6 +1108,7 @@ def drive_view(name, u):
     # 3.58.0: campanella per servizio, per account e per la sessione Apple. Con la sessione Apple non valida Drive, Foto, note e
     # promemoria sono fermi anche se il loro ultimo giro era riuscito.
     v["sess_lv"], v["sess_txt"] = lv_session(v)
+    v["parcel"] = parcel_view(v["label"])
     for g in groups:
         for r in g["rows"]:
             r["lv"] = lv_service(r); r["lv_txt"] = " · ".join(x for x in (r.get("info"), r.get("last")) if x)
@@ -1166,6 +1167,27 @@ def u_auth(name):
     else: start_auth(u["container"])
     telegram(u.get("chat_id") or c.get("default_chat_id"), f"🔐 {name}: riautenticazione avviata dalla GUI. Apple invia il codice a 6 cifre; rispondi con: #{name} 123456")
     flash(_("Rinnovo dell'accesso Apple avviato su {a0}: inserisci il codice Apple qui sotto o in Telegram con #{a1} 123456", a0=u['container'], a1=name)); return redirect(url_for("account") + f"#acc-{name}")
+def parcel_people():
+    """3.59.0: chi può avere una chiave di Parcel: le persone con la posta copiata, quelle delle schede iCloud e chi ne ha già una."""
+    return set(SH.mail_persons()) | {u.get("label", n) for n, u in cfg()["users"].items() if utype(u) == "iclouddrive"} | set(SH.parcel_persons())
+def parcel_view(person):
+    """3.59.0: stato di Parcel di una persona per Profilo e per l'app, con livello della campanella. Mai la chiave."""
+    p = SH.parcel_status(person)
+    lv = "off" if not p["on"] else "ok" if p["ok"] else "bad" if p["ok"] is False else "wait"
+    txt = (_("Ultima lettura: {a0} consegne, {a1} già note, {a2} nuove", a0=p["n"], a1=p["merged"], a2=p["new"]) if p["ok"] else
+           _("Ultima lettura non riuscita: {a0}", a0=p["why"]) if p["ok"] is False else _("Chiave salvata: lettura al prossimo giro")) if p["on"] else _("Nessuna chiave")
+    return {**p, "lv": lv, "lv_txt": txt}
+@app.post("/u/<name>/parcel")
+def u_parcel(name):
+    """3.59.0: chiave API di Parcel della persona (Profilo e amministrazione). Chi non è amministratore cambia solo la sua (before_request)."""
+    u = cfg()["users"].get(name) or abort(404); who = u.get("label", name); back = url_for("account") + f"#acc-{name}"
+    if request.form.get("action") == "remove":
+        SH.remove_parcel_key(who); flash(_("Chiave di Parcel di {a0} rimossa", a0=who)); return redirect(back)
+    k = request.form.get("parcel_key", "").strip()
+    if not k: flash(_("Incolla la chiave API generata su web.parcelapp.net")); return redirect(back)
+    try: SH.save_parcel_key(k, who)
+    except RuntimeError as e: flash(_("Chiave non salvata: {a0}", a0=_(str(e)))); return redirect(back)
+    flash(_("Chiave di Parcel di {a0} salvata: le consegne arrivano al prossimo giro", a0=who)); return redirect(back)
 @app.post("/u/<name>/password")
 def u_password(name):
     c = cfg(); u = c["users"].get(name) or abort(404)
@@ -3507,14 +3529,15 @@ def shipments_setup():
             elif a == "mapkit":
                 f = request.files.get("p8")
                 SH.save_mapkit_key(f.read(4097) if f else b"", request.form.get("mapkit_key_id", "").strip().upper()); flash(_("Chiave MapKit JS salvata: la scheda Spedizioni usa Apple Mappe"))
-            elif a == "parcel":
+            elif a == "parcel":   # 3.59.0: una chiave per persona
                 k, who = request.form.get("parcel_key", "").strip(), request.form.get("parcel_person", "").strip()
-                if who and who not in SH.wizard()["persons"]: abort(400)
-                if k: SH.save_parcel_key(k, who); flash(_("Chiave di Parcel salvata: le consegne arrivano al prossimo giro"))
-                elif SH.parcel_ready(): SH.save_conf(parcel_person=who); flash(_("Impostazioni salvate"))
+                if who not in parcel_people(): abort(400)
+                if k: SH.save_parcel_key(k, who); flash(_("Chiave di Parcel di {a0} salvata: le consegne arrivano al prossimo giro", a0=who))
                 else: flash(_("Incolla la chiave API generata su web.parcelapp.net"))
             elif a == "parcel_off":
-                SH.remove_parcel_key(); flash(_("Chiave di Parcel rimossa"))
+                who = request.form.get("parcel_person", "").strip()
+                if who not in parcel_people(): abort(400)
+                SH.remove_parcel_key(who); flash(_("Chiave di Parcel di {a0} rimossa", a0=who))
             elif a == "opts":
                 SH.save_conf(email=request.form.get("email") == "on", days=max(7, min(90, int(request.form.get("days") or 30))),
                              interval=max(300, min(86400, int(request.form.get("interval") or 900)))); flash(_("Impostazioni salvate"))
@@ -3634,7 +3657,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.58.0"
+APP_VERSION = "3.59.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

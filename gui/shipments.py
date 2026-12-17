@@ -228,7 +228,7 @@ def run_once(person_container, index, log=print, persons=None):
         st = {"when": time.time(), "seconds": round(time.time() - t0, 1), "scan": res["stats"], "imported": n, "skipped": skipped,
               "changed": len(set(ch1 + ch2)), "pushes": [p["status"] for p in pushed], "emails": mails, "signing": ready(),
               "public_v1": _PUB["ok"], "public_why": _PUB["why"],
-              "parcel": {k: _PARCEL[k] for k in ("ok", "new", "merged", "n")} if parcel_ready() else None}
+              "parcel": {p: {k: (_PST.get(p) or {}).get(k) for k in ("ok", "new", "merged", "n")} for p in parcel_persons()} or None}
         STATE["last"] = st
         try:
             with open(STATUS_FILE + ".tmp", "w") as f:
@@ -382,8 +382,8 @@ def wizard():
     steps["maps"] = mapkit_ready()
     steps["parcel"] = parcel_ready()
     persons = mail_persons()
-    return {"conf": c, "steps": steps, "cert": cert, "parcel": dict(_PARCEL), "parcel_person": parcel_person() if steps["parcel"] else "",
-            "persons": persons}
+    return {"conf": c, "steps": steps, "cert": cert, "persons": persons,
+            "parcel": [{"person": p, **parcel_status(p)} for p in sorted(set(persons) | set(parcel_persons()))]}
 
 
 def _openssl(*args, data=None):
@@ -469,20 +469,67 @@ def qr_image(s):
     return mailparse.image_part(p, img.get("name", ""), img.get("cid", ""))
 
 
-# ---- Parcel (3.36.0): con la chiave API le consegne dell'app Parcel entrano nella scheda e in Wallet
-_PARCEL = {"when": 0, "ok": None, "why": "", "new": 0, "merged": 0, "n": 0}
+# ---- Parcel (3.36.0): con la chiave API le consegne dell'app Parcel entrano nella scheda e in Wallet.
+# 3.59.0: una chiave per persona (wallet-orders/parcel/<Persona>.key), ognuna col suo limite di 20 letture all'ora; le
+# consegne nuove vanno alla persona della chiave. La chiave unica di prima (parcel.key + «parcel_person») diventa quella
+# del suo titolare al primo uso.
+PARCEL_DIR = os.path.join(KIT, "parcel")
+_PST = {}   # persona → {"when", "ok", "why", "new", "merged", "n"}
+_PERSON_RE = re.compile(r"[^\W_][\w .'-]{0,59}")
+
+
+def _parcel_name(person):
+    person = (person or "").strip()
+    if not _PERSON_RE.fullmatch(person) or person.endswith((".", " ")):
+        raise RuntimeError("nome della persona non valido")
+    return person
+
+
+def parcel_key_path(person):
+    return os.path.join(PARCEL_DIR, _parcel_name(person) + ".key")
+
+
+def parcel_budget_path(person):
+    return os.path.join(APP_DIR, "state", f"parcel-budget-{_parcel_name(person)}.json")
+
+
+def _parcel_migrate():
+    """Chiave unica della 3.36 → chiave del suo titolare (una volta sola)."""
+    if not os.path.exists(PARCEL_KEY):
+        return
+    try:
+        who = _parcel_name(conf()["parcel_person"] or (mail_persons() or ["Parcel"])[0])
+        os.makedirs(PARCEL_DIR, mode=0o700, exist_ok=True)
+        if not os.path.exists(parcel_key_path(who)):
+            os.replace(PARCEL_KEY, parcel_key_path(who))
+            if os.path.exists(PARCEL_BUDGET):
+                os.replace(PARCEL_BUDGET, parcel_budget_path(who))
+    except (OSError, RuntimeError):
+        pass
+
+
+def parcel_persons():
+    """Le persone con una chiave di Parcel salvata."""
+    _parcel_migrate()
+    try:
+        return sorted(f[:-4] for f in os.listdir(PARCEL_DIR) if f.endswith(".key") and _PERSON_RE.fullmatch(f[:-4]))
+    except OSError:
+        return []
 
 
 def parcel_ready():
-    return os.path.exists(PARCEL_KEY)
+    return bool(parcel_persons())
 
 
-def parcel_person():
-    """Titolare dell'account Parcel: quello scelto nella configurazione, altrimenti la prima persona con la posta."""
-    p = conf()["parcel_person"]
-    if p:
-        return p
-    return (mail_persons() or ["Parcel"])[0]
+def parcel_status(person):
+    """Stato della lettura di Parcel di una persona, senza la chiave: on (chiave salvata), ok (True/False/None), why, n, merged, new."""
+    try:
+        on = os.path.exists(parcel_key_path(person)) if person in parcel_persons() else False
+    except RuntimeError:
+        on = False
+    st = _PST.get(person) or {}
+    return {"on": on, "ok": st.get("ok") if on else None, "why": st.get("why", "") if on else "",
+            "n": st.get("n", 0), "merged": st.get("merged", 0), "new": st.get("new", 0), "when": st.get("when", 0) if on else 0}
 
 
 def mail_persons():
@@ -494,48 +541,55 @@ def mail_persons():
 
 
 def parcel_once(log=print):
-    """Una lettura di GET deliveries (filter_mode=recent: anche le consegnate di recente, così le chiude), al massimo ogni
-    10 minuti (limite di Parcel: 20 all'ora). Ritorna gli orderIdentifier cambiati."""
-    if not parcel_ready() or time.time() - _PARCEL["when"] < 600:
+    """Per ogni persona con la chiave, una lettura di GET deliveries (filter_mode=recent: anche le consegnate di recente, così
+    le chiude), al massimo ogni 10 minuti (limite di Parcel: 20 all'ora per chiave). Ritorna gli orderIdentifier cambiati."""
+    persons = parcel_persons()
+    due = [p for p in persons if time.time() - (_PST.get(p) or {}).get("when", 0) >= 600]
+    if not due:
         return []
     from bridge import parcel as P
-    _PARCEL["when"] = time.time()
-    try:
-        r = P.Client(PARCEL_KEY, PARCEL_BUDGET).deliveries("recent")
-    except Exception as e:
-        r = {"success": False, "error_message": type(e).__name__}
-    if not r.get("success"):
-        _PARCEL.update(ok=False, why=str(r.get("error_message") or "risposta senza esito")[:120])
-        log(f"spedizioni: Parcel non letto ({_PARCEL['why']})")
-        return []
     try:
         names = P.catalog(PARCEL_CATALOG)
     except Exception:
         names = {}
-    changed, new, merged = BSY.merge_parcel(store, r.get("deliveries") or [], parcel_person(), names, log=log)
-    _PARCEL.update(ok=True, why="", new=new, merged=merged, n=len(r.get("deliveries") or []))
-    log(f"spedizioni: Parcel {_PARCEL['n']} consegne, {merged} già note, {new} nuove")
+    changed = []
+    for who in due:
+        st = _PST.setdefault(who, {"when": 0, "ok": None, "why": "", "new": 0, "merged": 0, "n": 0})
+        st["when"] = time.time()
+        try:
+            r = P.Client(parcel_key_path(who), parcel_budget_path(who)).deliveries("recent")
+        except Exception as e:
+            r = {"success": False, "error_message": type(e).__name__}
+        if not r.get("success"):
+            st.update(ok=False, why=str(r.get("error_message") or "risposta senza esito")[:120])
+            log(f"spedizioni: Parcel di {who} non letto ({st['why']})")
+            continue
+        ch, new, merged = BSY.merge_parcel(store, r.get("deliveries") or [], who, names, log=log)
+        changed += ch
+        st.update(ok=True, why="", new=new, merged=merged, n=len(r.get("deliveries") or []))
+        log(f"spedizioni: Parcel di {who}: {st['n']} consegne, {merged} già note, {new} nuove")
     return changed
 
 
-def save_parcel_key(key, person=""):
+def save_parcel_key(key, person):
     key = (key or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]{16,200}", key):
         raise RuntimeError("la chiave API di Parcel si genera su web.parcelapp.net (serve Parcel Premium)")
-    os.makedirs(KIT, mode=0o700, exist_ok=True)
-    with open(PARCEL_KEY + ".tmp", "w") as f:
+    path = parcel_key_path(person)
+    _parcel_migrate()
+    os.makedirs(PARCEL_DIR, mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w") as f:
         f.write(key)
-    os.chmod(PARCEL_KEY + ".tmp", 0o600); os.replace(PARCEL_KEY + ".tmp", PARCEL_KEY)
-    save_conf(parcel_person=person)
-    _PARCEL["when"] = 0   # lettura al prossimo giro
+    os.chmod(path + ".tmp", 0o600); os.replace(path + ".tmp", path)
+    _PST.pop(person, None)   # lettura al prossimo giro
 
 
-def remove_parcel_key():
+def remove_parcel_key(person):
     try:
-        os.remove(PARCEL_KEY)
-    except OSError:
+        os.remove(parcel_key_path(person))
+    except (OSError, RuntimeError):
         pass
-    _PARCEL.update(when=0, ok=None, why="")
+    _PST.pop(person, None)
 
 
 # ---- Apple Mappe (MapKit JS) nella scheda (3.34.3): facoltativo, senza chiave resta OpenStreetMap

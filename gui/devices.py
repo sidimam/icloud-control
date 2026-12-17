@@ -265,6 +265,26 @@ def clock_check(force=False):
 _ST = {}
 
 
+def status_levels(v):
+    """3.59.0: le campanelle della GUI per l'app. level ∈ off, wait, ok, run, warn, bad (dal meno al più grave);
+    text = motivo già tradotto. Niente chiavi, password o percorsi."""
+    lv = lambda level, text: {"level": level or "off", "text": text or ""}
+    out = {"level": "off", "session": None, "groups": [], "accounts": [], "parcel": None}
+    if v.get("sess_lv"):
+        out["session"] = lv(v["sess_lv"], v.get("sess_txt"))
+    for g in v.get("acct_groups") or []:
+        out["groups"].append({"title": g.get("title"), **lv(g.get("lv"), g.get("lv_txt")),
+                              "services": [{"name": r.get("name"), **lv(r.get("lv"), r.get("lv_txt"))} for r in g.get("rows") or []]})
+    for a in v.get("accounts") or []:
+        out["accounts"].append({"id": a.get("id"), "label": a.get("label"), "type": a.get("type"), **lv(a.get("lv"), a.get("lv_txt"))})
+    pa = v.get("parcel")
+    if pa:
+        out["parcel"] = {"on": bool(pa.get("on")), **lv(pa.get("lv"), pa.get("lv_txt"))}
+    levels = [x["level"] for x in [out["session"] or {}] + out["groups"] if x]
+    out["level"] = A.lv_worst(levels)
+    return out
+
+
 def person_status(name, u):
     hit = _ST.get(name)
     if hit and time.time() - hit[0] < 30:
@@ -288,6 +308,7 @@ def person_status(name, u):
         for a in v.get("accounts") or []:
             if a.get("error"):
                 out["errors"].append(f"{a.get('label')}: {a['error']}"[:200])
+        out["status"] = status_levels(v)
     except Exception as e:   # noqa: BLE001
         out["errors"].append(f"stato non letto: {e}"[:200])
     _ST[name] = (time.time(), out)
@@ -1131,6 +1152,31 @@ def p_auth(name):
     ok, msg, st = act_auth(name, u)
     audit("auth", ok, name, request.dev)
     return jsonify(ok=ok, message=msg, state=st)
+
+
+@api.post("/v1/persons/<name>/parcel")
+def p_parcel(name):
+    """3.59.0: chiave API di Parcel della persona ({"key": "…"} per salvarla, {"remove": true} per rimuoverla). La chiave non va
+    nel registro e non si rilegge: la risposta dice solo se c'è e lo stato dell'ultima lettura."""
+    u = _person_or_403(name)
+    who = u.get("label", name); b = body()
+    try:
+        if b.get("remove"):
+            A.SH.remove_parcel_key(who)
+        else:
+            A.SH.save_parcel_key(str(b.get("key") or ""), who)
+    except RuntimeError as e:
+        audit("parcel", False, name, request.dev)
+        return jsonify(ok=False, message=A._(str(e)), parcel=_parcel_out(who))
+    _ST.pop(name, None)
+    audit("parcel", True, name, request.dev)
+    return jsonify(ok=True, message=A._("Chiave di Parcel di {a0} rimossa", a0=who) if b.get("remove") else
+                   A._("Chiave di Parcel di {a0} salvata: le consegne arrivano al prossimo giro", a0=who), parcel=_parcel_out(who))
+
+
+def _parcel_out(who):
+    p = A.parcel_view(who)
+    return {"on": bool(p["on"]), "level": p["lv"], "text": p["lv_txt"]}
 
 
 @api.post("/v1/persons/<name>/password")

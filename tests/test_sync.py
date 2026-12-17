@@ -69,6 +69,16 @@ class TestSync(unittest.TestCase):
         n, skipped, changed = sync.import_scan(self.st, res)   # stessa scansione: niente di nuovo, niente push
         self.assertEqual((n, changed), (1, []))
 
+    def test_stesso_tracking_altro_corriere(self):
+        """3.59.0: Parcel ha già la spedizione come DPD Germania, l'email la legge come DPD Italia: niente doppione."""
+        now = time.time()
+        sync.import_scan(self.st, {"shipments": [shipment("02612345678901", "label_created", now - 3600, carrier="dpdpcode")]})
+        sync.import_scan(self.st, {"shipments": [shipment("02612345678901", "in_transit", now, carrier="dpditpcode")]})
+        rows = self.st.shipments("Mario")
+        self.assertEqual([(r["carrier"], r["status"]) for r in rows], [("dpdpcode", "in_transit")])
+        sync.import_scan(self.st, {"shipments": [shipment("02699999999999", "in_transit", now, carrier="dpditpcode")]})
+        self.assertEqual(len(self.st.shipments("Mario")), 2)   # numero diverso: spedizione nuova
+
     def test_carrier_updates_status_with_cadence_and_errors(self):
         now = time.time()
         sync.import_scan(self.st, {"shipments": [shipment("ZZ12345678", "in_transit", now - 86400 * 3)]})

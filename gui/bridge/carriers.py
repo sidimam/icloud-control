@@ -50,7 +50,7 @@ CARRIERS = {
     },
     "fedex": {
         "name": "FedEx", "domains": ("fedex.com",), "names": (r"\bFedEx\b",),
-        "tracking": (r"(?:tracking|spedizione|tracciamento)\D{0,20}(\d{12}|\d{15})\b",), "link_hosts": ("fedex.com",),
+        "tracking": (r"(?i:tracking|spedizione|tracciamento)\D{0,20}(\d{12}|\d{15})\b",), "link_hosts": ("fedex.com",),
     },
     "tntit": {
         "name": "TNT", "domains": ("tnt.it", "tnt.com"), "names": (r"\bTNT\b",),

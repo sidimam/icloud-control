@@ -109,17 +109,27 @@ Dalla 3.40.0 anche più linee in `lines` (`RRGGBB[,spessore][,d]:lat,lon|…;…
 punti in tutto, limiti di Apple): i voli ad arco, i treni e gli spostamenti via terra di colori diversi.
 Stesse richieste firmate del meteo; senza chiave del Raccoglitore o senza chiave MapKit rispondono 404.
 
-**Spedizioni di Parcel (3.36.0, facoltativo).** Con Parcel Premium, in **Configura Wallet › Spedizioni di Parcel** si
-incolla la chiave API generata su web.parcelapp.net e si sceglie la persona titolare dell'account. Ogni giro (al massimo
-una lettura ogni 10 minuti; Parcel ne concede 20 all'ora) iCloud Control legge `deliveries?filter_mode=recent`:
+**Spedizioni di Parcel (3.36.0, facoltativo; una chiave per persona dalla 3.59.0).** Chi ha Parcel Premium genera la chiave
+API su web.parcelapp.net e la incolla in **Profilo e amministrazione › persona › Spedizioni di Parcel** (la propria; l'ammini-
+stratore le vede e le cambia tutte anche in **Configura Wallet › Spedizioni di Parcel**, una riga per persona). L'app iPhone
+usa `POST /api/bridge/v1/persons/<nome>/parcel` con `{"key": "…"}` o `{"remove": true}`. Per ogni chiave, a ogni giro (al
+massimo una lettura ogni 10 minuti; Parcel ne concede 20 all'ora per chiave) iCloud Control legge
+`deliveries?filter_mode=recent`:
 - una consegna che conosce già dalla posta **non diventa un doppione**: il numero di tracking viene confrontato senza
   spazi né trattini, anche come suffisso (GLS «12345678» = «ZZ12345678») e con il tracking del corriere o il numero
   d'ordine; prende eventi e stato da Parcel, ma solo se più recenti dell'ultima notizia della posta, e una consegna
   conclusa non torna indietro; lo stato messo a mano resta;
-- le altre **in arrivo** entrano nella scheda e in Wallet della persona scelta (fonte «Parcel»); le consegne già
+- le altre **in arrivo** entrano nella scheda e in Wallet della persona della chiave (fonte «Parcel»); le consegne già
   concluse, quelle senza stato e quelle Amazon (Wallet le segue già) non vengono aggiunte.
 
-La chiave sta in `/app/wallet-orders/parcel.key` (600), non si rilegge dalla pagina e si toglie con «Rimuovi la chiave».
+Le chiavi stanno in `/app/wallet-orders/parcel/<Persona>.key` (600), con il conteggio delle letture in
+`state/parcel-budget-<Persona>.json`; non si rileggono dalla pagina né dall'API e si cancellano con «Rimuovi la chiave». La
+chiave unica delle versioni precedenti (`parcel.key`) passa da sola alla persona che ne era titolare.
+
+**Negozi che nominano il corriere solo nel testo (3.59.0).** Un'email con le parole tipiche delle spedizioni nell'oggetto
+(«out for delivery», «shipped», «spedito», «in consegna»…) viene letta anche se il mittente non è un corriere o un negozio
+noto; diventa una spedizione se il testo cita un corriere per nome e dà un numero nel formato di quel corriere (esempio:
+Mimeo Photos con «Carrier: FedEx … Tracking number: …»).
 
 - **Layout come un'app di tracking.** A sinistra l'elenco: icona colorata per stato, nome (negozio o mittente,
   rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:
@@ -289,6 +299,16 @@ dietro la (i) l'uso di ogni familiare. **Google**: uno spazio solo per Gmail, Go
 cestino. Anche la posta IMAP con quota. Nella campanella arriva un avviso dal 90% (rosso dal 98% o pieno), uno solo per il piano
 iCloud di famiglia. I dati li legge iclouddr ≥ 0.4.6, in sola lettura e con gli accessi che ha già: iCloud una volta al giorno
 con la sessione di note e promemoria, Google, OneDrive e IMAP ogni 6 ore.
+
+### Campanelle di stato (dalla 3.58)
+
+Ogni servizio della scheda di una persona, ogni gruppo di account, ogni account collegato, la sessione Apple e Parcel hanno
+una campanella: **verde** a posto, **arancio** avviso, **rossa** errore, **blu** giro in corso, **grigia** in attesa,
+**grigia sbiadita** servizio spento. Toccandola si apre lo stato col motivo (per gruppi e account l'elenco dei servizi con
+problemi). La sessione Apple è rossa anche quando i giorni del cookie sono tanti ma Apple non la accetta più (il modulo PIM di
+iclouddr segna `sessione_scaduta` e l'impronta del trust token è ancora quella); in quel caso, o con Apple che rifiuta
+l'accesso, sono rossi anche iCloud Drive, Foto, Note e Promemoria. L'app iPhone riceve gli stessi livelli in `status` di
+`/api/bridge/v1/status` (`level`: off, wait, ok, run, warn, bad; `text`: il motivo).
 
 ### Campanella e avvisi (dalla 3.50)
 

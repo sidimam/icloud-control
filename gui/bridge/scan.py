@@ -22,7 +22,12 @@ from .parsers import parse
 RANK = {"detected": 0, "unknown": 0, "ordered": 1, "label_created": 1, "in_transit": 2, "exception": 3, "out_for_delivery": 4,
         "available_for_pickup": 5, "returned": 6, "delivered": 7}
 SENDER_HINT = re.compile(r"gls|brt|poste|inpost|easypack|ups\.com|dhl|fedex|tnt|dpd|vinted|sendcloud|shopify|shop\.app|"
-                         r"ovs-email|umgstores|orders\.apple|email\.apple|paccofacile|mango|amazon", re.I)
+                         r"ovs-email|umgstores|orders\.apple|email\.apple|paccofacile|mango|amazon|"
+                         # 3.59.0: negozi che nominano il corriere solo nel testo (Mimeo Photos: «Your order … is out for
+                         # delivery», FedEx e tracking nel corpo). Le parole tipiche delle spedizioni nell'oggetto bastano per
+                         # leggere l'email; il parser tiene solo quelle con corriere e numero di tracking.
+                         r"out for delivery|has shipped|\bshipped\b|on (?:its|the) way|about to ship|tracking number|"
+                         r"\bshipment\b|\bdelivery\b|spedit[oa]|spedizione|in consegna|in arrivo|consegnat[oa]|\bpacco\b", re.I)
 
 
 def maildirs(root, persons=None):

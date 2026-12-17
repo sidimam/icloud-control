@@ -80,6 +80,7 @@ def status_of(subject, text):
 def _clean_shop(s):
     s = re.sub(r"\s+", " ", (s or "").strip(" .,:;-–\"'"))
     s = re.sub(r",? ?(?:UAB|S\.?P\.?A\.?|S\.?R\.?L\.?|SARL|GmbH|S\.A\.|AB|Ltd\.?|Inc\.?)$", "", s, flags=re.I).strip(" ,")
+    s = re.sub(r"\s+(?:Customer )?(?:Support|Service|Team|Care)$|\s+Servizio clienti$", "", s, flags=re.I)   # 3.59.0: «Mimeo Photos Support»
     return s[:60] if 1 < len(s) <= 60 and not re.search(r"https?://|@", s) else ""
 
 
@@ -276,6 +277,7 @@ def _numbers(code, text, links):
     return found
 
 
+OWN_MAIL = re.compile(r"Spedizioni di casa \(iCloud Control\)")
 AMAZON_PICKUP_FROM = re.compile(r"^pickup-point@amazon\.[a-z.]+$")
 DAYS_RX = r"(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)"
 
@@ -437,6 +439,8 @@ def parse_apple(msg):
 
 def parse(msg, catalog=None):
     """catalog: {codice: nome} del catalogo Parcel per il riconoscimento generico (facoltativo)."""
+    if OWN_MAIL.search(msg.text or "") or (msg.from_name or "").strip() == "Spedizioni di casa":
+        return []   # 3.59.0: le email che manda iCloud Control stesso («Spedizione in arrivo: …») non sono spedizioni nuove
     if AMAZON_PICKUP_FROM.match(msg.from_addr or ""):
         return parse_amazon_pickup(msg)
     if C.APPLE_STORE_FROM.search(msg.from_addr or ""):   # mai come «inoltro» generico: farebbe un secondo ordine in Wallet
@@ -445,7 +449,10 @@ def parse(msg, catalog=None):
         return []
     hint = _carrier_hint(msg)
     is_fw = any(msg.from_domain == d or msg.from_domain.endswith("." + d) for d in C.FORWARDERS)
-    if not hint and not is_fw:
+    # 3.59.0: negozio che non è un inoltro noto ma nomina il corriere e dà il numero di tracking nel testo (Mimeo Photos:
+    # «Carrier: FedEx … Tracking number: …»). Si tiene solo un numero nel formato di quel corriere, come per gli inoltri.
+    shop_mail = not hint and not is_fw and bool(re.search(r"tracking|tracciamento|spedizione|shipment|shipping", msg.text, re.I))
+    if not hint and not is_fw and not shop_mail:
         return []
     if hint:
         codes = [hint]
@@ -461,7 +468,7 @@ def parse(msg, catalog=None):
         return []
     if not shop and "vinted" in msg.from_domain:
         shop = "Vinted"
-    if not shop and is_fw and not hint:
+    if not shop and (is_fw or shop_mail) and not hint:
         shop = _clean_shop(msg.from_name)
     eta, win = eta_of(msg.text)
     qr = qr_of(msg) if st == "available_for_pickup" else ("", {})
@@ -479,7 +486,7 @@ def parse(msg, catalog=None):
                 qr_text=qr[0] if st == "available_for_pickup" else "",
                 qr_image=qr[1] if st == "available_for_pickup" else {},
                 event_time=msg.date, message_id=msg.message_id, sender_domain=msg.from_domain,
-                subject_kind=re.sub(r"[\d#]+", "#", msg.subject)[:60], via=["forward"] if is_fw else []))
+                subject_kind=re.sub(r"[\d#]+", "#", msg.subject)[:60], via=["forward"] if is_fw else ["shop"] if shop_mail else []))
     if not out and catalog and is_fw:   # generico: un corriere del catalogo Parcel citato per nome + un numero plausibile
         for code, name in catalog.items():
             if code in C.CARRIERS or len(name) < 3:

@@ -91,12 +91,28 @@ AMAZON_RITIRATO = ("Amazon <pickup-point@amazon.it>", "Ritirato: Articolo finto 
                    f"<p>Ordine # 999-1234567-7654321</p><a href=\"{AMZ_LINK}\">Traccia il pacco</a>")
 
 
+# 3.59.0: negozio che nomina il corriere solo nel testo (forma dell'email di Mimeo Photos del 17/12/2026, dati inventati)
+NEGOZIO_FEDEX = ("Negozio Foto Support <support@negoziofoto.example>", "Your order 9999999 is out for delivery \U0001F69A",
+                 "<p>The moment is near</p><p>Hi Mario, your Negozio Foto Order 9999999 is out for delivery.</p>"
+                 "<p>Track Package</p><p>Shipping Summary</p><p>SHIPPING DESTINATION</p><p>To: Mario Rossi</p>"
+                 "<p>SHIPPING METHOD</p><p>Carrier: FedEx - Type: FedEx Regional Economy</p><p>Tracking number: 123456789012</p>")
+
+
 class TestParsers(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="wsb-mail-")
 
     def one(self, spec):
         return parse(parse_file(msg_file(self.d, spec)))
+
+    def test_corriere_solo_nel_testo(self):
+        self.assertTrue(scan.SENDER_HINT.search(NEGOZIO_FEDEX[0] + " " + NEGOZIO_FEDEX[1]))   # prima veniva scartata qui
+        f = self.one(NEGOZIO_FEDEX)
+        self.assertEqual([(x.carrier, x.tracking, x.status, x.shop) for x in f], [("fedex", "123456789012", "out_for_delivery", "Negozio Foto")])
+        self.assertFalse(scan.SENDER_HINT.search("Banca Finta <info@banca.example> Bonifico in uscita"))
+        propria = ("Spedizioni di casa <mario.rossi@example.com>", "Spedizione in arrivo: Negozio Foto", None,
+                   "C'è una spedizione non consegnata: FedEx tracking 123456789012\n\n— Spedizioni di casa (iCloud Control)\n")
+        self.assertEqual(self.one(propria), [])   # le email di iCloud Control non diventano spedizioni
 
     def test_gls(self):
         f = self.one(GLS_ARRIVO)
