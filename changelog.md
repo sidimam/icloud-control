@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.1 — token di Cloudflare: motivo del rifiuto accanto al campo, «ID zona» facoltativo**. Simone: «ho inserito la
+  chiave api di cloudflare ma è come se non la salvasse». La prova del token falliva (due POST alle 14:33, nessun file
+  salvato) ma il motivo usciva solo nel messaggio in cima alla pagina, mentre la pagina si riapriva su #impostazioni. Ora
+  l'esito negativo resta scritto in rosso sotto il campo e nel log (`viaggi: token non salvato (…)`, mai il token). Causa
+  più probabile: un token con il solo permesso WAF non può elencare le zone (`GET /zones`); ora c'è il campo facoltativo
+  «ID zona» (32 caratteri esadecimali, Panoramica della zona) che basta al permesso WAF, e il messaggio lo suggerisce
+  insieme all'alternativa Zona › Zona › Lettura. Per un valore incollato male dice quanti caratteri ha e se contiene spazi.
+  File: `gui/viaggi.py`, `gui/app.py`, `gui/templates/_admin_sections.html`, `gui/i18n_en.py`, `tests/test_viaggi.py`.
+  Prove: 19 di Viaggi (nuove: token che non elenca le zone → errore con suggerimento, salvataggio con ID zona; token con
+  spazi); suite intera 222, restano le 8 note di date.
 - **3.60.0 in produzione** dalle 13:39 (revisione `91871b8`, sicurezza 100, nessun errore nei log). Inserito il viaggio vero
   dal 23/12 al 4/1 con MY, CN, SG e HK (Cloudflare si apre il 22/12 e si richiude dopo il 5/1). Manca ancora il token di
   Cloudflare: lo incolla Simone in Impostazioni generali (il primo, finito in chat, non va usato).

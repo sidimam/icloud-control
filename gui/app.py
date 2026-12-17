@@ -1969,7 +1969,7 @@ def admin_impostazioni():
     _admin_only(); f = request.form; a = f.get("action", "")
     try:
         if a == "cf_token":
-            z, n = VG.save_token(f.get("token", "")); flash(_("Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
+            z, n = VG.save_token(f.get("token", ""), f.get("zone_id", ""), log=lambda x: print(x, flush=True)); flash(_("Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
         elif a == "cf_verify":
             z, n, w = VG.verify_token()
             flash(_("Token valido: zona {a0}, {a1} regole che filtrano per paese, modifica verificata", a0=z, a1=n) if w else _("Token valido: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
@@ -3697,7 +3697,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.60.0"
+APP_VERSION = "3.60.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

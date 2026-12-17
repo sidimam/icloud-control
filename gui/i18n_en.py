@@ -1584,4 +1584,7 @@ EN = {
     'Ultima prova non riuscita · {a0}': 'Last check failed · {a0}',
     'Token valido: zona {a0}, {a1} regole che filtrano per paese, modifica verificata': 'Token valid: zone {a0}, {a1} rules filtering by country, editing verified',
     'Token valido: zona {a0}, {a1} regole che filtrano per paese': 'Token valid: zone {a0}, {a1} rules filtering by country',
+    'ID zona (facoltativo)': 'Zone ID (optional)', 'vuoto = cercala da solo': 'empty = find it automatically',
+    "Serve solo se il token ha il solo permesso WAF e non può elencare le zone: lo trovi su dash.cloudflare.com, aprendo la zona, nella Panoramica in basso a destra (32 caratteri). Vuoto = iCloud Control cerca la zona da solo.":
+        "Only needed if the token has just the WAF permission and cannot list zones: you find it at dash.cloudflare.com, opening the zone, in the Overview at the bottom right (32 characters). Empty = iCloud Control finds the zone by itself.",
 }

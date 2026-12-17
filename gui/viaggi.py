@@ -257,13 +257,20 @@ def _call(method, path, tok, body=None, timeout=30):
 
 
 def zone(tok, d):
-    """Zona da gestire: quella scelta (d["zone"]) o, se il token ne vede una sola, quella."""
-    zs = _call("GET", "/zones?per_page=50", tok).get("result") or []
+    """Zona da gestire. Con l'ID della zona scritto nelle impostazioni (zone_id_manual) basta il permesso WAF; altrimenti
+    la zona si cerca fra quelle che il token vede (serve che il token possa elencarle) e deve essere una sola."""
+    if d.get("zone_id_manual"):
+        return d["zone_id_manual"], d.get("zone_name") or d["zone_id_manual"]
+    hint = (" Scrivi l'ID della zona nel campo «ID zona» (dash.cloudflare.com › la zona › Panoramica, in basso a destra) "
+            "oppure aggiungi al token il permesso Zona › Zona › Lettura.")
+    try:
+        zs = _call("GET", "/zones?per_page=50", tok).get("result") or []
+    except CFError as e:
+        raise CFError(f"Il token non può elencare le zone ({e}).{hint}")
     if d.get("zone"):
         zs = [z for z in zs if z.get("name") == d["zone"]]
     if not zs:
-        raise CFError("Il token non vede nessuna zona" + (f" chiamata {d['zone']}" if d.get("zone") else "") +
-                      ": servono i permessi Zona › WAF › Modifica sulla zona di casa")
+        raise CFError("Il token non vede nessuna zona." + hint)
     if len(zs) > 1:
         raise CFError("Il token vede più zone: dagli accesso solo alla zona di casa (" + ", ".join(z["name"] for z in zs[:5]) + ")")
     return zs[0]["id"], zs[0]["name"]
@@ -285,10 +292,12 @@ def patch_rule(tok, zid, rsid, rule, expression):
     return got.get("expression") if got else expression
 
 
-def check_token(tok):
+def check_token(tok, zone_id=None):
     """Prova del token prima di salvarlo: deve vedere una sola zona, leggere le regole custom del WAF e poterle modificare.
     La modifica si prova riscrivendo una regola gestita IDENTICA (stessa espressione, stessa azione): non cambia niente."""
     d = load()
+    if zone_id is not None:
+        d["zone_id_manual"] = zone_id
     zid, zname = zone(tok, d)
     rs = entrypoint(tok, zid)
     managed = [r for r in rs.get("rules") or [] if home_terms(r.get("expression", ""))]
@@ -304,19 +313,38 @@ def _record_check(**kw):
         d = load(); d["token_check"] = {"ts": int(time.time()), **kw}; save(d)
 
 
-def save_token(tok):
+def save_token(tok, zone_id=None, log=print):
+    """Salva il token dopo la prova. `zone_id`: ID della zona (32 caratteri esadecimali) per i token che non possono elencare
+    le zone; vuoto = cercarla; None = lasciare quello già salvato. Un errore resta visibile accanto al campo e nel log."""
     tok = (tok or "").strip()
+    if zone_id is not None:
+        zone_id = zone_id.strip().lower()
+        if zone_id and not re.fullmatch(r"[0-9a-f]{32}", zone_id):
+            _record_check(ok=False, error="ID zona non valido: sono 32 caratteri fra 0-9 e a-f")
+            raise ValueError("ID zona non valido: sono 32 caratteri fra 0-9 e a-f (dash.cloudflare.com › la zona › Panoramica)")
     if not re.fullmatch(r"[A-Za-z0-9_\-]{30,200}", tok):
-        raise ValueError("Il token di Cloudflare è una stringa lunga di lettere e numeri: copialo intero da dash.cloudflare.com")
+        why = (f"il valore incollato ha {len(tok)} caratteri" + (" e contiene spazi o simboli" if re.search(r"[^A-Za-z0-9_\-]", tok) else ""))
+        _record_check(ok=False, error=f"Token non salvato: {why}")
+        log(f"viaggi: token non salvato ({why})")
+        raise ValueError(f"Token non salvato: {why}. Copia il token intero da dash.cloudflare.com (si vede una volta sola, appena creato)")
     try:
-        zname, n, write = check_token(tok)
+        zname, n, write = check_token(tok, zone_id)
     except CFError as e:
+        _record_check(ok=False, error=f"Token non salvato: {e}")
+        log(f"viaggi: token non salvato ({e})")
         raise ValueError(f"Token non salvato: {e}")
     os.makedirs(TOKEN_DIR, mode=0o700, exist_ok=True)
     with open(TOKEN_FILE + ".tmp", "w") as f:
         f.write(tok)
     os.chmod(TOKEN_FILE + ".tmp", 0o600); os.replace(TOKEN_FILE + ".tmp", TOKEN_FILE)
-    _record_check(ok=True, zone=zname, rules=n, write=write)
+    with _lock:
+        d = load()
+        if zone_id is not None:
+            d["zone_id_manual"] = zone_id
+        d["zone_name"] = zname
+        d["token_check"] = {"ts": int(time.time()), "ok": True, "zone": zname, "rules": n, "write": write}
+        save(d)
+    log(f"viaggi: token di Cloudflare salvato (zona {zname}, {n} regole, modifica {'verificata' if write else 'non provata'})")
     kick()
     return zname, n
 
@@ -460,4 +488,4 @@ def view():
             "zone": last.get("zone") or d.get("zone_name", ""), "countries": last.get("countries") or [],
             "rules": last.get("rules") or [], "other": last.get("other") or [], "last_ts": last.get("ts"),
             "ok": bool(last.get("ok")), "error": last.get("error", ""), "level": lv, "text": txt, "text_fmt": fmt, "text_args": args,
-            "names": NAMES, "check": d.get("token_check") or {}}
+            "names": NAMES, "check": d.get("token_check") or {}, "zone_id": d.get("zone_id_manual", "")}

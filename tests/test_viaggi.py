@@ -195,6 +195,31 @@ class Allineamento(Base):
             VG.remove_token()
         self.assertFalse(VG.view()["token"]); self.assertEqual(VG.view()["check"], {})
 
+    def test_id_zona_se_il_token_non_elenca_le_zone(self):
+        os.environ["CLOUDFLARE_WAF_TOKEN"] = ""
+        cf = self.cf; orig = cf.__call__
+        def no_list(method, path, tok, body=None, timeout=30):
+            if path.startswith("/zones?"):
+                raise VG.CFError("Cloudflare: 9109: Unauthorized to access requested resource")
+            return orig(method, path, tok, body, timeout)
+        with mock.patch.object(VG, "_call", no_list), mock.patch.object(VG, "kick"):
+            with self.assertRaises(ValueError) as e:
+                VG.save_token(TOKEN, "", log=lambda x: None)
+            self.assertIn("ID della zona", str(e.exception))
+            self.assertIn("ID della zona", VG.view()["check"]["error"]); self.assertFalse(VG.view()["token"])
+            with self.assertRaises(ValueError):
+                VG.save_token(TOKEN, "non-esadecimale", log=lambda x: None)
+            z, n = VG.save_token(TOKEN, "0123456789abcdef0123456789ABCDEF", log=lambda x: None)
+        self.assertEqual(n, 2); self.assertEqual(VG.view()["zone_id"], "0123456789abcdef0123456789abcdef")
+        self.assertTrue(VG.view()["check"]["ok"])
+
+    def test_token_incollato_male(self):
+        os.environ["CLOUDFLARE_WAF_TOKEN"] = ""
+        righe = []
+        with self.assertRaises(ValueError):
+            VG.save_token("abc def " + "x" * 30, log=righe.append)
+        self.assertIn("spazi", VG.view()["check"]["error"]); self.assertNotIn("xxxxxxxx", righe[0])
+
     def test_token_non_valido_non_si_salva(self):
         os.environ["CLOUDFLARE_WAF_TOKEN"] = ""
         self.cf.fail = "Cloudflare: 10000: Authentication error"
