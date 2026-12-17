@@ -180,8 +180,27 @@ class Allineamento(Base):
             z, n = VG.save_token(TOKEN)
         self.assertEqual((z, n), ("example.it", 2))
         self.assertEqual(oct(os.stat(VG.TOKEN_FILE).st_mode & 0o777), "0o600")
+        # la prova di modifica riscrive una regola IDENTICA
+        self.assertEqual(len(self.cf.patches), 1); self.assertEqual(self.cf.patches[0][1]["expression"], ORIG1)
+        self.assertEqual(self.cf.rules[0]["expression"], ORIG1)
+        ck = VG.view()["check"]; self.assertTrue(ck["ok"]); self.assertTrue(ck["write"]); self.assertEqual(ck["zone"], "example.it")
+        self.assertNotIn(TOKEN, json.dumps(VG.view(), default=str))
         with self.assertRaises(ValueError):
             VG.save_token("corto")
+        self.cf.fail = "Cloudflare: 9109: Unauthorized"
+        with self.assertRaises(ValueError):
+            VG.verify_token()
+        self.assertFalse(VG.view()["check"]["ok"])
+        with mock.patch.object(VG, "kick"):
+            VG.remove_token()
+        self.assertFalse(VG.view()["token"]); self.assertEqual(VG.view()["check"], {})
+
+    def test_token_non_valido_non_si_salva(self):
+        os.environ["CLOUDFLARE_WAF_TOKEN"] = ""
+        self.cf.fail = "Cloudflare: 10000: Authentication error"
+        with self.assertRaises(ValueError):
+            VG.save_token(TOKEN)
+        self.assertFalse(os.path.exists(VG.TOKEN_FILE))
 
 
 def _app():
@@ -217,6 +236,8 @@ class Api(Base):
         with A.app.test_request_context("/account"):
             html = A.render_template("_admin_sections.html", **{**self._ctx(A), "vg": VG.view()})
         self.assertIn('id="viaggi"', html); self.assertIn("Aggiungi viaggio", html)
+        self.assertIn('id="impostazioni"', html); self.assertIn("Token API Cloudflare", html)
+        self.assertIn('action="/admin/impostazioni"', html); self.assertNotIn('name="token" value', html)
 
     def _ctx(self, A):
         with mock.patch.object(A, "me", return_value="admin"):

@@ -1956,10 +1956,6 @@ def admin_viaggi():
             flash(_("Viaggio salvato: {a0} si aprono dal {a1} al {a2}", a0=", ".join(t["countries"]), a1=_vg_day(VG.window(t)[0]), a2=_vg_day(VG.window(t)[1])))
         elif a == "remove":
             if VG.remove_trip(f.get("id", "")): flash(_("Viaggio rimosso: Cloudflare si allinea fra pochi secondi"))
-        elif a == "token":
-            z, n = VG.save_token(f.get("token", "")); flash(_("Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
-        elif a == "token_off":
-            VG.remove_token(); flash(_("Token di Cloudflare rimosso"))
         elif a == "sync":
             r = VG.sync(_vg_notify, lambda x: print(x, flush=True))
             flash(_("Cloudflare allineato: ammessi {a0}", a0=", ".join(r.get("countries") or [])) if r.get("ok") else _("Allineamento non riuscito: {a0}", a0=_(r.get("error", ""))))
@@ -1967,6 +1963,22 @@ def admin_viaggi():
     except (ValueError, VG.CFError) as e:
         flash(_(str(e)))
     return _vg_back()
+@app.post("/admin/impostazioni")
+def admin_impostazioni():
+    """3.60.0: Impostazioni generali, per ora il token API di Cloudflare (usato da Viaggi). Il valore non torna mai in pagina."""
+    _admin_only(); f = request.form; a = f.get("action", "")
+    try:
+        if a == "cf_token":
+            z, n = VG.save_token(f.get("token", "")); flash(_("Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
+        elif a == "cf_verify":
+            z, n, w = VG.verify_token()
+            flash(_("Token valido: zona {a0}, {a1} regole che filtrano per paese, modifica verificata", a0=z, a1=n) if w else _("Token valido: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
+        elif a == "cf_token_off":
+            VG.remove_token(); flash(_("Token di Cloudflare rimosso"))
+        else: abort(400)
+    except (ValueError, VG.CFError) as e:
+        flash(_(str(e)))
+    return redirect(url_for("account") + "#impostazioni")
 def _vg_day(d):
     d = d if isinstance(d, datetime.date) else datetime.date.fromisoformat(d)
     return f"{d.day}/{d.month}"

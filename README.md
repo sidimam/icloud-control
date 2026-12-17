@@ -319,9 +319,11 @@ Cloudflare, e l'ora dell'ultimo allineamento. Con una eSIM da viaggio Cloudflare
 conviene aggiungerli al viaggio.
 
 **Token**: uno apposta, su dash.cloudflare.com › Il mio profilo › Token API › Token personalizzato, con il solo permesso
-Zona › WAF › Modifica e, in Risorse della zona, solo la zona di casa. Si incolla nella stessa sezione (prima di salvarlo
-iCloud Control prova a leggere le regole; resta in `/app/cloudflare/waf.token`, 600) oppure si passa con la variabile
-`CLOUDFLARE_WAF_TOKEN`. Non compare mai in pagina, nei log o nell'API dell'app. Variabili facoltative: `VIAGGI_HOME` (IT),
+Zona › WAF › Modifica e, in Risorse della zona, solo la zona di casa. Si incolla in **Profilo e amministrazione ›
+Impostazioni generali › Token API Cloudflare** (prima di salvarlo iCloud Control prova a leggere le regole e a riscriverne
+una identica, per essere sicuro che possa modificarle; resta in `/app/cloudflare/waf.token`, 600, fuori da git) oppure si
+passa con la variabile `CLOUDFLARE_WAF_TOKEN`. Il campo non mostra mai il valore: solo se è impostato e l'esito dell'ultima
+verifica (pulsante «Verifica»). Niente interruttore: se il token c'è, Viaggi lo usa. Non compare mai in pagina, nei log o nell'API dell'app. Variabili facoltative: `VIAGGI_HOME` (IT),
 `VIAGGI_MARGIN` (1 giorno), `VIAGGI_EVERY` (600 s). L'app iPhone usa `GET/POST /api/bridge/v1/viaggi`,
 `DELETE /api/bridge/v1/viaggi/<id>` e `POST /api/bridge/v1/viaggi/allinea` (solo amministratori, vedi `docs/bridge-api.md`).
 

@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.0 — token di Cloudflare nelle «Impostazioni generali»**. Simone (tramite Smart Home): «La sezione token API di
+  Cloudflare ovviamente aggiungila in una sezione impostazioni generali via Cloud Control, nelle sezioni generali dove fare
+  inserire l'API». Nuova sezione «Impostazioni generali» in Profilo e amministrazione (prima di Profili) con il campo «Token
+  API Cloudflare»: non mostra mai il valore, solo «impostato» e l'esito della verifica (zona, regole che filtrano per paese,
+  lettura e modifica); spiegazione dei permessi dietro la (i); pulsanti Verifica e Rimuovi il token; niente interruttore.
+  Il salvataggio ora prova anche la modifica riscrivendo IDENTICA una regola gestita; un token che non passa la prova non si
+  salva. In Viaggi resta solo una riga che rimanda lì. Rotta `POST /admin/impostazioni`, `viaggi.verify_token()`. File:
+  `gui/viaggi.py`, `gui/app.py`, `gui/templates/_admin_sections.html`, `gui/i18n_en.py`, `tests/test_viaggi.py`, `README.md`.
+  Prove: 16 di Viaggi (nuove: prova di modifica identica, token non valido non salvato, verifica fallita registrata, rimozione
+  azzera l'esito); suite intera 220, restano le 8 note di date. Anteprima a dati sintetici nel browser.
 - **3.60.0 — Viaggi: il WAF di Cloudflare si apre ai paesi di un viaggio e si richiude alla fine**. Chiesto da Simone (tramite
   la sessione Smart Home) prima della partenza del 23/12 per la Malesia con scalo in Cina: «io inserisco il periodo, la
   destinazione e lui in automatico, magari con un'API di Cloudflare, va a leggersi Cloudflare e imposta direttamente la

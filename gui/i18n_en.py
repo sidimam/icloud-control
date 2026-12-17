@@ -1574,4 +1574,14 @@ EN = {
     'Aperto anche a {a0} fino al {a1}': 'Also open to {a0} until {a1}', 'Solo {a0}': 'Only {a0}',
     'Cloudflare ammette {a0}, servirebbe {a1}': 'Cloudflare allows {a0}, {a1} would be needed',
     'Manca il token di Cloudflare': 'Cloudflare token missing', 'Primo allineamento in corso': 'First alignment in progress',
+    'Impostazioni generali': 'General settings', 'Token API Cloudflare': 'Cloudflare API token',
+    'da inserire in Impostazioni generali': 'to be entered in General settings', 'non impostato': 'not set',
+    'dalla variabile CLOUDFLARE_WAF_TOKEN': 'from the CLOUDFLARE_WAF_TOKEN variable', 'Incolla il token': 'Paste the token',
+    "Serve a Viaggi per aprire e richiudere il WAF. Crealo su dash.cloudflare.com › Il mio profilo › Token API › Crea token › Token personalizzato: un solo permesso, Zona › WAF › Modifica, e in Risorse della zona solo la zona di casa ({a0}). Prima di salvarlo iCloud Control controlla che legga e possa modificare le regole del WAF (riscrive una regola identica, senza cambiarla). Il token resta nel container (/app/cloudflare/waf.token, 600), fuori da git: non compare mai in pagina, nei log o nell'app.":
+        "Trips uses it to open and close the WAF. Create it at dash.cloudflare.com › My Profile › API Tokens › Create Token › Custom token: a single permission, Zone › WAF › Edit, and only the home zone ({a0}) under Zone Resources. Before saving it, iCloud Control checks that it can read and edit the WAF rules (it rewrites one rule identically, without changing it). The token stays in the container (/app/cloudflare/waf.token, 600), outside git: it never appears on the page, in the logs or in the app.",
+    'Zona {a0}: {a1} regole che filtrano per paese': 'Zone {a0}: {a1} rules filtering by country',
+    'Valido: lettura{a0} delle regole WAF di {a1} · {a2}': 'Valid: reading{a0} the WAF rules of {a1} · {a2}', ' e modifica': ' and editing',
+    'Ultima prova non riuscita · {a0}': 'Last check failed · {a0}',
+    'Token valido: zona {a0}, {a1} regole che filtrano per paese, modifica verificata': 'Token valid: zone {a0}, {a1} rules filtering by country, editing verified',
+    'Token valido: zona {a0}, {a1} regole che filtrano per paese': 'Token valid: zone {a0}, {a1} rules filtering by country',
 }

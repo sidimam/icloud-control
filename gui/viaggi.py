@@ -286,23 +286,37 @@ def patch_rule(tok, zid, rsid, rule, expression):
 
 
 def check_token(tok):
-    """Prova del token prima di salvarlo: deve vedere una sola zona e leggere le regole custom del WAF."""
+    """Prova del token prima di salvarlo: deve vedere una sola zona, leggere le regole custom del WAF e poterle modificare.
+    La modifica si prova riscrivendo una regola gestita IDENTICA (stessa espressione, stessa azione): non cambia niente."""
     d = load()
     zid, zname = zone(tok, d)
     rs = entrypoint(tok, zid)
     managed = [r for r in rs.get("rules") or [] if home_terms(r.get("expression", ""))]
-    return zname, len(managed)
+    write = False
+    if managed:
+        patch_rule(tok, zid, rs["id"], managed[0], managed[0]["expression"])
+        write = True
+    return zname, len(managed), write
+
+
+def _record_check(**kw):
+    with _lock:
+        d = load(); d["token_check"] = {"ts": int(time.time()), **kw}; save(d)
 
 
 def save_token(tok):
     tok = (tok or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_\-]{30,200}", tok):
         raise ValueError("Il token di Cloudflare è una stringa lunga di lettere e numeri: copialo intero da dash.cloudflare.com")
-    zname, n = check_token(tok)
+    try:
+        zname, n, write = check_token(tok)
+    except CFError as e:
+        raise ValueError(f"Token non salvato: {e}")
     os.makedirs(TOKEN_DIR, mode=0o700, exist_ok=True)
     with open(TOKEN_FILE + ".tmp", "w") as f:
         f.write(tok)
     os.chmod(TOKEN_FILE + ".tmp", 0o600); os.replace(TOKEN_FILE + ".tmp", TOKEN_FILE)
+    _record_check(ok=True, zone=zname, rules=n, write=write)
     kick()
     return zname, n
 
@@ -312,6 +326,21 @@ def remove_token():
         os.remove(TOKEN_FILE)
     except OSError:
         pass
+    with _lock:
+        d = load(); d.pop("token_check", None); save(d)
+
+
+def verify_token():
+    """«Verifica» delle Impostazioni generali: rifà la prova del token salvato e ne registra l'esito."""
+    tok = token()
+    if not tok:
+        raise ValueError("Nessun token di Cloudflare salvato")
+    try:
+        zname, n, write = check_token(tok)
+    except CFError as e:
+        _record_check(ok=False, error=str(e)); raise ValueError(str(e))
+    _record_check(ok=True, zone=zname, rules=n, write=write)
+    return zname, n, write
 
 
 # ---------------------------------------------------------------------------------------------------- allineamento
@@ -374,8 +403,11 @@ def sync(notify=None, log=print, today=None):
                     notify(f"Cloudflare richiuso: di nuovo solo {name(HOME)}")
                 d["applied"] = want
             d.pop("err_sent", None)
+            if not (d.get("token_check") or {}).get("ok"):
+                d["token_check"] = {"ts": now, "ok": True, "zone": zname, "rules": len(rows), "write": bool(changed)}
         except CFError as e:
             err = str(e)
+            d["token_check"] = {"ts": now, "ok": False, "error": err}
             d["last"] = {**{k: v for k, v in d.get("last", {}).items() if k in ("countries", "rules", "zone", "until")},
                          "ts": now, "ok": False, "error": err, "want": want}
             last = d.get("err_sent") or {}
@@ -428,4 +460,4 @@ def view():
             "zone": last.get("zone") or d.get("zone_name", ""), "countries": last.get("countries") or [],
             "rules": last.get("rules") or [], "other": last.get("other") or [], "last_ts": last.get("ts"),
             "ok": bool(last.get("ok")), "error": last.get("error", ""), "level": lv, "text": txt, "text_fmt": fmt, "text_args": args,
-            "names": NAMES}
+            "names": NAMES, "check": d.get("token_check") or {}}
