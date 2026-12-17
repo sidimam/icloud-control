@@ -1532,6 +1532,19 @@ def viaggi_remove(tid):
     return _vg_out(message=A._("Viaggio rimosso: Cloudflare si allinea fra pochi secondi"))
 
 
+@api.post("/v1/viaggi/richiudi")
+def viaggi_close():
+    """3.61.0: {"on": true} = «Richiudi subito» (solo casa anche con un viaggio in corso), {"on": false} = riapri i viaggi."""
+    _vg_admin(); on = bool(body().get("on", True))
+    A.VG.set_paused(on)
+    r = A.VG.sync(A._vg_notify, lambda x: print(x, flush=True))
+    audit("viaggi_richiusi" if on else "viaggi_riaperti", bool(r.get("ok")), "", request.dev)
+    msg = (A._("Regole richiuse: Cloudflare ammette solo {a0}", a0=", ".join(r.get("countries") or [])) if on
+           else A._("Viaggi riaperti: Cloudflare ammette {a0}", a0=", ".join(r.get("countries") or []))) if r.get("ok") \
+        else A._("Allineamento non riuscito: {a0}", a0=A._(r.get("error", "")))
+    return _vg_out(message=msg)
+
+
 @api.post("/v1/viaggi/allinea")
 def viaggi_sync():
     _vg_admin()

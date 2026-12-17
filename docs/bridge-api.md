@@ -208,8 +208,11 @@ Solo amministratori (altrimenti 403). Il token di Cloudflare non esce mai e non 
   più `trip` e `message`; dati non validi → 400 `{"ok": false, "message"}`.
 - `DELETE /viaggi/<id>` → la stessa risposta più `message`; 404 se non c'è.
 - `POST /viaggi/allinea` → allinea subito e risponde come `GET`, più `message`.
+- `POST /viaggi/richiudi` `{"on": true}` (3.61.0) → «Richiudi subito»: le regole tornano a solo IT anche con un viaggio
+  in corso, i viaggi restano; `{"on": false}` → li riapre. Allinea subito e risponde come `GET` (con `paused`, `paused_ts`,
+  `trip_countries` = paesi dei viaggi in corso anche se chiusi) più `message`.
 
-Ogni modifica va nel registro del bridge (`audit.log`: `viaggio`, `viaggio_rimosso`).
+Ogni modifica va nel registro del bridge (`audit.log`: `viaggio`, `viaggio_rimosso`, `viaggi_richiusi`, `viaggi_riaperti`).
 
 ## Dispositivo
 

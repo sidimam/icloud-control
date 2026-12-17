@@ -158,6 +158,21 @@ class Allineamento(Base):
             VG.remove_trip(t["id"])
         self.sync(today); self.assertEqual(self.cf.rules[0]["expression"], ORIG1)
 
+    def test_richiudi_subito_e_riapri(self):
+        today = datetime.date.today()
+        with mock.patch.object(VG, "kick"):
+            VG.add_trip(today.isoformat(), today.isoformat(), "MY")
+        self.sync(today); self.assertIn('"MY"', self.cf.rules[0]["expression"])
+        with mock.patch.object(VG, "kick"):
+            VG.set_paused(True)
+        r = self.sync(today)
+        self.assertEqual(self.cf.rules[0]["expression"], ORIG1); self.assertEqual(r["countries"], ["IT"])
+        v = VG.view(); self.assertTrue(v["paused"]); self.assertEqual(v["trip_countries"], ["MY"]); self.assertEqual(v["extra"], [])
+        self.assertIn("richiuse", self.msg[-1]); self.assertEqual(len(VG.load()["trips"]), 1)
+        with mock.patch.object(VG, "kick"):
+            VG.set_paused(False)
+        self.sync(today); self.assertIn('"MY"', self.cf.rules[0]["expression"]); self.assertFalse(VG.view()["paused"])
+
     def test_errore_annunciato_una_volta(self):
         self.cf.fail = "Cloudflare: 10000: Authentication error"
         r = self.sync(D(2099, 1, 1)); self.sync(D(2099, 1, 1))
@@ -259,6 +274,10 @@ class Api(Base):
             self.assertEqual(cli.post("/v1/viaggi", json={"start": "x", "end": "y", "countries": ["MY"]}).status_code, 400)
             self.assertEqual(cli.delete("/v1/viaggi/" + j["trip"]["id"]).status_code, 200)
             self.assertEqual(cli.delete("/v1/viaggi/nessuno").status_code, 404)
+            with mock.patch.object(VG, "sync", return_value={"ok": True, "countries": ["IT"]}), mock.patch.dict(Dv._G, {"_vg_notify": lambda m: None}):
+                r = cli.post("/v1/viaggi/richiudi", json={"on": True}); self.assertEqual(r.status_code, 200)
+                self.assertTrue(r.get_json()["paused"])
+                r = cli.post("/v1/viaggi/richiudi", json={"on": False}); self.assertFalse(r.get_json()["paused"])
 
     def test_sezione_in_amministrazione(self):
         A = _app()

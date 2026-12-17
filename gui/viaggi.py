@@ -390,7 +390,7 @@ def sync(notify=None, log=print, today=None):
         d = load(); now = int(time.time()); today = today or datetime.date.today()
         # viaggi finiti da più di KEEP_PAST giorni: via dall'elenco
         d["trips"] = [t for t in d["trips"] if window(t)[1] >= today - datetime.timedelta(days=KEEP_PAST)]
-        extra, until = allowed(d["trips"], today)
+        extra, until = ([], None) if d.get("paused") else allowed(d["trips"], today)
         want = _order(set(extra) | {HOME})
         tok = token()
         if not tok:
@@ -460,6 +460,13 @@ def sync(notify=None, log=print, today=None):
         return d["last"]
 
 
+def set_paused(on):
+    """«Richiudi subito»: le regole tornano a solo casa anche con un viaggio in corso, finché non si riapre. I viaggi restano."""
+    with _lock:
+        d = load(); d["paused"] = bool(on); d["paused_ts"] = int(time.time()) if on else None; save(d)
+    kick()
+
+
 def kick():
     _kick.set()
 
@@ -480,11 +487,13 @@ def view():
     """Riepilogo per la GUI e per l'app (mai il token)."""
     d = load(); last = d.get("last") or {}
     trips = trips_view()
-    extra, until = allowed(d["trips"])
+    active, _u = allowed(d["trips"])
+    extra, until = ([], None) if d.get("paused") else (active, _u)
     src = token_source()
     if last.get("ok"):
         lv = "ok"
         fmt, args = (("Aperto anche a {a0} fino al {a1}", {"a0": label(extra), "a1": f"{until.day}/{until.month}"}) if extra
+                     else ("Richiuso manualmente: solo {a0}", {"a0": name(HOME)}) if d.get("paused")
                      else ("Solo {a0}", {"a0": name(HOME)}))
         if last.get("countries") and last.get("want") and last["countries"] != last["want"]:
             lv, fmt, args = "warn", "Cloudflare ammette {a0}, servirebbe {a1}", {"a0": label(last["countries"]), "a1": label(last["want"])}
@@ -501,4 +510,5 @@ def view():
             "zone": last.get("zone") or d.get("zone_name", ""), "countries": last.get("countries") or [],
             "rules": last.get("rules") or [], "other": last.get("other") or [], "last_ts": last.get("ts"),
             "ok": bool(last.get("ok")), "error": last.get("error", ""), "level": lv, "text": txt, "text_fmt": fmt, "text_args": args,
-            "names": NAMES, "check": d.get("token_check") or {}, "zone_id": d.get("zone_id_manual", "")}
+            "names": NAMES, "check": d.get("token_check") or {}, "zone_id": d.get("zone_id_manual", ""),
+            "paused": bool(d.get("paused")), "paused_ts": d.get("paused_ts"), "trip_countries": active}

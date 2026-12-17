@@ -1956,6 +1956,11 @@ def admin_viaggi():
             flash(_("Viaggio salvato: {a0} si aprono dal {a1} al {a2}", a0=", ".join(t["countries"]), a1=_vg_day(VG.window(t)[0]), a2=_vg_day(VG.window(t)[1])))
         elif a == "remove":
             if VG.remove_trip(f.get("id", "")): flash(_("Viaggio rimosso: Cloudflare si allinea fra pochi secondi"))
+        elif a in ("close", "reopen"):   # 3.61.0: «Richiudi subito» / «Riapri i viaggi», con allineamento immediato
+            VG.set_paused(a == "close"); r = VG.sync(_vg_notify, lambda x: print(x, flush=True))
+            flash((_("Regole richiuse: Cloudflare ammette solo {a0}", a0=", ".join(r.get("countries") or [])) if a == "close"
+                   else _("Viaggi riaperti: Cloudflare ammette {a0}", a0=", ".join(r.get("countries") or []))) if r.get("ok")
+                  else _("Allineamento non riuscito: {a0}", a0=_(r.get("error", ""))))
         elif a == "sync":
             r = VG.sync(_vg_notify, lambda x: print(x, flush=True))
             flash(_("Cloudflare allineato: ammessi {a0}", a0=", ".join(r.get("countries") or [])) if r.get("ok") else _("Allineamento non riuscito: {a0}", a0=_(r.get("error", ""))))
@@ -3699,7 +3704,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.60.3"
+APP_VERSION = "3.61.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

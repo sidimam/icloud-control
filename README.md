@@ -312,6 +312,9 @@ ogni 10 minuti e subito dopo ogni modifica (o con «Allinea ora»), ed è idempo
 Prima della prima modifica di una regola salva il testo originale della parte sul paese in `state/viaggi.json`. Le regole che
 nominano il paese in un altro modo (per esempio `eq "IT"` in una regola Skip) si vedono come «non gestite» e restano come sono.
 
+**Richiudi subito** (dalla 3.61): con un viaggio in corso, il pulsante rosso rimette subito le regole a solo Italia (per
+esempio se si perde il telefono); i viaggi restano e «Riapri i viaggi» li riattiva. C'è anche nell'API dell'app.
+
 Su Telegram (`ICLOUD:`) arriva un messaggio solo quando i paesi cambiano («Cloudflare aperto anche a CN, MY fino al 5/1»,
 «Cloudflare richiuso: di nuovo solo Italia») o se l'API di Cloudflare dà errore (lo stesso errore al massimo ogni 6 ore);
 avvisa anche se un viaggio è in corso e manca il token. La scheda mostra i paesi ammessi ora per ogni regola, letti da

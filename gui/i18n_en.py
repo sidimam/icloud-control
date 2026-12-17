@@ -1588,4 +1588,12 @@ EN = {
     "Serve solo se il token ha il solo permesso WAF e non può elencare le zone: lo trovi su dash.cloudflare.com, aprendo la zona, nella Panoramica in basso a destra (32 caratteri). Vuoto = iCloud Control cerca la zona da solo.":
         "Only needed if the token has just the WAF permission and cannot list zones: you find it at dash.cloudflare.com, opening the zone, in the Overview at the bottom right (32 characters). Empty = iCloud Control finds the zone by itself.",
     'Regole del WAF ({a0})': 'WAF rules ({a0})', 'Nuovo viaggio': 'New trip',
+    'Richiudi subito': 'Close now', 'Riapri i viaggi': 'Reopen trips',
+    'Richiudere subito le regole del WAF? Da fuori casa i servizi rispondono di nuovo solo da {a0}. Il viaggio resta e lo riapri con «Riapri i viaggi».':
+        'Close the WAF rules now? Away from home the services answer again only from {a0}. The trip stays and you reopen it with "Reopen trips".',
+    'Richiuso manualmente il {a0}{a1}': 'Closed manually on {a0}{a1}',
+    ': i viaggi in corso ({a0}) restano chiusi finché non li riapri': ': current trips ({a0}) stay closed until you reopen them',
+    'Regole richiuse: Cloudflare ammette solo {a0}': 'Rules closed: Cloudflare allows only {a0}',
+    'Viaggi riaperti: Cloudflare ammette {a0}': 'Trips reopened: Cloudflare allows {a0}',
+    'Richiuso manualmente: solo {a0}': 'Closed manually: only {a0}',
 }

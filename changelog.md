@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.61.0 — «Richiudi subito»**. Simone: «metti un tasto per eliminare velocemente la regola impostata». Con un viaggio in
+  corso compare il pulsante rosso «Richiudi subito» (con conferma): le regole del WAF tornano subito a solo IT, i viaggi
+  restano; «Riapri i viaggi» le riapre. Stato `paused` in `state/viaggi.json`, allineamento immediato e avviso Telegram di
+  chiusura come sempre. API per l'app `POST /api/bridge/v1/viaggi/richiudi` `{"on": true|false}`; nella risposta di
+  `/viaggi` anche `paused`, `paused_ts`, `trip_countries`. Serve alla sezione Viaggi dell'app iPhone (chiesta insieme). File:
+  `gui/viaggi.py`, `gui/app.py`, `gui/devices.py`, `gui/templates/_admin_sections.html`, `gui/i18n_en.py`,
+  `tests/test_viaggi.py`, `README.md`, `docs/bridge-api.md`. Prove: nuove su chiusura e riapertura (espressione originale
+  durante la pausa, viaggio conservato) e sull'API; suite intera 224, restano le 8 note di date.
 - **3.60.3 — bandiere in tutti i messaggi Telegram dei Viaggi**. Simone: «anche su telegram aggiungi le emoji con le
   bandiere». Apertura e chiusura le avevano già dalla 3.60.2 (la prova delle 15:08 era ancora sulla 3.60.1, senza); ora
   anche gli avvisi «manca il token» ed «errore di Cloudflare» elencano i paesi con la bandiera (e iniziano con ⚠️). File:
