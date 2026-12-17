@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.59.1 — un'email senza stato preciso non abbassa lo stato già noto**. Dopo la 3.59.0 in produzione Snapmaker (DPD
+  0265…) è passata da «etichetta creata» (Parcel) a «rilevata»: l'email di Snapmaker, ora unita alla spedizione di Parcel,
+  non dice a che punto è e ne sovrascriveva lo stato. In `import_scan` uno stato «detected/unknown» dell'email lascia quello
+  già salvato. File: `gui/bridge/sync.py`, `tests/test_sync.py` (`test_stesso_tracking_altro_corriere` esteso). La 3.59.0 in
+  produzione: revisione `12188d6`, sicurezza 100, chiave Parcel passata a `parcel/Simone.key`, Parcel di Simone letto
+  (8 consegne), Mimeo FedEx 386698… e UPS 1Z0W… «in consegna» entrate in Spedizioni con l'email per Wallet.
 - **3.59.0 — spedizioni dei negozi che nominano il corriere solo nel testo**. Segnalazione di Simone (17/12): l'ordine Mimeo
   Photos 1558380 (FedEx 386698120622, «out for delivery» alle 10:05) non era mai entrato in Spedizioni né in Wallet. Tre cause:
   il filtro su mittente e oggetto scartava l'email (nessun nome di corriere o negozio noto), il parser accettava i negozi solo

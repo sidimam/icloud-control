@@ -58,6 +58,8 @@ def import_scan(store, res):
                 continue
             if o.get("carrier_last") and (o.get("carrier_last") or 0) >= (s.get("last_update") or 0):
                 s = {**s, "status": o["status"]}   # il corriere ha notizie più recenti delle email
+            elif s["status"] in ("detected", "unknown", "") and o.get("status") not in (None, "", "detected", "unknown"):
+                s = {**s, "status": o["status"]}   # 3.59.1: un'email senza stato preciso non abbassa quello già noto (Parcel)
         store.upsert_shipment(s["person"], s["carrier"], s["carrier_name"], s["tracking"],
                               shop_name=s.get("shop") or None, order_number=s.get("order_number") or None,
                               tracking_url=s.get("tracking_url") or None, status=s["status"], eta=s.get("eta") or None,

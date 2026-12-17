@@ -76,6 +76,8 @@ class TestSync(unittest.TestCase):
         sync.import_scan(self.st, {"shipments": [shipment("02612345678901", "in_transit", now, carrier="dpditpcode")]})
         rows = self.st.shipments("Mario")
         self.assertEqual([(r["carrier"], r["status"]) for r in rows], [("dpdpcode", "in_transit")])
+        sync.import_scan(self.st, {"shipments": [shipment("02612345678901", "detected", now + 60, carrier="dpditpcode")]})
+        self.assertEqual([r["status"] for r in self.st.shipments("Mario")], ["in_transit"])   # «rilevata» non abbassa lo stato
         sync.import_scan(self.st, {"shipments": [shipment("02699999999999", "in_transit", now, carrier="dpditpcode")]})
         self.assertEqual(len(self.st.shipments("Mario")), 2)   # numero diverso: spedizione nuova
 
