@@ -5,6 +5,25 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.0 — Viaggi: il WAF di Cloudflare si apre ai paesi di un viaggio e si richiude alla fine**. Chiesto da Simone (tramite
+  la sessione Smart Home) prima della partenza del 23/12 per la Malesia con scalo in Cina: «io inserisco il periodo, la
+  destinazione e lui in automatico, magari con un'API di Cloudflare, va a leggersi Cloudflare e imposta direttamente la
+  regola della regione, lasciando ovviamente anche Italia inclusa… da iCloud Control, magari anche da iPhone». Nuovo modulo
+  `gui/viaggi.py`: viaggi (date, paesi ISO, nota) in `state/viaggi.json`; ogni 10 minuti e subito dopo una modifica calcola i
+  paesi ammessi (IT + paesi dei viaggi in corso, un giorno di margine prima e dopo) e riscrive solo la parte sul paese delle
+  regole custom del WAF che escludono i paesi diversi da IT (`ne "IT"` → `not … in {"IT" …}`), con PATCH della singola
+  regola (azione, descrizione, ordine invariati); idempotente; copia degli originali prima della prima modifica; alla fine
+  rimette il testo originale identico. Token Cloudflare apposito (Zona › WAF › Modifica sulla sola zona) dalla GUI
+  (`/app/cloudflare/waf.token`, 600, provato prima di salvarlo) o da `CLOUDFLARE_WAF_TOKEN`. Telegram solo quando cambiano i
+  paesi o per un errore dell'API. Sezione «Viaggi» in Profilo e amministrazione (campanella, paesi ammessi per regola, ultimo
+  allineamento, elenco e modulo dei viaggi, token; consiglio eSIM SG/HK dietro la (i)); API per l'app iPhone
+  `/api/bridge/v1/viaggi` (solo admin). File: `gui/viaggi.py`, `gui/app.py`, `gui/devices.py`,
+  `gui/templates/_admin_sections.html`, `gui/i18n_en.py`, `tests/test_viaggi.py`, `README.md`, `docs/bridge-api.md`.
+  Prove: 15 nuove con un Cloudflare finto (apertura il giorno prima, nessuna scrittura durante, chiusura identica
+  all'originale, base originale con più paesi, più parti nella stessa espressione, errore annunciato una volta, token
+  mancante, token mai in vista né nello stato, API solo admin); suite intera 219 prove, restano le 8 note di date
+  (`test_parsers`/`test_sync`). Anteprima a dati sintetici nel browser, anche a larghezza iPhone. Non ancora provata contro
+  Cloudflare vero: serve il token che crea Simone.
 - **3.59.2 — motivo della campanella mai vuoto** (in produzione dalle 11:03, revisione `b0129e3`, sicurezza 100; Foto di Simone ora «ultimo giro …»). Segnalato dalla sessione dell'app iPhone
   (build 16): il servizio Foto di Simone arrivava in `/v1/status` con `text` vuoto (nessuna info né ultimo giro), così
   toccando la campanella si vedeva solo il titolo. Ora «Attivo» o «Non attivo» quando non c'è altro. File: `gui/app.py`,

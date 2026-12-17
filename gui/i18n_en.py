@@ -1548,4 +1548,30 @@ EN = {
     "nome della persona non valido": "invalid person name",
     "Facoltativo, serve Parcel Premium: la chiave si genera su web.parcelapp.net. Le consegne che {a0} segue nell'app Parcel entrano nella scheda Spedizioni e in Wallet a nome di {a0}; quelle già note dalla posta prendono stato ed eventi da Parcel, senza doppioni. Lettura ogni 10-15 minuti, al massimo 20 all'ora per chiave (limite di Parcel). La chiave resta nel container e non si rilegge da questa pagina.":
         "Optional, requires Parcel Premium: the key is generated at web.parcelapp.net. Deliveries that {a0} follows in the Parcel app are added to the Shipments tab and to Wallet under {a0}'s name; those already known from email get their status and events from Parcel, without duplicates. Read every 10-15 minutes, at most 20 times an hour per key (Parcel's limit). The key stays in the container and cannot be read back from this page.",
+    # Viaggi (3.60.0)
+    'Viaggi': 'Trips', 'Paesi ammessi ora da Cloudflare': 'Countries Cloudflare allows now',
+    "Da fuori casa i servizi pubblicati con Cloudflare rispondono solo da {a0}. Per un viaggio scrivi le date e i paesi: dal giorno prima della partenza al giorno dopo il ritorno le regole del WAF ammettono anche quei paesi, poi tornano esattamente com'erano. Cambia solo la parte sul paese delle regole; il resto, l'azione e l'ordine restano uguali. Su Telegram arriva un messaggio solo quando i paesi cambiano o se Cloudflare dà errore.":
+        "Away from home, the services published through Cloudflare only answer from {a0}. For a trip, enter the dates and the countries: from the day before departure to the day after return the WAF rules also allow those countries, then they go back exactly as they were. Only the country part of the rules changes; the rest, the action and the order stay the same. Telegram gets a message only when the countries change or if Cloudflare returns an error.",
+    'disattivata': 'disabled', 'Regole con il paese non gestite': 'Country rules not managed',
+    'Queste regole nominano il paese in un altro modo (per esempio «uguale a»): Viaggi non le cambia.': 'These rules use the country in another way (for example "equals"): Trips does not change them.',
+    'Ultimo allineamento': 'Last alignment', 'mai': 'never', 'Allinea ora': 'Align now',
+    'aperto fino al {a0}': 'open until {a0}', 'si apre il {a0}': 'opens on {a0}', 'finito': 'ended',
+    'Rimuovere il viaggio? Se è in corso, Cloudflare torna subito a {a0}.': 'Remove the trip? If it is under way, Cloudflare goes back to {a0} right away.',
+    'Nessun viaggio': 'No trips', 'Partenza': 'Departure', 'Ritorno': 'Return', 'Paesi (codici di 2 lettere)': 'Countries (2-letter codes)',
+    "Codici ISO separati da virgola, per esempio MY, CN. Con una eSIM da viaggio (Airalo, Holafly…) Cloudflare può vedere un altro paese, spesso SG o HK: in quel caso aggiungi anche SG e HK. Con la SIM italiana in roaming invece si esce quasi sempre dall'Italia.":
+        "ISO codes separated by commas, for example MY, CN. With a travel eSIM (Airalo, Holafly…) Cloudflare may see another country, often SG or HK: in that case add SG and HK too. With an Italian SIM in roaming you almost always appear to be in Italy.",
+    'Nota': 'Note', 'es. Malesia, scalo in Cina': 'e.g. Malaysia, stopover in China', 'Aggiungi viaggio': 'Add trip',
+    'Token di Cloudflare': 'Cloudflare token', 'Dalla variabile CLOUDFLARE_WAF_TOKEN': 'From the CLOUDFLARE_WAF_TOKEN variable',
+    'Sostituisci il token': 'Replace the token', 'impostato': 'set', 'Token API': 'API token',
+    "Crealo su dash.cloudflare.com › Il mio profilo › Token API › Crea token › Token personalizzato, con un solo permesso: Zona › WAF › Modifica, e in Risorse della zona solo la zona di casa. Prima di salvarlo iCloud Control prova a leggere le regole. Il token resta nel container (file 600): non compare mai in pagina, nei log o nell'app.":
+        "Create it at dash.cloudflare.com › My Profile › API Tokens › Create Token › Custom token, with a single permission: Zone › WAF › Edit, and only the home zone under Zone Resources. Before saving it, iCloud Control tries to read the rules. The token stays in the container (file 600): it never appears on the page, in the logs or in the app.",
+    'Rimuovere il token di Cloudflare? I viaggi restano, ma le regole non si aggiornano più.': 'Remove the Cloudflare token? Trips stay, but the rules are no longer updated.',
+    'Rimuovi il token': 'Remove the token', 'Token di Cloudflare rimosso': 'Cloudflare token removed',
+    'Viaggio salvato: {a0} si aprono dal {a1} al {a2}': 'Trip saved: {a0} open from {a1} to {a2}',
+    'Viaggio rimosso: Cloudflare si allinea fra pochi secondi': 'Trip removed: Cloudflare is aligned in a few seconds',
+    'Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese': 'Cloudflare token saved: zone {a0}, {a1} rules filtering by country',
+    'Cloudflare allineato: ammessi {a0}': 'Cloudflare aligned: allowed {a0}', 'Allineamento non riuscito: {a0}': 'Alignment failed: {a0}',
+    'Aperto anche a {a0} fino al {a1}': 'Also open to {a0} until {a1}', 'Solo {a0}': 'Only {a0}',
+    'Cloudflare ammette {a0}, servirebbe {a1}': 'Cloudflare allows {a0}, {a1} would be needed',
+    'Manca il token di Cloudflare': 'Cloudflare token missing', 'Primo allineamento in corso': 'First alignment in progress',
 }

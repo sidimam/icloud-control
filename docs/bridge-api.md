@@ -195,6 +195,22 @@ nella pagina web, non i nomi di `/me`. Ambiti (`ambito`): `drive`, `foto`, `post
 
 Ogni azione va nel registro del bridge (`audit.log`) e in quello del Confronto.
 
+## Viaggi e Cloudflare (3.60.0)
+
+Solo amministratori (altrimenti 403). Il token di Cloudflare non esce mai e non si imposta da qui (solo dalla GUI).
+
+- `GET /viaggi` → `{"ok": true, "synced", "level", "text", "home", "home_name", "margin", "extra", "until", "token",
+  "token_source", "zone", "countries", "rules": [{"id", "description", "countries", "enabled", "action"}], "other", "last_ts",
+  "error", "trips": [{"id", "start", "end", "countries", "note", "state": "active" | "future" | "past", "open_from",
+  "open_until", "names"}]}`. `countries` = paesi che Cloudflare ammette ora (letti dalle regole), `extra` = paesi dei viaggi
+  in corso, `level`/`text` come le campanelle.
+- `POST /viaggi` `{"start": "AAAA-MM-GG", "end": "AAAA-MM-GG", "countries": ["MY", "CN"], "note": "…"}` → la stessa risposta
+  più `trip` e `message`; dati non validi → 400 `{"ok": false, "message"}`.
+- `DELETE /viaggi/<id>` → la stessa risposta più `message`; 404 se non c'è.
+- `POST /viaggi/allinea` → allinea subito e risponde come `GET`, più `message`.
+
+Ogni modifica va nel registro del bridge (`audit.log`: `viaggio`, `viaggio_rimosso`).
+
 ## Dispositivo
 
 `DELETE /device` → `{"ok": true}`: il token smette di valere subito.

@@ -1861,7 +1861,7 @@ def _admin_ctx():
     wk = {**WK.conf(), "ready": WK.ready(_team_id()), "team": _team_id(), "key": os.path.exists(WK.KEY)}
     try: sec = posture()
     except Exception as e: sec = None; print(f"sicurezza: {type(e).__name__}: {e}", flush=True)
-    return dict(sec=sec, oauth=OL.view(), oauth_host=request.host, wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
+    return dict(vg=VG.view(), sec=sec, oauth=OL.view(), oauth_host=request.host, wk=wk, immich=immich, log_srcs=log_srcs, rows=rows, n=nset(), mail={"ready": MAIL.ready(), "from": MAIL.conf()["from"]}, default_chat=cfg().get("default_chat_id", ""), roles=accounts.ROLES, geocode=_settings().get("geocode", False),
                            idx=idx, idx_last=ago(datetime.datetime.fromtimestamp(last)) if last else "", idx_errs=errs, idx_db=os.path.getsize(SI.DB) if os.path.exists(SI.DB) else 0, fmt_size=_fmt_size)
 @app.route("/admin")
 def admin():
@@ -1944,6 +1944,34 @@ def admin_weatherkit():
     except Exception as e:
         flash(_("Chiave salvata, ma Apple non risponde: {a0}", a0=f"{type(e).__name__} {str(e)[:150]}"))
     return redirect(to)
+# ---- Viaggi (3.60.0): il WAF di Cloudflare si apre ai paesi di un viaggio e si richiude alla fine, vedi viaggi.py
+import viaggi as VG
+def _vg_back(): return redirect(url_for("account") + "#viaggi")
+@app.post("/admin/viaggi")
+def admin_viaggi():
+    _admin_only(); f = request.form; a = f.get("action", "")
+    try:
+        if a == "add":
+            t = VG.add_trip(f.get("start", ""), f.get("end", ""), f.get("countries", ""), f.get("note", ""))
+            flash(_("Viaggio salvato: {a0} si aprono dal {a1} al {a2}", a0=", ".join(t["countries"]), a1=_vg_day(VG.window(t)[0]), a2=_vg_day(VG.window(t)[1])))
+        elif a == "remove":
+            if VG.remove_trip(f.get("id", "")): flash(_("Viaggio rimosso: Cloudflare si allinea fra pochi secondi"))
+        elif a == "token":
+            z, n = VG.save_token(f.get("token", "")); flash(_("Token di Cloudflare salvato: zona {a0}, {a1} regole che filtrano per paese", a0=z, a1=n))
+        elif a == "token_off":
+            VG.remove_token(); flash(_("Token di Cloudflare rimosso"))
+        elif a == "sync":
+            r = VG.sync(_vg_notify, lambda x: print(x, flush=True))
+            flash(_("Cloudflare allineato: ammessi {a0}", a0=", ".join(r.get("countries") or [])) if r.get("ok") else _("Allineamento non riuscito: {a0}", a0=_(r.get("error", ""))))
+        else: abort(400)
+    except (ValueError, VG.CFError) as e:
+        flash(_(str(e)))
+    return _vg_back()
+def _vg_day(d):
+    d = d if isinstance(d, datetime.date) else datetime.date.fromisoformat(d)
+    return f"{d.day}/{d.month}"
+def _vg_notify(text): notify(cfg(), text)
+app.jinja_env.globals["vg_day"] = _vg_day
 @app.post("/admin/notify")
 def admin_notify():
     _admin_only(); f = request.form; q = f.get("quiet", "").strip()
@@ -3657,7 +3685,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.59.2"
+APP_VERSION = "3.60.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3929,6 +3957,7 @@ def start_background():
     threading.Thread(target=SH.loop, args=(_person_container, SI.DB, lambda x: print(x, flush=True)), daemon=True).start()   # 3.32.0: spedizioni
     threading.Thread(target=allinea_loop, daemon=True).start()   # 3.42.0: confronto con il cloud, scadenze del cestino
     threading.Thread(target=oauth_loop, daemon=True).start()     # 3.46.0: avvisi degli account collegati con OAuth
+    threading.Thread(target=VG.loop, args=(_vg_notify, lambda x: print(x, flush=True)), daemon=True).start()   # 3.60.0: viaggi e WAF di Cloudflare
 if __name__ == "__main__":
     start_background()
     app.run(host="0.0.0.0", port=PORT, debug=False)

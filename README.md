@@ -300,6 +300,31 @@ cestino. Anche la posta IMAP con quota. Nella campanella arriva un avviso dal 90
 iCloud di famiglia. I dati li legge iclouddr ≥ 0.4.6, in sola lettura e con gli accessi che ha già: iCloud una volta al giorno
 con la sessione di note e promemoria, Google, OneDrive e IMAP ogni 6 ore.
 
+### Viaggi: Cloudflare aperto ad altri paesi per un periodo (dalla 3.60)
+
+Se le regole custom del WAF di Cloudflare ammettono da fuori solo l'Italia (per esempio `(ip.src.country ne "IT" or …) →
+Block`), in **Profilo e amministrazione › Viaggi** si scrive un viaggio: partenza, ritorno, uno o più paesi (codici ISO di 2
+lettere, es. MY, CN) e una nota. Dal giorno prima della partenza al giorno dopo il ritorno iCloud Control riscrive **solo la
+parte sul paese** di ogni regola del ruleset `http_request_firewall_custom` che esclude i paesi diversi dall'Italia
+(`ip.src.country ne "IT"` → `not ip.src.country in {"IT" "CN" "MY"}`), poi la rimette esattamente com'era. Il resto
+dell'espressione, l'azione, la descrizione e l'ordine delle regole non cambiano; l'Italia non si toglie mai. Il controllo gira
+ogni 10 minuti e subito dopo ogni modifica (o con «Allinea ora»), ed è idempotente: se l'espressione è già giusta non scrive.
+Prima della prima modifica di una regola salva il testo originale della parte sul paese in `state/viaggi.json`. Le regole che
+nominano il paese in un altro modo (per esempio `eq "IT"` in una regola Skip) si vedono come «non gestite» e restano come sono.
+
+Su Telegram (`ICLOUD:`) arriva un messaggio solo quando i paesi cambiano («Cloudflare aperto anche a CN, MY fino al 5/1»,
+«Cloudflare richiuso: di nuovo solo Italia») o se l'API di Cloudflare dà errore (lo stesso errore al massimo ogni 6 ore);
+avvisa anche se un viaggio è in corso e manca il token. La scheda mostra i paesi ammessi ora per ogni regola, letti da
+Cloudflare, e l'ora dell'ultimo allineamento. Con una eSIM da viaggio Cloudflare può vedere un altro paese (spesso SG o HK):
+conviene aggiungerli al viaggio.
+
+**Token**: uno apposta, su dash.cloudflare.com › Il mio profilo › Token API › Token personalizzato, con il solo permesso
+Zona › WAF › Modifica e, in Risorse della zona, solo la zona di casa. Si incolla nella stessa sezione (prima di salvarlo
+iCloud Control prova a leggere le regole; resta in `/app/cloudflare/waf.token`, 600) oppure si passa con la variabile
+`CLOUDFLARE_WAF_TOKEN`. Non compare mai in pagina, nei log o nell'API dell'app. Variabili facoltative: `VIAGGI_HOME` (IT),
+`VIAGGI_MARGIN` (1 giorno), `VIAGGI_EVERY` (600 s). L'app iPhone usa `GET/POST /api/bridge/v1/viaggi`,
+`DELETE /api/bridge/v1/viaggi/<id>` e `POST /api/bridge/v1/viaggi/allinea` (solo amministratori, vedi `docs/bridge-api.md`).
+
 ### Campanelle di stato (dalla 3.58)
 
 Ogni servizio della scheda di una persona, ogni gruppo di account, ogni account collegato, la sessione Apple e Parcel hanno

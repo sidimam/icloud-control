@@ -1490,6 +1490,56 @@ def sicurezza():
     return jsonify(A.posture())
 
 
+def _vg_admin():
+    if not is_admin(request.dev["profile"]):
+        abort(403)
+
+
+def _vg_out(**kw):
+    v = A.VG.view(); v.pop("names", None)
+    v["text"] = A._(v.pop("text_fmt"), **v.pop("text_args"))
+    v["synced"] = v.pop("ok")   # «ok» della risposta = richiesta riuscita; «synced» = ultimo allineamento riuscito
+    return jsonify(ok=True, **{**v, **kw})
+
+
+@api.get("/v1/viaggi")
+def viaggi():
+    """3.60.0: viaggi e paesi ammessi dal WAF di Cloudflare (vedi viaggi.py). Solo admin; il token non esce mai."""
+    _vg_admin()
+    return _vg_out()
+
+
+@api.post("/v1/viaggi")
+def viaggi_add():
+    """{"start": "AAAA-MM-GG", "end": "AAAA-MM-GG", "countries": ["MY", "CN"], "note": "…"}"""
+    _vg_admin(); b = body()
+    try:
+        t = A.VG.add_trip(b.get("start", ""), b.get("end", ""), b.get("countries") or [], b.get("note", ""))
+    except ValueError as e:
+        audit("viaggio", False, "", request.dev)
+        return jsonify(ok=False, message=A._(str(e))), 400
+    audit("viaggio", True, ",".join(t["countries"]), request.dev)
+    return _vg_out(trip=t, message=A._("Viaggio salvato: {a0} si aprono dal {a1} al {a2}", a0=", ".join(t["countries"]),
+                                       a1=A._vg_day(A.VG.window(t)[0]), a2=A._vg_day(A.VG.window(t)[1])))
+
+
+@api.delete("/v1/viaggi/<tid>")
+def viaggi_remove(tid):
+    _vg_admin()
+    if not A.VG.remove_trip(tid):
+        abort(404)
+    audit("viaggio_rimosso", True, tid, request.dev)
+    return _vg_out(message=A._("Viaggio rimosso: Cloudflare si allinea fra pochi secondi"))
+
+
+@api.post("/v1/viaggi/allinea")
+def viaggi_sync():
+    _vg_admin()
+    r = A.VG.sync(A._vg_notify, lambda x: print(x, flush=True))
+    return _vg_out(message=A._("Cloudflare allineato: ammessi {a0}", a0=", ".join(r.get("countries") or [])) if r.get("ok")
+                   else A._("Allineamento non riuscito: {a0}", a0=A._(r.get("error", ""))))
+
+
 # ---------------------------------------------------------------------------------------------------- pagine della GUI
 def init(app, g):
     """Monta l'API su /api/bridge (fuori dal login della GUI) e registra le pagine «Casa» e «Dispositivi»."""
