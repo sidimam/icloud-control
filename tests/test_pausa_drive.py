@@ -65,7 +65,8 @@ class Pausa(unittest.TestCase):
         (ok, msg), _k = self._apply("icloud", True)
         self.assertTrue(ok); self.assertIn("iCloud Drive di Anna in pausa", msg)
         (ok, msg), kick = self._apply("g1", False)
-        self.assertTrue(ok); self.assertIn("entro un minuto", msg); kick.assert_called_once()
+        self.assertTrue(ok); self.assertIn("nei prossimi minuti", msg); kick.assert_called_once()
+        self.assertIn("Google Drive di Anna ripreso", msg)   # 3.63.1: il nome del drive, non dell'account
         (ok, msg), _k = self._apply("icloud", False)
         self.assertIn("entro 30 minuti", msg)
         (ok, _m), _k = self._apply("m1", True)    # account senza drive

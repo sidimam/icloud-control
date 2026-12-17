@@ -1609,5 +1609,5 @@ EN = {
     'Drive non trovato': 'Drive not found', 'Cartella di configurazione non trovata': 'Configuration folder not found',
     '{a0} di {a1} in pausa: i giri si saltano finché non togli la pausa': "{a0} for {a1} paused: syncs are skipped until you turn the pause off",
     '{a0} di {a1} ripreso: riparte al prossimo giro, entro {a2} minuti': '{a0} for {a1} resumed: it restarts at the next run, within {a2} minutes',
-    '{a0} di {a1} ripreso: riparte entro un minuto': '{a0} for {a1} resumed: it restarts within a minute',
+    '{a0} di {a1} ripreso: riparte nei prossimi minuti, dopo gli altri giri della persona': "{a0} for {a1} resumed: it restarts in the next few minutes, after the person's other runs",
 }

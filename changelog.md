@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.63.1 — messaggio della pausa con il nome del drive**. Nella prova in produzione la pausa del Google Drive di Simone
+  diceva «Gmail - Simone di Simone in pausa» (nome dell'account); ora «Google Drive di Simone in pausa» (OneDrive per gli
+  account Outlook). Ripresa di Google Drive e OneDrive: «riparte nei prossimi minuti, dopo gli altri giri della persona»
+  invece di «entro un minuto» (la richiesta fa ripartire il PIM, che rifà prima note e posta: visto nella prova). Prova vera
+  della 3.63.0 sul container di Simone (iclouddr 0.4.8): iCloud Drive «Drive in pausa da iCloud Control (dal 17/12 20:21):
+  giro saltato» con le foto che continuano; Google Drive «drive in pausa da iCloud Control, giro saltato» con contatti e
+  calendari che continuano; pause tolte, `pausa.json` di nuovo vuoto. File: `gui/app.py`, `gui/i18n_en.py`,
+  `tests/test_pausa_drive.py`.
 - **3.63.0 — pausa dei drive; problema della persona anche per l'app**. Simone: «metti un selettore per mettere in pausa
   la sync dei drive (icloud file, gdrive, onedrive, ecc...)» e «allinea anche l'app iPhone». Nella scheda della persona le
   righe iCloud Drive, Google Drive e OneDrive hanno l'interruttore «In pausa»: iCloud Control scrive `/config/pausa.json`

@@ -365,8 +365,8 @@ avvisi arancioni spariscono con la presa visione.
 
 Nella scheda della persona, accanto alla campanella di **iCloud Drive**, **Google Drive** e **OneDrive**, l'interruttore
 «In pausa» ferma i giri di quel drive: i file già scaricati restano, foto, posta, calendari, contatti, note e OneNote
-continuano. La riga diventa grigia con «In pausa dal …». Togliendo la pausa Google Drive e OneDrive ripartono entro un
-minuto, iCloud Drive al giro successivo (entro l'intervallo, di solito 30 minuti). La scelta sta in `/config/pausa.json`
+continuano. La riga diventa grigia con «In pausa dal …». Togliendo la pausa Google Drive e OneDrive ripartono nei
+prossimi minuti, iCloud Drive al giro successivo (entro l'intervallo, di solito 30 minuti). La scelta sta in `/config/pausa.json`
 del container iclouddr; un profilo «Utente» mette in pausa solo i propri drive. Anche dall'app iPhone
 (`POST /api/bridge/v1/persons/<nome>/drive-pausa`).
 

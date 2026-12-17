@@ -1665,7 +1665,7 @@ def drive_pause_apply(name, u, info, key, on):
     local = host_to_local(mounts(info).get("/config", ""))
     if not local: return False, _("Cartella di configurazione non trovata")
     pausa_set(local, key, on)
-    what = "iCloud Drive" if key == "icloud" else (accs[key].get("label") or accs[key].get("email") or key)
+    what = "iCloud Drive" if key == "icloud" else ("Google Drive" if accs[key].get("type") == "gmail" else "OneDrive")   # 3.63.1: il drive, non l'account
     who = u.get("label", name)
     print(f"pausa drive: {who} · {what} · {'in pausa' if on else 'ripreso'} · da {me() or 'app'}", flush=True)
     if not on and key != "icloud": _pim_kick(u)   # Google Drive e OneDrive ripartono subito
@@ -1674,7 +1674,7 @@ def drive_pause_apply(name, u, info, key, on):
         try: mins = max(1, int(yaml_get(os.path.join(local, "config.yaml"), "sync_interval", "1800")) // 60)
         except ValueError: mins = 30
         return True, _("{a0} di {a1} ripreso: riparte al prossimo giro, entro {a2} minuti", a0=what, a1=who, a2=mins)
-    return True, _("{a0} di {a1} ripreso: riparte entro un minuto", a0=what, a1=who)
+    return True, _("{a0} di {a1} ripreso: riparte nei prossimi minuti, dopo gli altri giri della persona", a0=what, a1=who)
 @app.post("/u/<name>/sync")
 def u_sync(name):
     u = cfg()["users"].get(name) or abort(404); _pim_kick(u); flash(_("Sincronizzazione chiesta: parte entro un minuto")); back = request.form.get("back", ""); return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
@@ -3800,7 +3800,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.63.0"
+APP_VERSION = "3.63.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
