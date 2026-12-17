@@ -62,8 +62,10 @@ class TestAppleID(unittest.TestCase):
             A.d_start_auth("iclouddr-prova", "persona@icloud.com", force=True)
         finally:
             A.sh = orig
-        self.assertEqual(len(chiamate), 1)
-        args = chiamate[0]
+        # 3.57.1: prima la guardia «un accesso alla volta» (comando a sé, senza Apple ID), poi il lancio
+        self.assertEqual(len(chiamate), 2)
+        self.assertNotIn("persona@icloud.com", " ".join(chiamate[0]))
+        args = chiamate[1]
         self.assertIsInstance(args, list)
         self.assertEqual(args[:5], ["docker", "exec", "iclouddr-prova", "sh", "-c"])
         self.assertNotIn("persona@icloud.com", args[5])

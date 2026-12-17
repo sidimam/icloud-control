@@ -11,7 +11,8 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   guardia è un comando a sé (`D_AUTH_GUARD`, senza quel testo); il blocco `/tmp/2fa.lock` si crea con `mkdir` (atomico: di due
   avvii insieme ne passa uno), vale 1 minuto e il comando lo toglie quando finisce. File: `gui/app.py` (`d_start_auth`,
   `APP_VERSION`), `tests/test_accesso_apple.py` (la guardia non contiene il testo cercato; in sh: primo sì, secondo no, blocco
-  vecchio di oltre 1 minuto superato).
+  vecchio di oltre 1 minuto superato). `tests/test_sicurezza.py` aggiornata nel commit successivo: ora le chiamate sono due,
+  guardia e lancio, e l'Apple ID non sta in nessuna delle due righe di comando.
 - **3.57.0: accesso Apple senza codice spiegato, un accesso alla volta, «Apple rifiuta l'accesso» nella scheda.** Simone: «sto
   rinnovando il codice icloud di Sofia ma non arriva il codice», «sistema iclouddr e icloud control». Dal 16/12 07:45 Apple
   risponde 503 («Service Temporarily Unavailable») all'avvio dell'accesso SRP di Sofia (gli altri tre entrano dallo stesso IP).
