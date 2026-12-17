@@ -25,7 +25,7 @@
 {% elif totp_new %}
 <div class="li col"><span>{{ _("1. Inquadra il codice con l'app Password dell'iPhone (o Google Authenticator, Bitwarden, 1Password). 2. Scrivi qui il codice a 6 cifre che mostra.") }}</span>
 <div style="background:#fff;padding:.5rem;border-radius:10px;width:max-content;max-width:100%">{{ qr|safe }}</div>
-<span class="mut">{{ _('Se non puoi inquadrarlo, inserisci a mano questa chiave:') }} <code style="word-break:break-all">{{ totp_new }}</code></span></div>
+<span class="mut">{{ _('Se non puoi inquadrarlo, inserisci manualmente questa chiave:') }} <code style="word-break:break-all">{{ totp_new }}</code></span></div>
 <form method="post"><input type="hidden" name="action" value="totp_confirm"><div class="li col"><label class="f" for="code">{{ _("Codice dall'app") }}</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required><div class="row"><button>{{ _('Attiva') }}</button></div></div></form>
 <form method="post"><input type="hidden" name="action" value="totp_cancel"><div class="li"><button class="tint small">{{ _('Annulla') }}</button></div></form>
 {% else %}

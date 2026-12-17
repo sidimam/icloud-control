@@ -123,7 +123,7 @@ def _iclouddr(f, expected):
     out.append(_c(A, "porte", "Non esposti in rete", RISK if exposed else OK, 3,
                   ("Porte pubblicate: " + ", ".join(exposed)) if exposed else
                   f"{len(cts)} container senza porte pubblicate: i dati si raggiungono solo da Unraid; iCloud Control mostra lo stato, non i dati.",
-                  "Togli le porte dal template del container." if exposed else ""))
+                  "Rimuovi le porte dal template del container." if exposed else ""))
     # 3.54.2: conta solo chi è INDIETRO rispetto alla versione attesa; un container già su una versione più nuova va bene
     # (con iclouddr 0.4.5 e l'attesa ancora a 0.4.4 il livello scendeva a 97 per un aggiornamento).
     old = sorted(f"{c['name']} ({c.get('image') or '?'})" for c in cts if expected and _ver(c.get("image")) < _ver(expected))
@@ -148,7 +148,7 @@ def _iclouddr(f, expected):
     out.append(_c(A, "oauth", "Gmail e Outlook senza password per app", WARN if apw else OK, 1,
                   ("Con password per app (accesso completo alla casella): " + ", ".join(apw)) if apw else
                   "Gli account Gmail e Outlook usano OAuth in sola lettura, o non ce ne sono.",
-                  "Collega questi account con OAuth e togli la password per app dal fornitore." if apw else ""))
+                  "Collega questi account con OAuth e rimuovi la password per app dal fornitore." if apw else ""))
     return out
 
 

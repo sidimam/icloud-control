@@ -97,6 +97,19 @@ def info(text, label=None):
     return Markup(f'<button type="button" class="ibtn" aria-label="{escape(lab)}" title="{escape(lab)}" aria-expanded="false" data-info="{escape(text)}">i</button>')
 
 
+BELL_WORDS = {"ok": "Tutto in ordine", "warn": "Avviso", "bad": "Errore", "run": "In corso", "wait": "In attesa", "off": "Spento"}
+
+
+def stato(level, text="", label=None):
+    """Campanella di stato (3.58.0): verde a posto, arancio avviso, rosso errore, blu in corso, grigia in attesa o spenta.
+    Si apre come la «i» (stesso popup di base.html) e mostra lo stato e il motivo."""
+    from markupsafe import escape
+    level = level if level in BELL_WORDS else "wait"
+    word = _(BELL_WORDS[level]); lab = f"{label}: {word}" if label else word
+    body = word if not text or text == word else f"{word}\n{text}"
+    return Markup(f'<button type="button" class="ibtn bbtn lv-{level}" aria-label="{escape(lab)}" title="{escape(lab)}" aria-expanded="false" data-info="{escape(body)}">{icon("bell", 15)}</button>')
+
+
 def icon(name, size=18, cls="ic"):
     return Markup(f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
                   f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{_P.get(name, "")}</svg>')

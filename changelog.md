@@ -5,6 +5,25 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.58.0 — termini standard**. Richiesta di Simone: «usa sempre termini standard (togli ad esempio non va bene, metti
+  rimuovi al suo posto)». «Togli», «Togli account», «Togliere…?» → «Rimuovi», «Rimuovi account», «Rimuovere…?»; «tolto/tolta»
+  nei messaggi → «rimosso/rimossa»; «a mano» → «manualmente» (Aggiungi manualmente, inserisci manualmente…); nella scheda Casa
+  il cambio «tolto» si legge «rimosso» (il valore interno resta per l'app). Chiavi inglesi aggiornate in `i18n_en.py`. File:
+  template (`_cleanup`, `account`, `account_form`, `alerts`, `casa`, `new`, `privacy`, `shipments`, `_person_manage`,
+  `_user_card`), `gui/app.py`, `gui/posture.py`. Parcel per persona: non aggiunto, oggi solo Simone ha Parcel Premium e la
+  chiave unica ha già un titolare scelto in configurazione. Prove: 195, falliscono solo le 8 di sempre sulle date dei corrieri;
+  anteprima a dati sintetici delle campanelle nel browser (colori, popup col motivo, la sezione non si apre al tocco).
+- **3.58.0 — campanelle di stato** (solo in locale, non pubblicata). Richiesta di Simone: «metti un'icona campanella che si
+  colora per ogni account che segnala l'alert e rispettivo errore … verde/arancio/rosso/grigio (servizio disabilitato)». Al posto
+  delle etichette «attivo / avviso / errore / spento» ogni servizio della scheda, ogni gruppo di account, ogni account collegato e
+  la sessione Apple hanno una campanella: verde a posto, arancio avviso, rosso errore, blu giro in corso, grigia in attesa,
+  grigia sbiadita spento. Toccandola si apre (come la «i») lo stato col motivo; per gruppi e account l'elenco dei servizi con
+  problemi. La sessione Apple è rossa anche quando i giorni del cookie sono tanti ma Apple non accetta più la sessione
+  (`sessione_scaduta` del modulo PIM con la stessa impronta del trust token, calcolata come `session_mark` di iclouddr): Sofia
+  segnava «sessione: 53 giorni» con la sessione già rifiutata, ora «sessione Apple non valida». Con la sessione non valida o
+  Apple che rifiuta l'accesso diventano rossi anche iCloud Drive, Foto, Note e Promemoria. File: `gui/app.py` (`session_mark`,
+  `session_expired`, `lv_*`, livelli in `drive_view`), `gui/ui.py` (`stato()`), `gui/templates/base.html` (stile),
+  `_user_card.html`, `_person_manage.html`, `gui/i18n_en.py`, `tests/test_campanelle.py` (nuovo).
 - **3.57.1 in produzione** (immagine di `c32fae6`, stesso codice di v3.57.1; prima la 3.57.0 alle 09:28), con iclouddr 0.4.7
   sui 4 container; controllo 2FA a 0 prima. Verifica: `running` sulla revisione `c32fae6`, `/healthz` ok, riepilogo
   `{3.57.1, 100, alto, 19 ok}`, nessun traceback; 187 prove, falliscono solo le 8 di sempre sulle date dei corrieri. Prova sul

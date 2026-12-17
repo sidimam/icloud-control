@@ -13,7 +13,7 @@
 <label style="flex:1;min-width:200px"><span class="mut">{{ _('Cerca') }}</span><input type="search" id="casa-q" placeholder="{{ _('accessorio, stanza, automazione…') }}" autocomplete="off"></label>
 </form>
 {% if vs %}<details class="grp" data-k="casa-diff" open><summary>{{ icon('list', 15) }}{{ _('Differenze') }} <span class="tag">{{ diff|length }}</span>{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
-{% for d in diff %}<div class="li"><span class="k"><span class="tag {{ 'ok' if d.change == 'aggiunto' else ('bad' if d.change == 'tolto' else 'warn') }}">{{ _(d.change) }}</span> {{ _(d.what) }} <b>{{ d.name }}</b>{% if homes|length > 1 %} · {{ d.home }}{% endif %}{% if d.detail %}<br><span class="mut">{{ d.detail }}</span>{% endif %}</span></div>
+{% for d in diff %}<div class="li"><span class="k"><span class="tag {{ 'ok' if d.change == 'aggiunto' else ('bad' if d.change == 'tolto' else 'warn') }}">{{ _('rimosso') if d.change == 'tolto' else _(d.change) }}</span> {{ _(d.what) }} <b>{{ d.name }}</b>{% if homes|length > 1 %} · {{ d.home }}{% endif %}{% if d.detail %}<br><span class="mut">{{ d.detail }}</span>{% endif %}</span></div>
 {% else %}<div class="li"><span class="mut">{{ _('Nessuna differenza di configurazione fra le due fotografie.') }}</span></div>{% endfor %}</div></details>{% endif %}
 {% for h in homes %}
 {% if homes|length > 1 %}<h2 class="title" style="font-size:20px;margin-top:1.2rem">{{ h.name }}{% if h.primary %} <span class="tag">{{ _('principale') }}</span>{% endif %}</h2>{% endif %}

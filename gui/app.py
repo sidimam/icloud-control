@@ -28,7 +28,7 @@ app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "t
 # GUI_RESET_PASSWORD, se compilata, all'avvio reimposta la password dell'admin e gli spegne il 2FA: poi va svuotata.
 import accounts, ui, mailer as MAIL
 from ui import _
-app.jinja_env.globals.update(_=_, icon=ui.icon, info=ui.info, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
+app.jinja_env.globals.update(_=_, icon=ui.icon, info=ui.info, stato=ui.stato, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
 GUI_USER = accounts.ADMIN; GUI_RESET = os.environ.get("GUI_RESET_PASSWORD", "")
 accounts.bootstrap(GUI_RESET)
 def _secret():   # chiave di sessione persistente in /app/state: un riavvio non disconnette
@@ -924,6 +924,52 @@ def apple_ko(local):
                 "tentativi": int(d.get("tentativi") or 0), "codice": d.get("codice") or ""}
     except (FileNotFoundError, ValueError, TypeError, KeyError, OSError):
         return None
+def session_mark(local):
+    """3.58.0: impronta del trust token della sessione Apple, calcolata come session_mark() di iclouddr (pim.py): 8 cifre dello SHA-256."""
+    import glob, hashlib
+    for f in sorted(glob.glob(os.path.join(local, "session_data", "*.session"))):
+        try: t = json.load(open(f)).get("trust_token")
+        except (OSError, ValueError, AttributeError): continue
+        if t: return hashlib.sha256(str(t).encode()).hexdigest()[:8]
+    return None
+def session_expired(local, ps):
+    """3.58.0: il modulo PIM ha trovato la sessione Apple scaduta e da allora non è stata rinnovata (stessa impronta).
+    I giorni del cookie di fiducia possono restare molti anche quando Apple non accetta più la sessione (Sofia, 17/12/2026)."""
+    return bool(ps and ps.get("sessione_scaduta") and ps.get("sessione") and ps.get("sessione") == session_mark(local))
+# 3.58.0: campanelle di stato. Livelli dal meno al più grave: spento, in attesa, a posto, in corso, avviso, errore.
+LV_ORDER = ("off", "wait", "ok", "run", "warn", "bad")
+def lv_worst(levels):
+    levels = [l for l in levels if l]
+    return max(levels, key=LV_ORDER.index) if levels else "off"
+def lv_service(sv):
+    """Livello di un servizio della scheda (riga con on/err/warn/running/waiting)."""
+    if not sv.get("on"): return "off"
+    if sv.get("err"): return "bad"
+    if sv.get("warn"): return "warn"
+    if sv.get("running"): return "run"
+    if sv.get("waiting"): return "wait"
+    return "ok"
+def lv_session(v):
+    """Livello e testo della sessione Apple (2FA) di un container iclouddr."""
+    pl = v.get("label", "")
+    if v.get("auth"): return "run", _("Accesso Apple in corso: il codice a 6 cifre arriva sui dispositivi di {a0}", a0=pl)
+    ko = v.get("apple_ko")
+    if ko: return "bad", _("Dal {a0} Apple rifiuta l'accesso (errore {a1}): iclouddr riprova da solo, il prossimo tentativo verso il {a2}. Non è un problema di password.", a0=ko["dal"], a1=ko["codice"] or "HTTP", a2=ko["prossimo"] or "—")
+    if v.get("session_expired"): return "bad", _("Apple non accetta più la sessione di {a0}: premi «Rinnova accesso Apple» (servono la password dell'Apple ID e il codice a 6 cifre)", a0=pl)
+    try: d = int(v.get("days"))
+    except (TypeError, ValueError): return "wait", _("Scadenza della sessione Apple non ancora nota")
+    if d < 0: return "bad", _("Sessione Apple scaduta: premi «Rinnova accesso Apple»")
+    if d <= 14: return "warn", _("La sessione Apple scade fra {a0} giorni: rinnovala con «Rinnova accesso Apple»", a0=d)
+    return "ok", _("Sessione Apple valida ancora {a0} giorni", a0=d)
+def lv_account(a):
+    """Livello e testo di un account collegato (Profilo e amministrazione)."""
+    if a.get("running"): return "run", _("Giro in corso da {a0}", a0=a["running"])
+    if a.get("relinked"): return "wait", _("Collegato di nuovo: in attesa del primo giro")
+    if a.get("error"): return "bad", a["error"]
+    if a.get("warn"): return "warn", _("{a0} file troppo grandi da scaricare da Google Drive", a0=a["warn"])
+    if not any(a.get(k) for k in ("mail", "calendar", "contacts", "ics", "drive", "onenote")): return "off", _("Nessun servizio attivo")
+    if a.get("st"): return "ok", _("Tutto in ordine")
+    return "wait", _("In attesa del primo giro")
 def drive_view(name, u):
     c = u["container"]; info = inspect(c); v = {"name": name, "type": "iclouddrive", "label": u.get("label", name), "container": c, "chat_id": u.get("chat_id", ""), "exists": info is not None, "apple_id": u.get("apple_id", "")}
     if not info: return v
@@ -948,6 +994,7 @@ def drive_view(name, u):
                     "seconds": ps.get("seconds"), "note": (ps.get("note") or {}).get("note"), "protette": (ps.get("note") or {}).get("protette"),
                     "promemoria": (ps.get("promemoria") or {}).get("promemoria"), "liste": (ps.get("promemoria") or {}).get("liste"),
                     "error": ps.get("error"), "dest": m.get("/icloud/pim", "")}
+        v["session_expired"] = session_expired(local, ps)
     except (FileNotFoundError, ValueError, TypeError): v["pim"] = None
     # «Cosa scarica»: una riga per servizio iCloud, attivo o no, con cartella, frequenza e ultimo giro.
     cyc = {x["kind"]: x for x in v.get("cycles") or []}
@@ -965,10 +1012,10 @@ def drive_view(name, u):
         if acc_folder: q["acct"] = f"{L}/{acc_folder}"
         return path + "?" + urllib.parse.urlencode(q)
     svc = [{"name": "iCloud Drive", "icon": "folder", "badge": "b-blue", "on": True, "paths": [m.get("/icloud/drive", "")], "href": go("/files"),
-            "freq": every(v.get("sync_interval")), "last": cyc_txt("Drive"),
+            "freq": every(v.get("sync_interval")), "last": cyc_txt("Drive"), "running": (cyc.get("Drive") or {}).get("running_min") is not None, "warn": bool(v.get("stalled")),
             "info": _("tutto il Drive: Scrivania, Documenti, Download e cartelle delle app")},
            {"name": _("Foto"), "icon": "photo", "badge": "b-orange", "on": bool(photo_paths), "paths": photo_paths, "href": go("/photos"),
-            "freq": every(yaml_section_get(y, "photos", "sync_interval")) if photo_paths else "", "last": cyc_txt("Foto"),
+            "freq": every(yaml_section_get(y, "photos", "sync_interval")) if photo_paths else "", "last": cyc_txt("Foto"), "running": (cyc.get("Foto") or {}).get("running_min") is not None,
             "info": "" if photo_paths else _("non attivo")}]
     note_dir = (m.get("/icloud/pim", "") + "/Note") if pim_on else ""
     svc += [{"name": _("Note"), "icon": "doc", "badge": "b-orange", "on": bool(pim_on and pim), "paths": [note_dir] if pim_on else [], "href": go("/notes"),
@@ -1047,7 +1094,8 @@ def drive_view(name, u):
                          "last": _("ultimo giro {a0}", a0=ago(datetime.datetime.fromtimestamp(r["when"]))) if r.get("when") else "", "info": info,
                          "freq": every(env_of(info_ct).get(*{"mail": ("PIM_MAIL_INTERVAL", "900"), "contacts": ("PIM_CONTACTS_INTERVAL", "86400"), "drive": ("PIM_DRIVE_INTERVAL", "3600"), "onenote": ("PIM_DRIVE_INTERVAL", "3600")}.get(key, ("PIM_DAV_INTERVAL", "3600")))) if on else "",
                          "href": go({"mail": "/mail", "calendar": "/calendar", "contacts": "/contacts", "drive": "/files", "onenote": "/files"}[key], a.get("folder")),
-                         "err": bool(se), "warn": bool(key == "drive" and on and r.get("avvisi") and not se)})
+                         "err": bool(se), "warn": bool(key == "drive" and on and r.get("avvisi") and not se),
+                         "running": bool(on and a.get("running") and not r), "waiting": bool(on and not r and not a.get("running") and not se)})
         return rows
     info_ct = info; groups = []
     icl = [a for a in v["accounts"] if a.get("type") == "icloud"]
@@ -1057,6 +1105,19 @@ def drive_view(name, u):
         if a in icl[:1]: continue
         groups.append({"kind": a.get("type"), "title": a.get("type_name") if a.get("type") != "icloud" else "Apple · iCloud", "email": a.get("email"),
                        "badge": {"gmail": "b-red", "outlook": "b-blue"}.get(a.get("type"), "b-teal"), "icon": "send", "rows": acc_rows(a), "acc": a})
+    # 3.58.0: campanella per servizio, per account e per la sessione Apple. Con la sessione Apple non valida Drive, Foto, note e
+    # promemoria sono fermi anche se il loro ultimo giro era riuscito.
+    v["sess_lv"], v["sess_txt"] = lv_session(v)
+    for g in groups:
+        for r in g["rows"]:
+            r["lv"] = lv_service(r); r["lv_txt"] = " · ".join(x for x in (r.get("info"), r.get("last")) if x)
+            if any(r is x for x in svc[:4]) and r["on"] and v["sess_lv"] == "bad": r["lv"], r["lv_txt"] = "bad", v["sess_txt"]
+        g["lv"] = lv_worst([r["lv"] for r in g["rows"]])
+        bad = [f'{r["name"]}: {r["lv_txt"]}' for r in g["rows"] if r["lv"] in ("bad", "warn")]
+        g["lv_txt"] = "\n".join(bad) if bad else (_("Tutto in ordine") if g["lv"] in ("ok", "run", "wait") else _("Nessun servizio attivo"))
+    for a in v["accounts"]: a["lv"], a["lv_txt"] = lv_account(a)
+    v["acct_lv"] = lv_worst([a["lv"] for a in v["accounts"]])
+    v["acct_txt"] = "\n".join(f'{a["label"]}: {a["lv_txt"]}' for a in v["accounts"] if a["lv"] in ("bad", "warn")) or _("Tutto in ordine")
     v["acct_groups"] = groups
     libs = immich_cfg().get("libs") or {}
     v["photo_libs"] = [{"host": src, "label": os.path.basename(src.rstrip("/")), "key": bool((libs.get(src) or {}).get("key")),
@@ -1216,7 +1277,7 @@ def u_acc_save(name, aid):
 @app.post("/u/<name>/accounts/<aid>/delete")
 def u_acc_delete(name, aid):
     u = cfg()["users"].get(name) or abort(404); accs = acc_load(u)
-    acc_save(u, [x for x in accs if x["id"] != aid]); flash(_("Account tolto: i file già scaricati restano nella cartella")); return redirect(url_for("account") + f"#acc-{name}")
+    acc_save(u, [x for x in accs if x["id"] != aid]); flash(_("Account rimosso: i file già scaricati restano nella cartella")); return redirect(url_for("account") + f"#acc-{name}")
 # ---- OAuth per Outlook e Gmail (3.46.0, oauth_link.py; iclouddr ≥ 0.4.0) ------------------------------------------------
 import oauth_link as OL
 def _oauth_view(a, stt):
@@ -1288,7 +1349,7 @@ def u_oauth_disconnect(name, aid):
     except OSError: pass
     acc_save(u, accs)
     flash(_("Account scollegato: i file già scaricati restano.") + " " + (_("Accesso revocato presso {a0}.", a0=OL.PROVIDERS[prov]["name"]) if done else
-          _("Per togliere del tutto l'accesso apri {a0}.", a0=OL.PROVIDERS[prov]["manage"]) if prov else ""))
+          _("Per rimuovere del tutto l'accesso apri {a0}.", a0=OL.PROVIDERS[prov]["manage"]) if prov else ""))
     return redirect(back)
 @app.post("/admin/oauth")
 def admin_oauth():
@@ -1537,7 +1598,7 @@ def u_settings(name):
 def u_delete(name):
     _admin_only()
     c = cfg(); u = c["users"].pop(name, None) or abort(404); c["aliases"] = {a: n for a, n in c["aliases"].items() if n != name}; save(c)
-    flash(_("{a0}: tolto dalla GUI e dal bot (il container {a1} e le sue cartelle restano: gestiscili da Unraid)", a0=name, a1=u['container'])); return redirect(url_for("account"))
+    flash(_("{a0}: rimosso dalla GUI e dal bot (il container {a1} e le sue cartelle restano: gestiscili da Unraid)", a0=name, a1=u['container'])); return redirect(url_for("account"))
 @app.route("/new", methods=["GET", "POST"])
 def new():
     """Nuovo utente = sempre un container iclouddr (mandarons/icloud-drive: iCloud Drive + foto). I container icloudpd esistenti restano gestibili, ma non se ne creano più."""
@@ -2447,7 +2508,7 @@ def u_immich_remove(name):
     if accounts.any_password() and not accounts.is_admin(me()) and _own_icloud() != name: abort(403)
     host = request.form.get("lib", ""); c = immich_cfg()
     if (c.get("libs") or {}).get(host, {}).get("user") in (name, None) or accounts.is_admin(me()) or not accounts.any_password():
-        (c.get("libs") or {}).pop(host, None); immich_save(c); flash(_("Chiave Immich tolta: questa libreria torna alla lettura diretta"))
+        (c.get("libs") or {}).pop(host, None); immich_save(c); flash(_("Chiave Immich rimossa: questa libreria torna alla lettura diretta"))
     return redirect(url_for("index") + f"#u-{name}")
 @app.post("/admin/immich")
 def admin_immich():
@@ -3402,7 +3463,7 @@ def shipment_action(sid):
             apns.notify_order(SH.store, SH.apns_cfg(), s["order_identifier"])
         flash(_("Segnata come consegnata: esce dall'elenco e Wallet riceve l'ultimo stato")); back = url_for("shipments", person=request.args.get("person", ""))
     elif a == "hide":
-        SH.store.set_data(sid, hidden=True); flash(_("Spedizione tolta dall'elenco")); back = url_for("shipments", person=request.args.get("person", ""))
+        SH.store.set_data(sid, hidden=True); flash(_("Spedizione rimossa dall'elenco")); back = url_for("shipments", person=request.args.get("person", ""))
     elif a == "refresh":
         SH.store.set_data(sid, carrier_checked=0)
         threading.Thread(target=lambda: SH.run_once(_person_container(), SI.DB, lambda x: print(x, flush=True), [s["person"]]), daemon=True).start()
@@ -3415,7 +3476,7 @@ def shipment_add():
     if person not in allowed_persons() or code not in BC.CARRIERS or len(num.replace(" ", "")) < 6: flash(_("Servono persona, corriere e numero di tracking")); return redirect(url_for("shipments"))
     SH.store.upsert_shipment(person, code, BC.CARRIERS[code]["name"], num, status="in_transit", direction="in", last_update=time.time(),
                              tracking_display=BC.display(code, num), source="manuale", tracking_url=BC.tracking_url(code, num) or None,
-                             source_note=_("Aggiunta a mano"))
+                             source_note=_("Aggiunta manualmente"))
     sid = next(x["id"] for x in SH.store.shipments() if x["person"] == person and x["carrier"] == code and x["tracking_norm"] == re.sub(r"[^0-9A-Z]", "", num.upper()))
     if f.get("name", "").strip(): SH.store.set_data(sid, user_name=f["name"].strip()[:80])
     flash(_("Spedizione aggiunta")); return redirect(url_for("shipments", person=person, s=sid))
@@ -3573,7 +3634,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.57.1"
+APP_VERSION = "3.58.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
