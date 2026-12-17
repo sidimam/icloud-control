@@ -344,7 +344,8 @@ l'accesso, sono rossi anche iCloud Drive, Foto, Note e Promemoria. L'app iPhone 
 
 Accanto a «Esci» una campanella dice lo stato di salute: **verde** se non c'è niente da vedere, **gialla** con soli avvisi,
 **rossa** con problemi seri, con il numero degli avvisi aperti. Porta alla pagina **Avvisi** (`/avvisi`):
-- **rossi:** container mancante o fermo, sessione Apple scaduta, note e promemoria non aggiornati, account da ricollegare,
+- **rossi:** container mancante o fermo, sessione Apple scaduta, Apple che rifiuta l'accesso (503) o non accetta più la
+  sessione (dalla 3.62), note e promemoria non aggiornati, account da ricollegare,
   servizio di un account che non si sincronizza, segreto Microsoft scaduto;
 - **gialli:** controllo di salute Docker fallito, sessione Apple a 3 giorni, segreto Microsoft a 30 giorni, documenti di
   Google Drive troppo grandi da esportare (iclouddr ≥ 0.4.3: nome, percorso nel Drive, data di creazione, dimensione quando
@@ -354,6 +355,11 @@ Accanto a «Esci» una campanella dice lo stato di salute: **verde** se non c'è
 avviso torna aperto da solo se cambia (un file in più, un errore diverso, da giallo a rosso); la presa visione di un avviso
 sparito si cancella dopo un giorno. Gli avvisi si ricalcolano al massimo una volta al minuto; gli amministratori vedono
 tutto, gli altri profili solo la propria persona. Prese visione in `state/alerts-ack.json`, logica in `gui/alerts.py`.
+
+**Sul nome della persona (dalla 3.62).** Nella colonna «Vista» a sinistra ogni persona con un problema ha un pallino rosso
+(errore) o arancione (avviso) sull'iniziale e, sul computer, il problema più grave sotto il nome («+n» se ce ne sono altri,
+l'elenco intero passando sopra il nome). Gli errori restano finché il problema c'è, anche dopo la presa visione; gli
+avvisi arancioni spariscono con la presa visione.
 
 ### Livello di sicurezza (dalla 3.47)
 
