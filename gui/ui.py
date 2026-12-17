@@ -97,7 +97,7 @@ def info(text, label=None):
     return Markup(f'<button type="button" class="ibtn" aria-label="{escape(lab)}" title="{escape(lab)}" aria-expanded="false" data-info="{escape(text)}">i</button>')
 
 
-BELL_WORDS = {"ok": "Tutto in ordine", "warn": "Avviso", "bad": "Errore", "run": "In corso", "wait": "In attesa", "off": "Spento"}
+BELL_WORDS = {"ok": "Tutto in ordine", "warn": "Avviso", "bad": "Errore", "run": "In corso", "wait": "In attesa", "off": "Spento", "pause": "In pausa"}
 
 
 def stato(level, text="", label=None):

@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.63.0 — pausa dei drive; problema della persona anche per l'app**. Simone: «metti un selettore per mettere in pausa
+  la sync dei drive (icloud file, gdrive, onedrive, ecc...)» e «allinea anche l'app iPhone». Nella scheda della persona le
+  righe iCloud Drive, Google Drive e OneDrive hanno l'interruttore «In pausa»: iCloud Control scrive `/config/pausa.json`
+  (`{"icloud": <da quando>, "accounts": {"<id>": <da quando>}}`, 644) e iclouddr ≥ 0.4.8 salta quei giri (foto, posta,
+  calendari, contatti, note e OneNote continuano). La riga in pausa ha la campanella grigia «In pausa dal …» (nuovo livello
+  `pause`, meno grave di «in attesa»: non è un problema) e non segnala più il blocco. Ripresa: Google Drive e OneDrive
+  entro un minuto (giro chiesto subito), iCloud Drive al prossimo giro. L'interruttore c'è solo con iclouddr 0.4.8 o
+  successivo (o `latest`). Profilo «Utente»: solo i propri drive. API: in `/v1/status` le righe dei drive hanno
+  `pause: {key, paused, since}` e ogni persona ha `problem` (`level`, `text`, `all`, `count`: lo stesso pallino della
+  colonna «Vista», 3.62.0); `POST /v1/persons/<nome>/drive-pausa {"key": "icloud"|id, "on": true|false}`. File:
+  `gui/app.py`, `gui/devices.py`, `gui/ui.py`, `gui/templates/_user_card.html`, `gui/templates/base.html`, `gui/i18n_en.py`,
+  `tests/test_pausa_drive.py`, `README.md`, `docs/bridge-api.md`.
 - **3.62.0 — problemi segnalati subito sul nome della persona**. Simone: «se c'è un problema segnalalo subito sul nome
   account» (colonna «Vista» a sinistra). Ogni persona con un problema ha un pallino rosso (errore) o arancione (avviso)
   sull'iniziale e, sul computer, il problema più grave sotto il nome (con «+n» se ce ne sono altri; l'elenco completo

@@ -937,13 +937,14 @@ def session_expired(local, ps):
     I giorni del cookie di fiducia possono restare molti anche quando Apple non accetta più la sessione (Sofia, 17/12/2026)."""
     return bool(ps and ps.get("sessione_scaduta") and ps.get("sessione") and ps.get("sessione") == session_mark(local))
 # 3.58.0: campanelle di stato. Livelli dal meno al più grave: spento, in attesa, a posto, in corso, avviso, errore.
-LV_ORDER = ("off", "wait", "ok", "run", "warn", "bad")
+LV_ORDER = ("off", "pause", "wait", "ok", "run", "warn", "bad")   # 3.63.0: «pause», drive messo in pausa
 def lv_worst(levels):
     levels = [l for l in levels if l]
     return max(levels, key=LV_ORDER.index) if levels else "off"
 def lv_service(sv):
     """Livello di un servizio della scheda (riga con on/err/warn/running/waiting)."""
     if not sv.get("on"): return "off"
+    if sv.get("paused"): return "pause"   # 3.63.0: in pausa per scelta, non è un problema
     if sv.get("err"): return "bad"
     if sv.get("warn"): return "warn"
     if sv.get("running"): return "run"
@@ -970,6 +971,39 @@ def lv_account(a):
     if not any(a.get(k) for k in ("mail", "calendar", "contacts", "ics", "drive", "onenote")): return "off", _("Nessun servizio attivo")
     if a.get("st"): return "ok", _("Tutto in ordine")
     return "wait", _("In attesa del primo giro")
+# 3.63.0: «metti un selettore per mettere in pausa la sync dei drive». iclouddr ≥ 0.4.8 legge /config/pausa.json
+# {"icloud": <da quando>, "accounts": {"<id>": <da quando>}} e salta i giri di iCloud Drive o del Drive dell'account
+# (Google Drive, OneDrive). Foto, posta, calendari, contatti, note e OneNote continuano.
+PAUSA_MIN = (0, 4, 8)
+def pausa_load(local):
+    try: d = json.load(open(os.path.join(local, "pausa.json")))
+    except (OSError, ValueError): d = {}
+    if not isinstance(d, dict): d = {}
+    acc = d.get("accounts") if isinstance(d.get("accounts"), dict) else {}
+    try: ic = float(d.get("icloud") or 0)
+    except (TypeError, ValueError): ic = 0
+    return {"icloud": ic, "accounts": {k: float(v) for k, v in acc.items() if isinstance(v, (int, float)) and v}}
+def pausa_set(local, key, on):
+    """Mette in pausa (on) o riprende iCloud Drive (key "icloud") o il Drive dell'account key. Tiene la data della prima pausa."""
+    d = pausa_load(local); now = time.time()
+    if key == "icloud": d["icloud"] = (d["icloud"] or now) if on else 0
+    elif on: d["accounts"][key] = d["accounts"].get(key) or now
+    else: d["accounts"].pop(key, None)
+    p = os.path.join(local, "pausa.json"); tmp = p + ".tmp"
+    with open(tmp, "w") as f: json.dump(d, f)
+    os.chmod(tmp, 0o644)
+    try: os.chown(tmp, 99, 100)
+    except OSError: pass
+    os.replace(tmp, p); return d
+def image_version(image):
+    """(0, 4, 8) da «ghcr.io/sidimam/iclouddr:0.4.8»; None per latest, un digest o un tag che non è una versione."""
+    m = re.search(r":v?(\d+)\.(\d+)\.(\d+)(?:@|$)", image or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+def can_pause(image):
+    if not (image or "").startswith("ghcr.io/sidimam/iclouddr"): return False
+    ver = image_version(image); return ver is None or ver >= PAUSA_MIN
+def pausa_txt(ts):
+    return _("In pausa dal {a0}: la sincronizzazione riprende quando togli la pausa", a0=datetime.datetime.fromtimestamp(ts).strftime("%d/%m %H:%M"))
 def drive_view(name, u):
     c = u["container"]; info = inspect(c); v = {"name": name, "type": "iclouddrive", "label": u.get("label", name), "container": c, "chat_id": u.get("chat_id", ""), "exists": info is not None, "apple_id": u.get("apple_id", "")}
     if not info: return v
@@ -979,6 +1013,7 @@ def drive_view(name, u):
              drive_host=m.get("/icloud/drive", ""), config_host=conf_host, running=info["State"]["Running"], health=info["State"].get("Health", {}).get("Status", ""), image=info["Config"]["Image"],
              webui_port=(ports[0].get("HostPort") if ports else ""), days=drive_days(local))
     v["apple_ko"] = apple_ko(local)
+    v["can_pause"] = can_pause(v.get("image")); v["pausa"] = pausa_load(local) if v["can_pause"] else {"icloud": 0, "accounts": {}}
     if v["running"]:
         v["auth"] = d_auth_running(c)
         last = next((l for l in reversed(drive_log_lines(c)) if re.search("Downloading|completed|2FA|Retrying login|Syncing drive", l)), "")
@@ -1011,9 +1046,11 @@ def drive_view(name, u):
         q = {"person": L}
         if acc_folder: q["acct"] = f"{L}/{acc_folder}"
         return path + "?" + urllib.parse.urlencode(q)
+    pz = v.get("pausa") or {"icloud": 0, "accounts": {}}
     svc = [{"name": "iCloud Drive", "icon": "folder", "badge": "b-blue", "on": True, "paths": [m.get("/icloud/drive", "")], "href": go("/files"),
-            "freq": every(v.get("sync_interval")), "last": cyc_txt("Drive"), "running": (cyc.get("Drive") or {}).get("running_min") is not None, "warn": bool(v.get("stalled")),
-            "info": _("tutto il Drive: Scrivania, Documenti, Download e cartelle delle app")},
+            "freq": every(v.get("sync_interval")), "last": cyc_txt("Drive"), "running": (cyc.get("Drive") or {}).get("running_min") is not None, "warn": bool(v.get("stalled")) and not pz["icloud"],
+            "info": pausa_txt(pz["icloud"]) if pz["icloud"] else _("tutto il Drive: Scrivania, Documenti, Download e cartelle delle app"),
+            "pause_key": "icloud" if v.get("can_pause") else "", "paused": pz["icloud"]},
            {"name": _("Foto"), "icon": "photo", "badge": "b-orange", "on": bool(photo_paths), "paths": photo_paths, "href": go("/photos"),
             "freq": every(yaml_section_get(y, "photos", "sync_interval")) if photo_paths else "", "last": cyc_txt("Foto"), "running": (cyc.get("Foto") or {}).get("running_min") is not None,
             "info": "" if photo_paths else _("non attivo")}]
@@ -1096,6 +1133,10 @@ def drive_view(name, u):
                          "href": go({"mail": "/mail", "calendar": "/calendar", "contacts": "/contacts", "drive": "/files", "onenote": "/files"}[key], a.get("folder")),
                          "err": bool(se), "warn": bool(key == "drive" and on and r.get("avvisi") and not se),
                          "running": bool(on and a.get("running") and not r), "waiting": bool(on and not r and not a.get("running") and not se)})
+            if key == "drive" and on and v.get("can_pause"):   # 3.63.0
+                pt = pz["accounts"].get(a["id"]) or 0
+                rows[-1].update(pause_key=a["id"], paused=pt)
+                if pt: rows[-1]["info"] = pausa_txt(pt)
         return rows
     info_ct = info; groups = []
     icl = [a for a in v["accounts"] if a.get("type") == "icloud"]
@@ -1112,6 +1153,7 @@ def drive_view(name, u):
     for g in groups:
         for r in g["rows"]:
             r["lv"] = lv_service(r); r["lv_txt"] = " · ".join(x for x in (r.get("info"), r.get("last")) if x) or (_("Attivo") if r["on"] else _("Non attivo"))   # 3.59.2: mai vuoto
+            if r["lv"] == "pause": r["lv_txt"] = pausa_txt(r["paused"])
             if any(r is x for x in svc[:4]) and r["on"] and v["sess_lv"] == "bad": r["lv"], r["lv_txt"] = "bad", v["sess_txt"]
         g["lv"] = lv_worst([r["lv"] for r in g["rows"]])
         bad = [f'{r["name"]}: {r["lv_txt"]}' for r in g["rows"] if r["lv"] in ("bad", "warn")]
@@ -1559,7 +1601,10 @@ def side_state():
     grave fra gli avvisi che il profilo vede: gli errori sempre (anche dopo la presa visione: il problema resta), gli avvisi
     arancioni solo finché non se ne è presa visione. {persona: {"level": "bad"|"warn", "text": primo titolo, "all": tutti}}."""
     if not me(): return {}
-    open_, seen = AV.split(visible_alerts(), AV.load(ALERTS_ACK))
+    return person_problems(visible_alerts(), AV.load(ALERTS_ACK))
+def person_problems(alerts, acks):
+    """3.63.0: lo stato di side_state() per una lista di avvisi già filtrata (anche per l'app, che non ha la sessione web)."""
+    open_, seen = AV.split(alerts, acks)
     out = {}
     for a in [x for x in open_] + [x for x in seen if x.get("level") == "error"]:
         p = a.get("person")
@@ -1605,6 +1650,31 @@ def _pim_kick(u):
     try:
         open(p, "w").close(); os.chown(p, 99, 100)
     except OSError: pass
+@app.post("/u/<name>/drive-pausa")
+def u_drive_pause(name):
+    """3.63.0: interruttore «In pausa» di un drive nella scheda della persona (key = "icloud" o l'id dell'account)."""
+    u = cfg()["users"].get(name) or abort(404); info = inspect(u["container"]) or abort(404)
+    key = request.form.get("key", ""); on = request.form.get("on") in ("on", "1", "true")
+    ok, msg = drive_pause_apply(name, u, info, key, on)
+    flash(msg); return redirect(url_for("account") + f"#acc-{name}")
+def drive_pause_apply(name, u, info, key, on):
+    """(ok, messaggio) per la GUI e per l'app."""
+    if utype(u) != "iclouddrive" or not can_pause(info["Config"]["Image"]): return False, _("Serve iclouddr 0.4.8 o successivo per mettere in pausa i drive")
+    accs = {a["id"]: a for a in acc_load(u)}
+    if key != "icloud" and not (key in accs and accs[key].get("drive")): return False, _("Drive non trovato")
+    local = host_to_local(mounts(info).get("/config", ""))
+    if not local: return False, _("Cartella di configurazione non trovata")
+    pausa_set(local, key, on)
+    what = "iCloud Drive" if key == "icloud" else (accs[key].get("label") or accs[key].get("email") or key)
+    who = u.get("label", name)
+    print(f"pausa drive: {who} · {what} · {'in pausa' if on else 'ripreso'} · da {me() or 'app'}", flush=True)
+    if not on and key != "icloud": _pim_kick(u)   # Google Drive e OneDrive ripartono subito
+    if on: return True, _("{a0} di {a1} in pausa: i giri si saltano finché non togli la pausa", a0=what, a1=who)
+    if key == "icloud":
+        try: mins = max(1, int(yaml_get(os.path.join(local, "config.yaml"), "sync_interval", "1800")) // 60)
+        except ValueError: mins = 30
+        return True, _("{a0} di {a1} ripreso: riparte al prossimo giro, entro {a2} minuti", a0=what, a1=who, a2=mins)
+    return True, _("{a0} di {a1} ripreso: riparte entro un minuto", a0=what, a1=who)
 @app.post("/u/<name>/sync")
 def u_sync(name):
     u = cfg()["users"].get(name) or abort(404); _pim_kick(u); flash(_("Sincronizzazione chiesta: parte entro un minuto")); back = request.form.get("back", ""); return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
@@ -3730,7 +3800,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.62.0"
+APP_VERSION = "3.63.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

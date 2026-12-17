@@ -1602,4 +1602,12 @@ EN = {
     '{a0} tentativi': '{a0} attempts',
     'Apple non accetta più la sessione di {a0}': "Apple no longer accepts {a0}'s session",
     "Premi «Rinnova accesso Apple» nella scheda della persona: servono la password dell'Apple ID e il codice a 6 cifre.": "Press “Renew Apple access” on the person's card: you need the Apple ID password and the 6-digit code.",
+    # 3.63.0: pausa dei drive
+    'In pausa': 'Paused', 'Metti in pausa {a0} di {a1}': 'Pause {a0} for {a1}',
+    'In pausa dal {a0}: la sincronizzazione riprende quando togli la pausa': 'Paused since {a0}: sync resumes when you turn the pause off',
+    'Serve iclouddr 0.4.8 o successivo per mettere in pausa i drive': 'Pausing drives needs iclouddr 0.4.8 or later',
+    'Drive non trovato': 'Drive not found', 'Cartella di configurazione non trovata': 'Configuration folder not found',
+    '{a0} di {a1} in pausa: i giri si saltano finché non togli la pausa': "{a0} for {a1} paused: syncs are skipped until you turn the pause off",
+    '{a0} di {a1} ripreso: riparte al prossimo giro, entro {a2} minuti': '{a0} for {a1} resumed: it restarts at the next run, within {a2} minutes',
+    '{a0} di {a1} ripreso: riparte entro un minuto': '{a0} for {a1} resumed: it restarts within a minute',
 }

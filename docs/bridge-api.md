@@ -73,6 +73,13 @@ Ammesse sulle persone di `persons`.
   (`renewed` = sessione rinnovata e container riavviato; `no_auth` = prima serve `auth`).
 - `POST /persons/<name>/sync` `{"restart": false}` → note, promemoria, posta, calendari e contatti ripartono subito; con
   `restart: true` anche Drive e Foto (riavvio del container). `{"ok": true, "message": "..."}`
+- `POST /persons/<name>/drive-pausa` `{"key": "icloud" | "<id account>", "on": true | false}` (3.63.0, iclouddr ≥ 0.4.8) →
+  mette in pausa o riprende iCloud Drive (`icloud`) o il Drive di un account (Google Drive, OneDrive). Le chiavi ammesse sono
+  quelle di `pause.key` nelle righe di `status.groups[].services[]` (`pause: {"key", "paused", "since"}`, solo sulle righe dei
+  drive che si possono fermare). `{"ok": bool, "message": "..."}`; 400 se il drive non c'è o iclouddr è più vecchio.
+  In `/status` ogni persona ha anche `problem` (3.63.0): `null` se tutto va, altrimenti `{"level": "bad" | "warn", "text":
+  il problema più grave, "all": [tutti], "count": n}`, lo stesso pallino della colonna «Vista» della GUI (errori sempre,
+  avvisi finché non se ne prende visione). Il livello `pause` delle campanelle è grigio, meno grave di `wait`.
 
 ## Notifiche
 

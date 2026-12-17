@@ -274,7 +274,9 @@ def status_levels(v):
         out["session"] = lv(v["sess_lv"], v.get("sess_txt"))
     for g in v.get("acct_groups") or []:
         out["groups"].append({"title": g.get("title"), **lv(g.get("lv"), g.get("lv_txt")),
-                              "services": [{"name": r.get("name"), **lv(r.get("lv"), r.get("lv_txt"))} for r in g.get("rows") or []]})
+                              "services": [{"name": r.get("name"), **lv(r.get("lv"), r.get("lv_txt")),
+                                            **({"pause": {"key": r["pause_key"], "paused": bool(r.get("paused")), "since": r.get("paused") or None}} if r.get("pause_key") else {})}
+                                           for r in g.get("rows") or []]})   # 3.63.0: «pause» sulle righe dei drive
     for a in v.get("accounts") or []:
         out["accounts"].append({"id": a.get("id"), "label": a.get("label"), "type": a.get("type"), **lv(a.get("lv"), a.get("lv_txt"))})
     pa = v.get("parcel")
@@ -1131,6 +1133,14 @@ def status():
     with ThreadPoolExecutor(max_workers=6) as ex:
         out = list(ex.map(lambda nu: _in_ctx(person_status, *nu), ps.items()))
     ck = clock_check()
+    # 3.63.0: problema più grave di ogni persona (gli avvisi della campanella), per il pallino sul nome come nella GUI
+    try:
+        labels = {u.get("label", n) for n, u in ps.items()}
+        pr = A.person_problems([a for a in A.collect_alerts() if a.get("person") in labels], A.AV.load(A.ALERTS_ACK))
+    except Exception:   # noqa: BLE001 — gli avvisi non devono rompere lo stato
+        pr = {}
+    out = [{**o, "problem": ({"level": pr[o["label"]]["level"], "text": pr[o["label"]]["text"], "all": pr[o["label"]]["all"].split("\n"),
+                              "count": pr[o["label"]]["n"]} if o.get("label") in pr else None)} for o in out]
     return jsonify(time=time.time(), clock={k: ck.get(k) for k in ("offset_ms", "server", "checked", "ok")}, persons=out)
 
 
@@ -1202,6 +1212,19 @@ def p_code(name):
     r = act_code(name, u, body().get("code"))
     audit("code", r["ok"], name, request.dev)
     return jsonify(r)
+
+
+@api.post("/v1/persons/<name>/drive-pausa")
+def p_drive_pause(name):
+    """3.63.0: {"key": "icloud" | id dell'account, "on": true|false} mette in pausa o riprende un drive della persona."""
+    u = _person_or_403(name); b = body()
+    info = A.inspect(u.get("container", ""))
+    if not info:
+        return jsonify(ok=False, message=A._("Container {a0} non trovato", a0=u.get("container", "—"))), 404
+    ok, msg = A.drive_pause_apply(name, u, info, str(b.get("key") or ""), bool(b.get("on")))
+    _ST.pop(name, None)
+    audit("drive-pausa", ok, name, request.dev)
+    return jsonify(ok=ok, message=msg), (200 if ok else 400)
 
 
 @api.post("/v1/persons/<name>/sync")

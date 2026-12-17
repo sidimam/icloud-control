@@ -361,6 +361,15 @@ tutto, gli altri profili solo la propria persona. Prese visione in `state/alerts
 l'elenco intero passando sopra il nome). Gli errori restano finché il problema c'è, anche dopo la presa visione; gli
 avvisi arancioni spariscono con la presa visione.
 
+### Pausa dei drive (dalla 3.63, con iclouddr 0.4.8)
+
+Nella scheda della persona, accanto alla campanella di **iCloud Drive**, **Google Drive** e **OneDrive**, l'interruttore
+«In pausa» ferma i giri di quel drive: i file già scaricati restano, foto, posta, calendari, contatti, note e OneNote
+continuano. La riga diventa grigia con «In pausa dal …». Togliendo la pausa Google Drive e OneDrive ripartono entro un
+minuto, iCloud Drive al giro successivo (entro l'intervallo, di solito 30 minuti). La scelta sta in `/config/pausa.json`
+del container iclouddr; un profilo «Utente» mette in pausa solo i propri drive. Anche dall'app iPhone
+(`POST /api/bridge/v1/persons/<nome>/drive-pausa`).
+
 ### Livello di sicurezza (dalla 3.47)
 
 In Amministrazione, la sezione **Livello di sicurezza** dà un punteggio da 0 a 100 a tutto l'impianto: iCloud Control,
