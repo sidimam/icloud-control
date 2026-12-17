@@ -81,8 +81,19 @@ def name(cc):
     return NAMES.get(cc, cc)
 
 
+def flag(cc):
+    """Bandiera emoji dal codice ISO (🇲🇾 per MY); niente per i codici che non sono paesi."""
+    cc = (cc or "").upper()
+    return "".join(chr(0x1F1E6 + ord(c) - 65) for c in cc) if re.fullmatch(r"[A-Z]{2}", cc) and cc not in NOT_COUNTRIES else ""
+
+
 def label(ccs):
     return ", ".join(ccs)
+
+
+def flags(ccs):
+    """«🇨🇳 CN, 🇲🇾 MY» per i messaggi."""
+    return ", ".join(f"{flag(c)} {c}".strip() for c in ccs)
 
 
 # ---------------------------------------------------------------------------------------------------- viaggi
@@ -425,10 +436,12 @@ def sync(notify=None, log=print, today=None):
                 d["last"].update(ok=False, error=f"Nessuna regola custom del WAF esclude i paesi diversi da {HOME}")
             if rows and want != d.get("applied"):
                 if extra:
-                    notify(f"Cloudflare aperto anche a {label(extra)} fino al {until.day}/{until.month} "
+                    notes = [t["note"] for t in d["trips"] if trip_state(t, today) == "active" and t.get("note")]
+                    notify(f"🌍 {('Viaggio «' + '», «'.join(notes) + '»: ') if notes else 'Viaggio: '}regole WAF di Cloudflare attivate, "
+                           f"ammessi anche {flags(extra)} fino al {until.day}/{until.month} "
                            f"(regole: {', '.join(x['description'] for x in rows)})")
                 else:
-                    notify(f"Cloudflare richiuso: di nuovo solo {name(HOME)}")
+                    notify(f"🏠 Regole WAF di Cloudflare richiuse: di nuovo solo {flag(HOME)} {name(HOME)}")
                 d["applied"] = want
             d.pop("err_sent", None)
             if not (d.get("token_check") or {}).get("ok"):

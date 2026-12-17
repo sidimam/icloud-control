@@ -5,6 +5,21 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.2 — Viaggi: bandiere, parti comprimibili, avviso Telegram più chiaro; prova su Cloudflare vero riuscita**.
+  Simone: «aggiungi le bandiere vicino al nome del paese. rendi la sezione collassabile» e «manda telegram bot quando viene
+  attivata la regola WAF». Bandiere emoji accanto a ogni codice (paesi ammessi, regole, viaggi, suggerimenti del campo);
+  «Regole del WAF (n)» e «Nuovo viaggio» ora si aprono e chiudono; la sezione Viaggi non si apre più da sola quando ci sono
+  viaggi (solo per errori o avvisi) e ricorda com'era. L'avviso, che già partiva all'apertura e alla chiusura, ora dice
+  «🌍 Viaggio «nota»: regole WAF di Cloudflare attivate, ammessi anche 🇨🇳 CN, 🇲🇾 MY fino al 5/1 (regole: …)» e
+  «🏠 Regole WAF di Cloudflare richiuse: di nuovo solo 🇮🇹 Italia»; l'ID della zona si mostra abbreviato.
+  **Prove su Cloudflare vero (17/12, token di Simone con ID zona)**: 2 regole gestite («Home Services solo Italia», «Solo
+  Pocket ID da fuori»), nessuna «non gestita». (1) VA aperto e richiuso: espressioni lette via API prima/durante/dopo, dopo
+  IDENTICHE a prima. (2) 15:08 CN+MY aperti per un minuto con gli avvisi Telegram veri, regole lette da Cloudflare IT, CN, MY,
+  poi di nuovo solo IT. (3) HK+SG aperti senza avvisi e servizi provati con le sonde check-host.net: da Hong Kong e Singapore
+  icloud, id, mealie, paperless, sure, dawarich, sparkyfitness rispondono come dall'Italia (302 verso l'accesso, 200 Pocket
+  ID) dopo circa 2 minuti di propagazione (nei primi secondi risposte miste), dagli USA sempre 403; richiuso, dopo 100 s da HK
+  e SG di nuovo tutto 403. Il giorno di margine copre ampiamente la propagazione. File: `gui/viaggi.py`, `gui/app.py`,
+  `gui/templates/_admin_sections.html`, `gui/i18n_en.py`, `tests/test_viaggi.py`.
 - **3.60.1 — token di Cloudflare: motivo del rifiuto accanto al campo, «ID zona» facoltativo**. Simone: «ho inserito la
   chiave api di cloudflare ma è come se non la salvasse». La prova del token falliva (due POST alle 14:33, nessun file
   salvato) ma il motivo usciva solo nel messaggio in cima alla pagina, mentre la pagina si riapriva su #impostazioni. Ora

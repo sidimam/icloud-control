@@ -82,6 +82,10 @@ class Espressioni(Base):
         self.assertEqual(VG.home_terms('ip.src.country eq "IT"'), [])
         self.assertEqual(VG.home_terms('ip.src.country ne "FR"'), [])
 
+    def test_bandiere(self):
+        self.assertEqual(VG.flag("my"), "🇲🇾"); self.assertEqual(VG.flag("T1"), ""); self.assertEqual(VG.flag("ITA"), "")
+        self.assertEqual(VG.flags(["CN", "MY"]), "🇨🇳 CN, 🇲🇾 MY")
+
     def test_paesi(self):
         self.assertEqual(VG.parse_countries("my, cn;sg it"), ["CN", "MY", "SG"])
         for bad in ("T1", "MYS", "1A"):
@@ -132,7 +136,7 @@ class Allineamento(Base):
         self.assertEqual(rid, "r1"); self.assertEqual(body["action"], "block"); self.assertEqual(body["description"], "Home Services solo Italia")
         self.assertNotIn("id", body); self.assertNotIn("version", body); self.assertNotIn("last_updated", body)
         self.assertEqual(r["countries"], ["IT", "CN", "MY"])
-        self.assertEqual(len(self.msg), 1); self.assertIn("CN, MY fino al 5/1", self.msg[0])
+        self.assertEqual(len(self.msg), 1); self.assertIn("🇨🇳 CN, 🇲🇾 MY fino al 5/1", self.msg[0]); self.assertIn("«Malesia»", self.msg[0]); self.assertIn("attivate", self.msg[0])
         b = VG.load()["backup"]
         self.assertEqual(b["r1"]["expression"], ORIG1); self.assertEqual(b["r2"]["terms"], ['not ip.src.country in {"IT" "SM"}'])
         self.sync(D(2099, 12, 30))                          # durante: nessuna scrittura, nessun messaggio
@@ -140,7 +144,7 @@ class Allineamento(Base):
         r = self.sync(D(2100, 1, 6))                        # dopo: richiude, identico all'originale
         self.assertEqual(len(self.cf.patches), 4)
         self.assertEqual(self.cf.rules[0]["expression"], ORIG1); self.assertEqual(self.cf.rules[1]["expression"], ORIG2)
-        self.assertEqual(r["countries"], ["IT"]); self.assertIn("richiuso", self.msg[1])
+        self.assertEqual(r["countries"], ["IT"]); self.assertIn("richiuse", self.msg[1]); self.assertIn("🇮🇹", self.msg[1])
         self.assertEqual(self.cf.rules[2]["action_parameters"], {"ruleset": "current"})
         with mock.patch.object(VG, "kick"):
             self.assertTrue(VG.remove_trip(t["id"]))

@@ -1984,6 +1984,8 @@ def _vg_day(d):
     return f"{d.day}/{d.month}"
 def _vg_notify(text): notify(cfg(), text)
 app.jinja_env.globals["vg_day"] = _vg_day
+app.jinja_env.filters["flag"] = VG.flag
+app.jinja_env.globals["vg_zone"] = lambda z: (z[:6] + "…" + z[-4:]) if re.fullmatch(r"[0-9a-f]{32}", z or "") else (z or "")
 @app.post("/admin/notify")
 def admin_notify():
     _admin_only(); f = request.form; q = f.get("quiet", "").strip()
@@ -3697,7 +3699,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.60.1"
+APP_VERSION = "3.60.2"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
