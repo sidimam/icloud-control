@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.62.0 — problemi segnalati subito sul nome della persona**. Simone: «se c'è un problema segnalalo subito sul nome
+  account» (colonna «Vista» a sinistra). Ogni persona con un problema ha un pallino rosso (errore) o arancione (avviso)
+  sull'iniziale e, sul computer, il problema più grave sotto il nome (con «+n» se ce ne sono altri; l'elenco completo
+  passando sopra il nome). Sono gli stessi avvisi della campanella in alto: gli errori restano finché il problema c'è,
+  anche dopo la presa visione; gli avvisi arancioni spariscono con la presa visione. Nuovi avvisi: «Apple rifiuta
+  l'accesso di …» (iclouddr scrive `accesso-apple.json` quando Apple risponde 503) e «Apple non accetta più la sessione di …»
+  (sessione rifiutata dal modulo PIM, solo se non c'è già il 503): prima Sofia non risultava nella campanella per questo.
+  File: `gui/app.py` (`collect_alerts`, `side_state`), `gui/templates/_sidebar.html`, `gui/templates/base.html` (stile),
+  `gui/i18n_en.py`, `tests/test_nome_persona.py`.
 - **3.61.1 — token di Cloudflare di nuovo modificabile**. Simone: «Token Api non è piu modificabile una volta impostato…
   rendilo reimpostabile qualora cambio api token». Il campo «Sostituisci il token» c'era, ma «Impostazioni generali» si
   apre da sola solo senza token, e la riga «Token API Cloudflare» di Viaggi portava a `#impostazioni` lasciando la sezione

@@ -174,8 +174,15 @@ table.t td a{color:var(--acc)}
 .side-i.on .sav.all{background:rgba(255,255,255,.22);color:#fff}
 .sav{width:28px;height:28px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff}
 .sav.all{background:var(--fill);color:var(--acc)}
-.side-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:899px){.shell.with-side{display:block;padding:0}.shell.with-side>main{padding:0 max(16px,env(safe-area-inset-left)) 3rem}.side{position:static;max-height:none;padding:.8rem max(16px,env(safe-area-inset-left)) 0;display:flex;gap:.5rem;overflow-x:auto}.side-h{display:none}.side-list{display:flex;background:none;padding:0;margin:0;gap:.4rem}.side-i{background:var(--card);border-radius:999px;padding:4px 12px 4px 4px;white-space:nowrap}}
+.side-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;display:flex;flex-direction:column}
+.sav{position:relative}
+@media (min-width:900px){.side-list{grid-template-columns:minmax(0,1fr)}.side-i{min-width:0}}
+.sdot{position:absolute;top:-3px;right:-4px;width:15px;height:15px;border-radius:50%;border:2px solid var(--card);font-size:10px;font-weight:700;line-height:11px;display:flex;align-items:center;justify-content:center;color:#fff}
+.sdot.bad{background:var(--bad)}.sdot.warn{background:var(--warn)}
+.side-s{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-s.bad{color:var(--bad)}.side-s.warn{color:var(--warn)}
+.side-i.on .side-s{color:rgba(255,255,255,.9)}
+@media (max-width:899px){.shell.with-side{display:block;padding:0}.shell.with-side>main{padding:0 max(16px,env(safe-area-inset-left)) 3rem}.side{position:static;max-height:none;padding:.8rem max(16px,env(safe-area-inset-left)) 0;display:flex;gap:.5rem;overflow-x:auto}.side-h{display:none}.side-list{display:flex;background:none;padding:0;margin:0;gap:.4rem}.side-i{background:var(--card);border-radius:999px;padding:4px 12px 4px 4px;white-space:nowrap}.side-s{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header class="bar"><div class="bar-in">

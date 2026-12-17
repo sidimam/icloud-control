@@ -1596,4 +1596,10 @@ EN = {
     'Regole richiuse: Cloudflare ammette solo {a0}': 'Rules closed: Cloudflare allows only {a0}',
     'Viaggi riaperti: Cloudflare ammette {a0}': 'Trips reopened: Cloudflare allows {a0}',
     'Richiuso manualmente: solo {a0}': 'Closed manually: only {a0}',
+    # 3.62.0: avvisi dell'accesso Apple e problemi sul nome della persona
+    "Apple rifiuta l'accesso di {a0}": "Apple is refusing {a0}'s sign-in",
+    "Dal {a0} Apple risponde con l'errore {a1}: iclouddr riprova da solo, il prossimo tentativo verso il {a2}. Non è un problema di password.": "Since {a0} Apple has been answering with error {a1}: iclouddr retries on its own, next attempt around {a2}. It is not a password problem.",
+    '{a0} tentativi': '{a0} attempts',
+    'Apple non accetta più la sessione di {a0}': "Apple no longer accepts {a0}'s session",
+    "Premi «Rinnova accesso Apple» nella scheda della persona: servono la password dell'Apple ID e il codice a 6 cifre.": "Press “Renew Apple access” on the person's card: you need the Apple ID password and the 6-digit code.",
 }

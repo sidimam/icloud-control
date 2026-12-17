@@ -452,7 +452,7 @@ def _icloud_of(profile):
 @app.context_processor
 def page_ctx():
     from urllib.parse import urlencode
-    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state}
+    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state, "side_state": side_state}
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
@@ -1488,6 +1488,15 @@ def collect_alerts(fresh=False):
                         "note": _m("mancano {a0} giorni", a0=max(int(days), 0))})
         try: ps = json.load(open(os.path.join(local, "pim-status.json")))
         except (OSError, ValueError): ps = {}
+        # 3.62.0: anche l'accesso Apple rifiutato (503…) e la sessione non più accettata, così la persona è segnalata subito.
+        ko = apple_ko(local)
+        if ko:
+            out.append({**base, "id": f"{name}/apple-rifiuta", "level": "error", "title": _m("Apple rifiuta l'accesso di {a0}", a0=person),
+                        "text": _m("Dal {a0} Apple risponde con l'errore {a1}: iclouddr riprova da solo, il prossimo tentativo verso il {a2}. Non è un problema di password.", a0=ko["dal"], a1=ko["codice"] or "HTTP", a2=ko["prossimo"] or "—"),
+                        "note": _m("{a0} tentativi", a0=ko["tentativi"])})
+        elif session_expired(local, ps):
+            out.append({**base, "id": f"{name}/sessione-rifiutata", "level": "error", "title": _m("Apple non accetta più la sessione di {a0}", a0=person),
+                        "text": _m("Premi «Rinnova accesso Apple» nella scheda della persona: servono la password dell'Apple ID e il codice a 6 cifre.")})
         if ps and ps.get("ok") is False and ps.get("error"):
             out.append({**base, "id": f"{name}/pim", "level": "error", "title": _m("Note e promemoria di {a0} non aggiornati", a0=person), "text": _m("{a0}", a0=_clean_err(ps["error"]))})
         for key, lab, _e, sp in space_items(ps, acc_load(u)):   # 3.56.0: spazio quasi pieno (si fa qualcosa: liberare o cambiare piano)
@@ -1545,6 +1554,23 @@ def bell_state():
     if not me(): return None
     open_, _seen = AV.split(visible_alerts(), AV.load(ALERTS_ACK))
     return {"level": AV.level(open_), "n": len(open_)}
+def side_state():
+    """3.62.0: «se c'è un problema segnalalo subito sul nome account». Per ogni persona della colonna a sinistra il problema più
+    grave fra gli avvisi che il profilo vede: gli errori sempre (anche dopo la presa visione: il problema resta), gli avvisi
+    arancioni solo finché non se ne è presa visione. {persona: {"level": "bad"|"warn", "text": primo titolo, "all": tutti}}."""
+    if not me(): return {}
+    open_, seen = AV.split(visible_alerts(), AV.load(ALERTS_ACK))
+    out = {}
+    for a in [x for x in open_] + [x for x in seen if x.get("level") == "error"]:
+        p = a.get("person")
+        if not p: continue
+        lv = "bad" if a.get("level") == "error" else "warn"
+        d = out.setdefault(p, {"level": "warn", "items": []})
+        if lv == "bad": d["level"] = "bad"
+        d["items"].append((lv, tr(a["title"])))
+    for d in out.values():
+        d["items"].sort(key=lambda x: x[0] != "bad"); d["text"] = d["items"][0][1]; d["all"] = "\n".join(t for _l, t in d["items"]); d["n"] = len(d["items"])
+    return out
 def _alert_size(n):
     if not n: return ""   # Google non dà la dimensione dei suoi documenti nativi (Documenti, Fogli, Presentazioni)
     for u in ("byte", "KB", "MB", "GB"):
@@ -3704,7 +3730,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.61.1"
+APP_VERSION = "3.62.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
