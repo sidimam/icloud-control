@@ -5,6 +5,9 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.60.0 in produzione** dalle 13:39 (revisione `91871b8`, sicurezza 100, nessun errore nei log). Inserito il viaggio vero
+  dal 23/12 al 4/1 con MY, CN, SG e HK (Cloudflare si apre il 22/12 e si richiude dopo il 5/1). Manca ancora il token di
+  Cloudflare: lo incolla Simone in Impostazioni generali (il primo, finito in chat, non va usato).
 - **3.60.0 — token di Cloudflare nelle «Impostazioni generali»**. Simone (tramite Smart Home): «La sezione token API di
   Cloudflare ovviamente aggiungila in una sezione impostazioni generali via Cloud Control, nelle sezioni generali dove fare
   inserire l'API». Nuova sezione «Impostazioni generali» in Profilo e amministrazione (prima di Profili) con il campo «Token
