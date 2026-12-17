@@ -82,6 +82,13 @@ class SessioneScaduta(unittest.TestCase):
         self.assertFalse(A.session_expired(d, None))
 
 
+class TestoMaiVuoto(unittest.TestCase):
+    def test_foto_senza_info(self):
+        """3.59.2: il servizio Foto di Simone arrivava all'app con text vuoto."""
+        src = open(os.path.join(GUI, "app.py")).read()
+        self.assertIn('or (_("Attivo") if r["on"] else _("Non attivo"))', src)
+
+
 class Pulsante(unittest.TestCase):
     def test_html(self):
         A = _app()

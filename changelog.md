@@ -5,6 +5,10 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.59.2 — motivo della campanella mai vuoto** (in locale, non pubblicata). Segnalato dalla sessione dell'app iPhone
+  (build 16): il servizio Foto di Simone arrivava in `/v1/status` con `text` vuoto (nessuna info né ultimo giro), così
+  toccando la campanella si vedeva solo il titolo. Ora «Attivo» o «Non attivo» quando non c'è altro. File: `gui/app.py`,
+  `gui/i18n_en.py`, `tests/test_campanelle.py`.
 - **3.59.1 — un'email senza stato preciso non abbassa lo stato già noto**. Dopo la 3.59.0 in produzione Snapmaker (DPD
   0265…) è passata da «etichetta creata» (Parcel) a «rilevata»: l'email di Snapmaker, ora unita alla spedizione di Parcel,
   non dice a che punto è e ne sovrascriveva lo stato. In `import_scan` uno stato «detected/unknown» dell'email lascia quello

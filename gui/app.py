@@ -1111,7 +1111,7 @@ def drive_view(name, u):
     v["parcel"] = parcel_view(v["label"])
     for g in groups:
         for r in g["rows"]:
-            r["lv"] = lv_service(r); r["lv_txt"] = " · ".join(x for x in (r.get("info"), r.get("last")) if x)
+            r["lv"] = lv_service(r); r["lv_txt"] = " · ".join(x for x in (r.get("info"), r.get("last")) if x) or (_("Attivo") if r["on"] else _("Non attivo"))   # 3.59.2: mai vuoto
             if any(r is x for x in svc[:4]) and r["on"] and v["sess_lv"] == "bad": r["lv"], r["lv_txt"] = "bad", v["sess_txt"]
         g["lv"] = lv_worst([r["lv"] for r in g["rows"]])
         bad = [f'{r["name"]}: {r["lv_txt"]}' for r in g["rows"] if r["lv"] in ("bad", "warn")]
@@ -3657,7 +3657,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.59.1"
+APP_VERSION = "3.59.2"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

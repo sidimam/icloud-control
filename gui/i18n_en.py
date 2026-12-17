@@ -1527,7 +1527,7 @@ EN = {
         "Since {a0} Apple answers “service unavailable” ({a1}) when the container tries to sign in: it is not a password problem and Apple sends no codes. iclouddr retries on its own, spacing the attempts out to one every 6 hours ({a2} so far, the last on {a3}, the next around {a4}); the saved password stays as it is. When Apple answers again this line disappears.",
     # Campanelle di stato (3.58.0)
     "Tutto in ordine": "All good", "Avviso": "Warning", "Errore": "Error", "In corso": "In progress", "In attesa": "Waiting", "Spento": "Off",
-    "Sessione Apple": "Apple session", "rimosso": "removed", "sessione Apple non valida": "Apple session no longer valid",
+    "Sessione Apple": "Apple session", "rimosso": "removed", "Attivo": "Active", "Non attivo": "Not active", "sessione Apple non valida": "Apple session no longer valid",
     "Nessun servizio attivo": "No active service", "In attesa del primo giro": "Waiting for the first run",
     "Collegato di nuovo: in attesa del primo giro": "Linked again: waiting for the first run",
     "{a0} file troppo grandi da scaricare da Google Drive": "{a0} files too large to download from Google Drive",
