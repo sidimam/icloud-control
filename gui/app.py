@@ -684,10 +684,13 @@ def d_auth_running(c, fresh=False):   # [i]: altrimenti pgrep trova anche la she
     v = dexec(c, 'pgrep -f "[i]cloud --username" >/dev/null')[0] == 0; _AUTH[c] = (time.time(), v); return v
 NEW_SESS = "/config/session_new"   # 3.35.4: accesso forzato in una cartella a parte; la sessione buona resta in uso finché Apple non accetta il codice
 # 3.57.0: un solo accesso alla volta. Il 17/12/2026 due «Rinnova» ravvicinati hanno avviato due `icloud --username` sullo stesso
-# container. /tmp/2fa.lock nasce all'avvio; un secondo avvio entro 1 minuto, o mentre il comando gira, non parte.
+# container. La guardia è un comando a sé (3.57.1): nello stesso `sh -c` del lancio, pgrep trovava il testo del comando stesso
+# e diceva sempre «già in corso». /tmp/2fa.lock si crea con mkdir (atomico: di due avvii insieme ne passa uno), vale 1 minuto
+# e si toglie a fine comando; se `icloud --username` gira già, non parte niente.
 D_AUTH_LOCK = "/tmp/2fa.lock"
-D_AUTH_GUARD = (f'if pgrep -f "[i]cloud --username" >/dev/null || [ -n "$(find {D_AUTH_LOCK} -maxdepth 0 -mmin -1 2>/dev/null)" ]; '
-                f'then echo GIA_IN_CORSO; exit 0; fi; rm -rf {D_AUTH_LOCK}; mkdir {D_AUTH_LOCK}; ')
+D_AUTH_GUARD = (f'if pgrep -f "[i]cloud --username" >/dev/null; then echo GIA_IN_CORSO; exit 0; fi; '
+                f'if [ -d {D_AUTH_LOCK} ] && [ -z "$(find {D_AUTH_LOCK} -maxdepth 0 -mmin -1 2>/dev/null)" ]; then rm -rf {D_AUTH_LOCK}; fi; '
+                f'mkdir {D_AUTH_LOCK} 2>/dev/null || {{ echo GIA_IN_CORSO; exit 0; }}; echo PARTENZA')
 D_AUTH_KILL = f'pkill -f "[i]cloud --username" 2>/dev/null; rm -rf /tmp/2fa.fifo {D_AUTH_LOCK}; true'
 def d_start_auth(c, apple, force=False):
     """Avvia `icloud --username` nel container. False se ce n'è già uno in corso (3.57.0): non ne parte un secondo."""
@@ -695,10 +698,11 @@ def d_start_auth(c, apple, force=False):
     sd = NEW_SESS if force else "/config/session_data"
     prep = f"rm -rf {NEW_SESS}; " + (f"mkdir -p {NEW_SESS}; chown abc:users {NEW_SESS}; " if force else "")
     _AUTH.pop(c, None)
-    rc, out, _e = dexec(c, D_AUTH_GUARD + prep + "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud"
-             " --username=\"$1\" --session-directory=\"$2\" <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -f /tmp/2fa.fifo' sh \"$1\" \"$2\""
+    if "GIA_IN_CORSO" in (dexec(c, D_AUTH_GUARD)[1] or ""): return False
+    dexec(c, prep + "rm -f /tmp/2fa.fifo /tmp/2fa.log; mkfifo -m 666 /tmp/2fa.fifo; nohup sh -c 'exec 3<>/tmp/2fa.fifo; su-exec abc icloud"
+             " --username=\"$1\" --session-directory=\"$2\" <&3 >/tmp/2fa.log 2>&1; echo EXIT=$? >>/tmp/2fa.log; rm -rf /tmp/2fa.fifo /tmp/2fa.lock' sh \"$1\" \"$2\""
              " >/dev/null 2>&1 &", args=(apple, sd))
-    return "GIA_IN_CORSO" not in (out or "")
+    return True
 def d_finish(c):
     """Dopo un codice accettato: se l'accesso era forzato, la sessione nuova prende il posto di quella vecchia (copia in session_data.bak)."""
     dexec(c, D_FINISH)
@@ -3569,7 +3573,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.57.0"
+APP_VERSION = "3.57.1"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")

@@ -74,20 +74,31 @@ class UnoAllaVolta(unittest.TestCase):
             return 0, "GIA_IN_CORSO\n", ""
         with mock.patch.object(A, "dexec", side_effect=dexec):
             self.assertFalse(A.d_start_auth("iclouddr-prova", "sofia@example.com"))
-        self.assertIn("pgrep", cmds[0]); self.assertIn("/tmp/2fa.lock", cmds[0])
-        # il blocco viene prima di qualunque azione: niente rm del log o della sessione nuova se c'è già un accesso
-        self.assertLess(cmds[0].index("GIA_IN_CORSO"), cmds[0].index("rm -f /tmp/2fa.fifo"))
-        with mock.patch.object(A, "dexec", return_value=(0, "", "")):
+        # solo la guardia: niente rm del log o della sessione nuova, niente lancio
+        self.assertEqual(len(cmds), 1); self.assertIn("pgrep", cmds[0]); self.assertIn("/tmp/2fa.lock", cmds[0])
+        cmds.clear()
+
+        def dexec2(c, cmd, timeout=60, args=()):
+            cmds.append(cmd)
+            return 0, "PARTENZA\n", ""
+        with mock.patch.object(A, "dexec", side_effect=dexec2):
             self.assertTrue(A.d_start_auth("iclouddr-prova", "sofia@example.com"))
+        self.assertEqual(len(cmds), 2)
+        # 3.57.1: la guardia non contiene il testo del comando che cerca (pgrep troverebbe sé stessa)
+        self.assertNotIn("icloud --username", cmds[0])
+        self.assertIn("icloud", cmds[1]); self.assertIn("rm -rf /tmp/2fa.fifo /tmp/2fa.lock", cmds[1])
 
     def test_blocco_nella_shell(self):
-        """La guardia vera in sh: con /tmp/2fa.lock appena creato il secondo avvio dice GIA_IN_CORSO e non tocca niente."""
-        A = _app(); d = tempfile.mkdtemp()
-        guard = A.D_AUTH_GUARD.replace("/tmp/2fa.lock", os.path.join(d, "lock"))
-        r1 = subprocess.run(["sh", "-c", guard + "echo PARTITO"], capture_output=True, text=True)
-        r2 = subprocess.run(["sh", "-c", guard + "echo PARTITO"], capture_output=True, text=True)
-        self.assertIn("PARTITO", r1.stdout)
-        self.assertIn("GIA_IN_CORSO", r2.stdout); self.assertNotIn("PARTITO", r2.stdout)
+        """La guardia vera in sh: il primo avvio passa, il secondo entro 1 minuto no; con il blocco vecchio si riparte."""
+        A = _app(); d = tempfile.mkdtemp(); lock = os.path.join(d, "lock")
+        guard = A.D_AUTH_GUARD.replace("/tmp/2fa.lock", lock)
+        r1 = subprocess.run(["sh", "-c", guard], capture_output=True, text=True)
+        r2 = subprocess.run(["sh", "-c", guard], capture_output=True, text=True)
+        self.assertIn("PARTENZA", r1.stdout)
+        self.assertIn("GIA_IN_CORSO", r2.stdout); self.assertNotIn("PARTENZA", r2.stdout)
+        os.utime(lock, (0, 0))   # blocco di un accesso finito male, più vecchio di 1 minuto
+        r3 = subprocess.run(["sh", "-c", guard], capture_output=True, text=True)
+        self.assertIn("PARTENZA", r3.stdout)
 
 
 class AppIPhone(unittest.TestCase):
