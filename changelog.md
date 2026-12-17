@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **3.61.1 — token di Cloudflare di nuovo modificabile**. Simone: «Token Api non è piu modificabile una volta impostato…
+  rendilo reimpostabile qualora cambio api token». Il campo «Sostituisci il token» c'era, ma «Impostazioni generali» si
+  apre da sola solo senza token, e la riga «Token API Cloudflare» di Viaggi portava a `#impostazioni` lasciando la sezione
+  chiusa: non si vedeva niente. Ora la riga dice «impostato · Modifica» e porta al campo (`#cf-t`); un piccolo script in
+  `base.html` apre le sezioni ripiegate che contengono il bersaglio di un'ancora (anche al caricamento dopo un salvataggio
+  e cliccando di nuovo lo stesso collegamento) e mette il cursore nel campo. File: `gui/templates/_admin_sections.html`,
+  `gui/templates/base.html`, `gui/i18n_en.py`, `gui/app.py`, `tests/test_viaggi.py`.
 - **3.61.0 — «Richiudi subito»**. Simone: «metti un tasto per eliminare velocemente la regola impostata». Con un viaggio in
   corso compare il pulsante rosso «Richiudi subito» (con conferma): le regole del WAF tornano subito a solo IT, i viaggi
   restano; «Riapri i viaggi» le riapre. Stato `paused` in `state/viaggi.json`, allineamento immediato e avviso Telegram di

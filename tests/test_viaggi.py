@@ -287,6 +287,17 @@ class Api(Base):
         self.assertIn('id="impostazioni"', html); self.assertIn("Token API Cloudflare", html)
         self.assertIn('action="/admin/impostazioni"', html); self.assertNotIn('name="token" value', html)
 
+    def test_token_impostato_si_puo_sostituire(self):
+        # 3.61.1: «Token API non è più modificabile una volta impostato». Il campo resta e la riga di Viaggi porta al campo.
+        os.makedirs(VG.TOKEN_DIR, exist_ok=True)
+        with open(VG.TOKEN_FILE, "w") as f:
+            f.write(TOKEN)
+        A = _app()
+        with A.app.test_request_context("/account"):
+            html = A.render_template("_admin_sections.html", **{**self._ctx(A), "vg": VG.view()})
+        self.assertIn('id="cf-t"', html); self.assertIn("Sostituisci il token", html)
+        self.assertIn('href="#cf-t"', html); self.assertIn("Modifica", html); self.assertNotIn(TOKEN, html)
+
     def _ctx(self, A):
         with mock.patch.object(A, "me", return_value="admin"):
             try:

@@ -1562,7 +1562,7 @@ EN = {
         "ISO codes separated by commas, for example MY, CN. With a travel eSIM (Airalo, Holafly…) Cloudflare may see another country, often SG or HK: in that case add SG and HK too. With an Italian SIM in roaming you almost always appear to be in Italy.",
     'Nota': 'Note', 'es. Malesia, scalo in Cina': 'e.g. Malaysia, stopover in China', 'Aggiungi viaggio': 'Add trip',
     'Token di Cloudflare': 'Cloudflare token', 'Dalla variabile CLOUDFLARE_WAF_TOKEN': 'From the CLOUDFLARE_WAF_TOKEN variable',
-    'Sostituisci il token': 'Replace the token', 'impostato': 'set', 'Token API': 'API token',
+    'Sostituisci il token': 'Replace the token', 'impostato': 'set', 'Modifica': 'Edit', 'Token API': 'API token',
     "Crealo su dash.cloudflare.com › Il mio profilo › Token API › Crea token › Token personalizzato, con un solo permesso: Zona › WAF › Modifica, e in Risorse della zona solo la zona di casa. Prima di salvarlo iCloud Control prova a leggere le regole. Il token resta nel container (file 600): non compare mai in pagina, nei log o nell'app.":
         "Create it at dash.cloudflare.com › My Profile › API Tokens › Create Token › Custom token, with a single permission: Zone › WAF › Edit, and only the home zone under Zone Resources. Before saving it, iCloud Control tries to read the rules. The token stays in the container (file 600): it never appears on the page, in the logs or in the app.",
     'Rimuovere il token di Cloudflare? I viaggi restano, ma le regole non si aggiornano più.': 'Remove the Cloudflare token? Trips stay, but the rules are no longer updated.',
