@@ -61,7 +61,7 @@ class TestRisposte(unittest.TestCase):
         csp = r.headers["Content-Security-Policy"]
         n = re.search(r"'nonce-([A-Za-z0-9_-]+)'", csp).group(1)
         html = r.get_data(as_text=True)
-        self.assertIn(f'nonce="{n}"', html); self.assertIn('src="/static/ui.js"', html)
+        self.assertIn(f'nonce="{n}"', html); self.assertRegex(html, r'src="/static/ui\.js\?v=[0-9.]+"')   # 3.65.0: con la versione, per la cache
         for d in ("object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "report-uri /csp-report"):
             self.assertIn(d, csp)
         self.assertNotIn("unsafe-inline", csp.split("script-src", 1)[1].split(";", 1)[0])

@@ -29,7 +29,8 @@ def _blank(role="user"):   # 3.45.0 (M5): un profilo nuovo è «Utente»; l'admi
     return {"role": role, "pw": "", "totp": "", "totp_on": False, "recovery": [], "telegram": "", "created": time.time(), "last_login": 0}
 
 
-_CACHE = {"k": None, "d": {}, "broken": False}   # 3.35.1: file letto una volta e riletto solo se cambia (prima: centinaia di letture per pagina)
+_CACHE = {"k": None, "d": {}, "broken": False}
+GEN = [0]   # 3.65.0: cresce a ogni salvataggio; ui.py ricalcola lingua e tema della richiesta in corso   # 3.35.1: file letto una volta e riletto solo se cambia (prima: centinaia di letture per pagina)
 
 
 def _read():
@@ -67,6 +68,7 @@ def peek(name):
 
 
 def save(d):
+    GEN[0] += 1
     os.makedirs(os.path.dirname(FILE), exist_ok=True)
     tmp = FILE + ".tmp"
     json.dump(d, open(tmp, "w"), indent=1, ensure_ascii=False)

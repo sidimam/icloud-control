@@ -1,0 +1,193 @@
+/* Stile comune di iCloud Control (dalla 3.65.0 in un file a parte, tenuto in cache dal browser; prima stava in base.html).
+   Stile delle impostazioni di iOS/macOS: sfondo raggruppato, liste inserite arrotondate, colori di sistema Apple, font di sistema. */
+:root{--sys-red:#ff3b30;--sys-orange:#ff9500;--sys-yellow:#ffcc00;--sys-green:#34c759;--sys-mint:#00c7be;--sys-teal:#30b0c7;--sys-cyan:#32ade6;--sys-blue:#007aff;--sys-indigo:#5856d6;--sys-purple:#af52de;--sys-pink:#ff2d55;--sys-brown:#a2845e;--sys-gray:#8e8e93;--sys-graphite:#3a3a3c;--bg:#f2f2f7;--card:#fff;--fill:rgba(118,118,128,.12);--fg:#000;--mut:rgba(60,60,67,.6);--sep:rgba(60,60,67,.18);--acc:#007aff;--acc-t:rgba(0,122,255,.12);--ok:#34c759;--warn:#ff9500;--bad:#ff3b30;--bar:rgba(242,242,247,.82);color-scheme:light;--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c5:#e87ba4;--c6:#008300;--c7:#6250d6;--c8:#e34948}
+@media (prefers-color-scheme:dark){:root[data-theme="system"]{--sys-red:#ff453a;--sys-orange:#ff9f0a;--sys-yellow:#ffd60a;--sys-green:#30d158;--sys-mint:#63e6e2;--sys-teal:#40c8e0;--sys-cyan:#64d2ff;--sys-blue:#0a84ff;--sys-indigo:#5e5ce6;--sys-purple:#bf5af2;--sys-pink:#ff375f;--sys-brown:#ac8e68;--sys-gray:#8e8e93;--sys-graphite:#48484a;--bg:#000;--card:#1c1c1e;--fill:rgba(118,118,128,.24);--fg:#fff;--mut:rgba(235,235,245,.6);--sep:rgba(84,84,88,.6);--acc:#0a84ff;--acc-t:rgba(10,132,255,.2);--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--bar:rgba(18,18,20,.8);color-scheme:dark;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--c6:#008300;--c7:#9085e9;--c8:#e66767}}
+:root[data-theme="dark"]{--sys-red:#ff453a;--sys-orange:#ff9f0a;--sys-yellow:#ffd60a;--sys-green:#30d158;--sys-mint:#63e6e2;--sys-teal:#40c8e0;--sys-cyan:#64d2ff;--sys-blue:#0a84ff;--sys-indigo:#5e5ce6;--sys-purple:#bf5af2;--sys-pink:#ff375f;--sys-brown:#ac8e68;--sys-gray:#8e8e93;--sys-graphite:#48484a;--bg:#000;--card:#1c1c1e;--fill:rgba(118,118,128,.24);--fg:#fff;--mut:rgba(235,235,245,.6);--sep:rgba(84,84,88,.6);--acc:#0a84ff;--acc-t:rgba(10,132,255,.2);--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--bar:rgba(18,18,20,.8);color-scheme:dark;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--c6:#008300;--c7:#9085e9;--c8:#e66767}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased}
+a{color:var(--acc);text-decoration:none}
+.shr,a .shr{color:var(--acc)!important}
+.ic{flex:none;vertical-align:-3px}
+header.bar{position:sticky;top:0;z-index:5;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--sep)}
+.bar-in{max-width:1400px;margin:auto;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding:.6rem max(16px,env(safe-area-inset-left))}
+.brand{display:flex;align-items:center;gap:.55rem;font-weight:600;font-size:17px;color:var(--fg)}
+.brand img{width:28px;height:28px;border-radius:7px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+nav.tabs a,nav.tabs button{display:inline-flex;align-items:center;gap:.35rem;padding:.38rem .7rem;border-radius:9px;color:var(--fg);font-size:14px;background:none;border:0;cursor:pointer;font:inherit;font-size:14px}
+nav.tabs a:hover,nav.tabs button:hover{background:var(--fill)}
+nav.tabs a.on{background:var(--acc-t);color:var(--acc);font-weight:600}
+nav.tabs .who{color:var(--mut);font-size:13px;padding:0 .3rem}
+/* 3.50.0: campanella dello stato di salute (verde, gialla, rossa) */
+nav.tabs a.bell{position:relative}
+nav.tabs a.bell.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+nav.tabs a.bell.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 18%,transparent)}
+nav.tabs a.bell.error{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+nav.tabs a.bell.on{font-weight:600;box-shadow:inset 0 0 0 1.5px currentColor}
+nav.tabs a.bell .bn{font-size:12px;font-weight:600;min-width:1.2em;text-align:center}
+main{max-width:1180px;margin:auto;padding:1rem max(16px,env(safe-area-inset-left)) 3rem}
+h1.title{font-size:28px;font-weight:700;margin:.6rem 0 1rem;letter-spacing:-.01em}
+.mut{color:var(--mut);font-size:13px}
+.note{color:var(--mut);font-size:13px;margin:.4rem 16px 1rem}
+.flash{display:flex;gap:.6rem;align-items:flex-start;background:var(--card);border-radius:12px;padding:.75rem 1rem;margin-bottom:1rem;box-shadow:0 0 0 .5px var(--sep)}
+.flash .ic{color:var(--acc)}
+.flash.warn .ic{color:var(--warn)}
+/* sezioni ripiegabili */
+details.grp{margin:0 0 1.4rem}
+details.grp>summary{list-style:none;display:flex;align-items:center;gap:.5rem;cursor:pointer;padding:.2rem 16px .45rem;color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.02em;user-select:none}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary .chev{margin-left:auto;transition:transform .2s;color:var(--mut)}
+details.grp[open]>summary .chev{transform:rotate(90deg)}
+.li.col>summary .v{margin-left:auto}
+details>summary .chev{transition:transform .2s}
+details[open]>summary .chev{transform:rotate(90deg)}
+details.li>summary::-webkit-details-marker{display:none}
+details.grp>summary:focus-visible{outline:2px solid var(--acc);border-radius:8px}
+/* liste inserite */
+.list{background:var(--card);border-radius:12px;overflow:hidden}
+.li{display:flex;align-items:center;gap:.75rem;padding:11px 16px;min-height:44px;position:relative}
+.li+.li::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.li .k{flex:none;color:var(--fg)}
+.li .v{margin-left:auto;color:var(--mut);text-align:right;min-width:0;word-break:break-word}
+.li.col{flex-direction:column;align-items:stretch;gap:.45rem}
+.li.col .v{margin-left:0;text-align:left}
+.badge{width:29px;height:29px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}
+/* 3.42.0: colori di sistema di Apple con le varianti scure, gli stessi del Raccoglitore di famiglia (--sys-*) */.b-blue{background:var(--sys-blue)}.b-green{background:var(--sys-green)}.b-orange{background:var(--sys-orange)}.b-red{background:var(--sys-red)}.b-gray{background:var(--sys-gray)}.b-indigo{background:var(--sys-indigo)}.b-teal{background:var(--sys-teal)}.b-yellow{background:var(--sys-yellow)}.b-pink{background:var(--sys-pink)}.b-purple{background:var(--sys-purple)}.b-mint{background:var(--sys-mint)}.b-cyan{background:var(--sys-cyan)}.b-brown{background:var(--sys-brown)}.b-graphite{background:var(--sys-graphite)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:1rem}
+.uhead{display:flex;align-items:center;gap:.7rem;padding:14px 16px}
+.uhead h2{margin:0;font-size:17px;font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:.3rem;padding:.12rem .55rem;border-radius:99px;font-size:12px;font-weight:500;background:var(--fill);color:var(--mut)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.tag.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+form.inline{display:inline}
+button,.btn{font:inherit;font-size:15px;font-weight:500;display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:10px;padding:.5rem .95rem;cursor:pointer;background:var(--acc);color:#fff}
+button.tint,.btn.tint{background:var(--acc-t);color:var(--acc)}
+button.red{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+button.small{font-size:13px;padding:.32rem .65rem;border-radius:8px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label.f{display:block;font-size:13px;color:var(--mut);margin:.2rem 0 .3rem}
+input:not([type=checkbox]):not([type=radio]),select{width:100%;font:inherit;padding:.6rem .75rem;border:0;border-radius:10px;background:var(--fill);color:var(--fg)}
+input.sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:99px;background:var(--fill);position:relative;cursor:pointer;flex:none;transition:background .2s;margin:0}
+input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .2s}
+input.sw:checked{background:var(--ok)}
+input.sw:checked::after{transform:translateX(20px)}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.seg span{display:inline-block;padding:.3rem .8rem;border-radius:7px;font-size:13px}
+.seg input:checked+span{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--acc)}
+pre.log{background:var(--card);border-radius:12px;padding:.8rem 1rem;font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-all;overflow-x:auto}
+code{font:12.5px ui-monospace,"SF Mono",Menlo,monospace;background:var(--fill);padding:.05rem .35rem;border-radius:5px}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-weight:500;color:var(--mut);font-size:12px;padding:.55rem 16px;border-bottom:.5px solid var(--sep)}
+table.t td{padding:.6rem 16px;border-bottom:.5px solid var(--sep);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+.narrow{max-width:420px;margin:2.5rem auto}
+.split{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:1rem;align-items:start}
+@media (max-width:700px){.split{grid-template-columns:minmax(0,1fr)}}
+.wide-scroll{overflow-x:auto}
+/* Utenti in stile pannello iCloud (3.16) */
+.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:1rem}
+.ugrid.vert{grid-template-columns:minmax(0,1fr);max-width:980px}
+.ugrid.vert .svc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));column-gap:1.2rem}
+.avatar{width:46px;height:46px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5ac8fa,#007aff)}
+.sbar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--fill)}.sbar i{display:block;min-width:2px}
+details.acct>summary::-webkit-details-marker{display:none}
+.svc{padding:.4rem 0 .2rem}.svclink{color:inherit!important;text-decoration:none;flex:none}a.svclink:hover,a.svclink:focus-visible{color:var(--acc)!important;text-decoration:underline}a.svclink:hover .badge{filter:brightness(1.08)}.srow{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem 0;border-top:.5px solid var(--sep)}
+code.path{font-size:11.5px;word-break:break-all;background:none;padding:0;color:var(--mut)}
+/* selettore di vista (3.18) */
+.vsel{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px;vertical-align:middle}
+.vsel a{display:inline-flex;align-items:center;gap:.3rem;padding:.3rem .6rem;border-radius:7px;font-size:13px;color:var(--fg)}
+.vsel a.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+@media (max-width:700px){.vsel a span{display:none}}
+.toolbar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;margin-bottom:.8rem}
+.fgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.6rem}
+.ftile{background:var(--card);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:.35rem;color:var(--fg);min-width:0}
+.ftile .fth{aspect-ratio:4/3;border-radius:8px;background:var(--fill);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ftile .fth img{width:100%;height:100%;object-fit:cover}.ftile .fn{font-size:13px;word-break:break-word;line-height:1.3}
+/* «i» con popup (3.17) */
+.ibtn{width:22px;height:22px;min-width:22px;padding:0;border-radius:50%;border:1.5px solid var(--acc);background:none;color:var(--acc);font:italic 600 13px Georgia,serif;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;vertical-align:middle;flex:none}
+.ibtn:hover,.ibtn[aria-expanded=true]{background:var(--acc);color:#fff}
+.ibtn.bbtn{--c:var(--mut);width:26px;height:26px;min-width:26px;border:none;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);font:inherit}
+.ibtn.bbtn:hover,.ibtn.bbtn[aria-expanded=true]{color:var(--c);background:color-mix(in srgb,var(--c) 30%,transparent);box-shadow:inset 0 0 0 1.5px var(--c)}
+.bbtn.lv-ok{--c:var(--ok)}.bbtn.lv-warn{--c:var(--warn)}.bbtn.lv-bad{--c:var(--bad)}.bbtn.lv-run{--c:var(--acc)}
+.bbtn.lv-off{opacity:.5}.bbtn.lv-off,.bbtn.lv-wait,.bbtn.lv-pause{--c:var(--mut)}
+#ipop{position:absolute;z-index:6000;max-width:min(380px,calc(100vw - 32px));background:var(--card);color:var(--fg);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.25),0 0 0 .5px var(--sep);white-space:pre-line}
+#ipop[hidden]{display:none}
+/* filtri (3.12) */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:.6rem}
+.fgrid label{display:block}
+mark{background:color-mix(in srgb,var(--warn) 35%,transparent);color:inherit;border-radius:3px}
+/* Riepilogo: ora e meteo (3.18) */
+.hero{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:1rem;margin-bottom:1rem}@media (max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hc-time{font-size:52px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.05}.hc-date{font-size:16px;color:var(--mut);margin-top:.2rem}
+.hwx{display:flex;flex-direction:column;gap:.8rem}.wx-ic{font-size:46px;line-height:1;display:inline-flex}.wx-ic2{display:inline-flex}
+/* 3.65.0: icone del meteo a tratto, colorate come in Meteo di Apple */
+.wx-sun,.wx-cloudsun{color:var(--sys-orange)}.wx-moon{color:var(--sys-indigo)}.wx-rain,.wx-storm{color:var(--sys-blue)}.wx-snow{color:var(--sys-cyan)}.wx-cloud,.wx-fog,.wx-wind{color:var(--sys-gray)}.hc-temp{font-size:34px;font-weight:700;line-height:1}
+.wxdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:.4rem}.wxd{display:flex;flex-direction:column;align-items:center;gap:.15rem;background:var(--fill);border-radius:10px;padding:.45rem .3rem;font-size:13px}.wx-ic2{font-size:22px}
+/* Riepilogo (3.12) */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem;margin-bottom:1.2rem}
+.tile{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:.15rem;color:var(--fg)}
+a.tile:hover{box-shadow:0 0 0 1.5px var(--acc-t)}
+.tile .badge{margin-bottom:.35rem}.tile .tn{font-size:22px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.tile .tl{font-size:14px}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:1rem;margin-bottom:1.4rem}
+.card{background:var(--card);border-radius:12px;padding:14px 16px}.card h2{margin:0 0 .6rem;font-size:15px;font-weight:600}
+.viz{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.donut{width:150px;height:150px;flex:none}.donut .seg{transition:stroke-width .15s,opacity .15s}
+.viz.hov .seg{opacity:.35}.viz .seg.hot{opacity:1;stroke-width:22}
+.donut .dc{font-size:15px;font-weight:700;fill:var(--fg)}.donut .ds{font-size:10px;fill:var(--mut)}
+ul.lg{list-style:none;margin:0;padding:0;flex:1;min-width:170px;display:grid;gap:.15rem;font-size:13px}
+ul.lg li>*,ul.lg li{display:flex;align-items:center;gap:.45rem;color:var(--fg);border-radius:6px;padding:.12rem .3rem}
+ul.lg li.hot{background:var(--fill)}ul.lg .lbl{flex:1;min-width:0}ul.lg .val{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+table.t td a{color:var(--acc)}
+/* Riepilogo di una persona (3.24): scheda a sinistra, dettagli a destra */
+.pgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:1.2rem;align-items:start;margin-bottom:1.4rem}
+.pcol details.grp{margin-bottom:1rem}
+@media (max-width:1100px){.pgrid{grid-template-columns:1fr}}
+.logtail{margin:0;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:var(--mut);max-height:22rem;overflow:auto}
+/* pannello Pulizia e Cestino (3.25) */
+.fm-modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px}
+.fm-modal[hidden]{display:none}
+.fm-mbox{background:var(--card);border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.25);width:min(860px,100%);max-height:84vh;overflow:auto;padding:18px 20px}
+.cl-g{margin:.9rem 0}.cl-g>summary{cursor:pointer;list-style:none;display:flex;gap:.5rem;align-items:center;font-weight:600}
+.cl-r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.15rem .6rem;align-items:center;padding:.45rem 0;border-top:.5px solid var(--sep);font-size:13.5px}
+.cl-r .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-r .c{grid-column:2/4;color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar2{height:5px;border-radius:3px;background:var(--fill);overflow:hidden;margin-top:.4rem}
+.bar2 i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.err{color:var(--bad);margin-top:.3rem;white-space:pre-line}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.side-tools{background:var(--card);border-radius:12px;padding:4px;display:grid;gap:2px}
+@media (max-width:899px){.side-tools{display:flex;background:none;padding:0;gap:.4rem}}
+/* colonna a sinistra (3.24), stile barra laterale di iPadOS */
+.shell.with-side{max-width:1400px;margin:auto;display:grid;grid-template-columns:232px minmax(0,1fr);gap:0 1.25rem;padding:0 max(16px,env(safe-area-inset-left))}
+.shell.with-side>main{max-width:none;margin:0;padding-left:0;padding-right:0;min-width:0}
+.side{position:sticky;top:64px;align-self:start;padding:1.4rem 0 1rem;max-height:calc(100vh - 70px);overflow:auto}
+.side-h{color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.02em;padding:.2rem 12px .45rem}
+.side-list{background:var(--card);border-radius:12px;padding:4px;display:grid;gap:2px;margin-bottom:1.2rem}
+.side-i{display:flex;align-items:center;gap:.6rem;padding:7px 10px;border-radius:9px;color:var(--fg);text-decoration:none;min-height:36px}
+.side-i:hover{background:var(--fill)}
+.side-i.on{background:var(--acc);color:#fff}
+.side-i.on .sav.all{background:rgba(255,255,255,.22);color:#fff}
+.sav{width:28px;height:28px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff}
+.sav.all{background:var(--fill);color:var(--acc)}
+.side-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;display:flex;flex-direction:column}
+.sav{position:relative}
+@media (min-width:900px){.side-list{grid-template-columns:minmax(0,1fr)}.side-i{min-width:0}}
+.sdot{position:absolute;top:-3px;right:-4px;width:15px;height:15px;border-radius:50%;border:2px solid var(--card);font-size:10px;font-weight:700;line-height:11px;display:flex;align-items:center;justify-content:center;color:#fff}
+.sdot.bad{background:var(--bad)}.sdot.warn{background:var(--warn)}
+.side-s{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-s.bad{color:var(--bad)}.side-s.warn{color:var(--warn)}
+.side-i.on .side-s{color:rgba(255,255,255,.9)}
+@media (max-width:899px){.shell.with-side{display:block;padding:0}.shell.with-side>main{padding:0 max(16px,env(safe-area-inset-left)) 3rem}.side{position:static;max-height:none;padding:.8rem max(16px,env(safe-area-inset-left)) 0;display:flex;gap:.5rem;overflow-x:auto}.side-h{display:none}.side-list{display:flex;background:none;padding:0;margin:0;gap:.4rem}.side-i{background:var(--card);border-radius:999px;padding:4px 12px 4px 4px;white-space:nowrap}.side-s{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 3.65.0: icona «su iCloud / solo su Unraid» di ogni elemento (cloud_svg in app.py) */
+.ic.cloud{vertical-align:-.18em;flex:none;color:var(--mut)}.c-icloud{color:var(--acc)!important}.c-gone,.c-extra{color:var(--warn)!important}
+/* 3.65.0: righe degli elenchi (prima stile ripetuto su ogni riga) */
+.li.plain{color:inherit}.li.top{align-items:flex-start}.v.side{flex:none;font-size:13px}.k.grow{flex:1;min-width:0}.b5{font-weight:500}
+/* 3.65.0: su iPhone il menu in alto sta su una riga che scorre di lato (prima andava a capo e occupava mezzo schermo) */
+@media (max-width:700px){.bar-in{flex-wrap:nowrap;flex-direction:column;align-items:stretch;gap:.35rem;padding-bottom:.45rem}nav.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(-1 * max(16px,env(safe-area-inset-left)));padding:0 max(16px,env(safe-area-inset-left));scroll-padding:0 16px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a,nav.tabs button,nav.tabs form{flex:none;white-space:nowrap}.side{top:auto}}

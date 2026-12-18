@@ -219,19 +219,39 @@ class Engine:
         ign = (el.get("ignore") or []) if el else []
         unknown = (el.get("unknown") or []) if el else []
         icache = {}
-        local = {}
-        for path, size, _extra in self.ctx.index_rows("file" if scope == "drive" else "photo", person):
-            if any(_under(path, r) for r, _l in roots):
-                local[path] = size
-        items = {"solo_nas": [], "solo_cloud": [], "diversi": []}
-        subs = {}
+        # 3.65.0: radici controllate con un prefisso già pronto (prima _under e rstrip per ogni percorso e ogni radice,
+        # ~670.000 volte su tutta la famiglia) e radice/sottocartella calcolate una volta per file
+        pref = [(r.rstrip("/"), r.rstrip("/") + "/", lab) for r, lab in roots]
+        all_pref = tuple(x[1] for x in pref)
+        root_set = {x[0] for x in pref}
 
         def sub_of(p):
-            for r, lab in roots:
-                if _under(p, r):
+            for r, rp, lab in pref:
+                if p == r or p.startswith(rp):
                     rel = p[len(r):].lstrip("/")
                     return r, (lab if scope == "foto" else (rel.split("/")[0] if "/" in rel else "(cartella principale)")), rel
             return None, "?", p
+
+        local = {}
+        for path, size, _extra in self.ctx.index_rows("file" if scope == "drive" else "photo", person):
+            if path.startswith(all_pref) or path in root_set:
+                local[path] = size
+        items = {"solo_nas": [], "solo_cloud": [], "diversi": []}
+        subs = {}
+        pkg = {}   # cartella → True se lei o una cartella sopra (fino alla radice) è un FILE dell'elenco (pacchetto)
+
+        def in_package(d, r):
+            todo = []
+            while d and d.startswith(r + "/"):
+                if d in pkg:
+                    break
+                todo.append(d)
+                d = os.path.dirname(d)
+            hit = pkg.get(d, False)
+            for x in reversed(todo):
+                hit = hit or x in cloud_files
+                pkg[x] = hit
+            return hit
 
         both = 0
         for p, size in local.items():
@@ -245,14 +265,14 @@ class Engine:
                 continue
             # dentro un pacchetto (.pages, .numbers…): sul NAS è una cartella, su iCloud un file solo. Solo i FILE
             # dell'elenco (meta): l'elenco ha anche le cartelle, e una cartella non è un pacchetto.
-            if el and any(a in cloud_files for a in _ancestors(p, r)):
+            if el and r is not None and in_package(os.path.dirname(p), r):
                 both += 1; sc["entrambi"] += 1
                 continue
             if scope == "drive" and _ignored(rel, ign, icache):
                 continue   # cartella esclusa da iclouddr: non è nel confronto
             if p in keep:
                 continue   # ripristinato da Simone: si tiene
-            unk = any(_under(p, u) for u in unknown)
+            unk = bool(unknown) and any(_under(p, u) for u in unknown)
             ready = ok and not unk and rounds.get(p, 0) >= 2
             sc["solo_nas"] += 1
             if ready:
@@ -266,7 +286,7 @@ class Engine:
             items["solo_nas"].append(it)
         if el:
             for p in cloud_files:
-                if p not in local and any(_under(p, r) for r, _l in roots) and not _is_dir_like(p, cloud, meta):
+                if p not in local and (p.startswith(all_pref) or p in root_set) and not _is_dir_like(p, cloud, meta):
                     _r, sub, _rel = sub_of(p)
                     # l'indice non legge i file e le cartelle col punto (.localized, .git…): fuori dal confronto anche qui.
                     # L'elenco 1 (iclouddr ≤ 0.2.17) mette anche le cartelle, che nell'indice non ci sono.
@@ -290,8 +310,15 @@ class Engine:
         tot, subs, items = _new_counts(), {}, {"solo_nas": [], "solo_cloud": [], "diversi": []}
         complete, when, why = True, None, ""
         rows = {}
+        acc_pref = [(a["root"].rstrip("/"), a["root"].rstrip("/") + "/", a["account"]) for a in accs]
+
+        def acc_of(path):   # come _account_of, con i prefissi pronti (3.65.0)
+            for r, rp, n in acc_pref:
+                if path == r or path.startswith(rp):
+                    return n
+            return None
         for path, size, extra in self.ctx.index_rows("mail", person):
-            rows.setdefault(_account_of(path, accs), []).append((path, size, extra))
+            rows.setdefault(acc_of(path), []).append((path, size, extra))
         for a in accs:
             sv = a.get("server")
             ok = bool(sv and sv.get("completo"))
@@ -617,7 +644,7 @@ class Engine:
                 st = self.settings()
                 txt = "⛔ Allinea a iCloud fermato dalla soglia di sicurezza: troppe cancellazioni in una volta\n" + "\n".join(
                     f"• {g['persona']} · {g['label']}: {g['n']} elementi (limite {g['soglia']} su {g['totale']})" for g in over)
-                self.ctx.notify(txt + f"\nLa soglia di sicurezza ferma un Allinea che toglierebbe da Unraid più di {st['soglia_n']} elementi"
+                self.ctx.notify(txt + f"\nLa soglia di sicurezza ferma un Allinea che rimuoverebbe da Unraid più di {st['soglia_n']} elementi"
                                 f" o più del {st['soglia_pct']:g} % di un servizio. Niente è stato spostato: controlla il Confronto e,"
                                 " se è giusto, conferma con «Sposta comunque» (iCloud Control › Confronto › Registro).")
                 self._job("bloccato", who, None, None, sum(g["n"] for g in over), {"piano": pid, "gruppi": [(g["persona"], g["ambito"], g["n"]) for g in over]})
@@ -950,13 +977,6 @@ def _summary(rows):
         k = f"{r['person']} · {SCOPES.get(r['scope'], (r['scope'],))[0]}"
         s[k] = s.get(k, 0) + 1
     return "\n".join(f"• {k}: {v}" for k, v in sorted(s.items()))
-
-
-def _ancestors(p, root):
-    out, d = [], os.path.dirname(p)
-    while d and _under(d, root) and d != root.rstrip("/"):
-        out.append(d); d = os.path.dirname(d)
-    return out
 
 
 def _is_dir_like(p, cloud, meta):

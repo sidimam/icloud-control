@@ -405,7 +405,7 @@ def make_csr(common_name="Spedizioni"):
     """Chiave RSA 2048 e richiesta di certificato generate DENTRO il container (la chiave non esce mai). Non sovrascrive."""
     os.makedirs(KIT, mode=0o700, exist_ok=True)
     if os.path.exists(KEY):
-        raise RuntimeError("chiave già presente: per rifarla toglila prima a mano")
+        raise RuntimeError("chiave già presente: per rifarla rimuovila prima manualmente")
     old = os.umask(0o077)
     try:
         cn = re.sub(r"[^A-Za-z0-9 ._-]", "", common_name)[:60] or "Spedizioni"

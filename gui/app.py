@@ -28,7 +28,7 @@ app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "t
 # GUI_RESET_PASSWORD, se compilata, all'avvio reimposta la password dell'admin e gli spegne il 2FA: poi va svuotata.
 import accounts, ui, mailer as MAIL
 from ui import _
-app.jinja_env.globals.update(_=_, icon=ui.icon, info=ui.info, stato=ui.stato, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
+app.jinja_env.globals.update(_=_, icon=ui.icon, wx_icon=ui.wx_icon, info=ui.info, stato=ui.stato, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
 GUI_USER = accounts.ADMIN; GUI_RESET = os.environ.get("GUI_RESET_PASSWORD", "")
 accounts.bootstrap(GUI_RESET)
 def _secret():   # chiave di sessione persistente in /app/state: un riavvio non disconnette
@@ -105,6 +105,16 @@ def header_sicurezza(r):
         r.headers["Content-Security-Policy"] = (csp.rstrip("; ") + "; " if csp else "") + "frame-ancestors 'self'"
     return r
 _CSP_LOG = {"t": 0, "n": 0}
+@app.get("/icons.svg")
+def icons_svg():
+    """3.65.0: tutte le icone in un file solo (ui.sprite), tenuto dal browser fino alla versione successiva."""
+    return Response(ui.sprite(), mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+@app.after_request
+def cache_statici(r):
+    """3.65.0: CSS e script comuni con ?v=<versione> si tengono in cache; senza versione restano come prima (si ricontrollano)."""
+    if request.endpoint == "static" and request.args.get("v") and r.status_code == 200:
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return r
 @app.post("/csp-report")
 def csp_report():
     """Violazioni della CSP mandate dal browser: una riga nel log (al massimo 100 l'ora), senza l'indirizzo completo della pagina."""
@@ -166,7 +176,7 @@ def require_login():
     # 3.45.0 (A2 dell'audit del 5/12/2026): prima, se nessun profilo aveva una password (anche per un profiles.json rovinato,
     # letto come vuoto) tutte le pagine erano aperte a chiunque. Ora: file illeggibile → 503; nessuna password → entra solo la
     # procedura guidata di un'installazione nuova (che chiede il codice scritto nel log del container), il resto risponde 503.
-    if request.endpoint in ("static", "healthz"): return None
+    if request.endpoint in ("static", "healthz", "icons_svg"): return None
     if accounts.broken(): return Response(_("I profili di iCloud Control non si leggono (state/profiles.json): accesso chiuso finché il file non torna leggibile."), 503, mimetype="text/plain")
     if not accounts.any_password():
         if setup_wizard.active():
@@ -408,7 +418,7 @@ def account():
     targets = list(users) if admin else [x for x in [_icloud_of(name)] if x]
     person = request.args.get("person", "")
     if person: targets = [n for n in targets if users[n].get("label", n) == person] or targets
-    links = [user_view(n, users[n]) for n in targets]
+    links = user_views([(n, users[n]) for n in targets])
     return render_template("account.html", name=name, p=accounts.get(name) or {}, oidc=OIDC.conf(), totp_new=sec, qr=qr, icloud=_icloud_of(name), tg_pending=bool(session.get("tg_new")),
                            links=links, is_admin_page=admin, person=person, **(_admin_ctx() if admin else {}))
 # ---- recupero accesso (3.0): codice a 6 cifre alla chat Telegram privata del profilo, valido 10 minuti, 5 tentativi.
@@ -2177,20 +2187,34 @@ app.jinja_env.globals.update(is_shared=is_shared, list_shared=list_shared)
 # cartella sincronizzata ma non compare nell'elenco. Fuori dalle cartelle sincronizzate (Lavoro, iPhone, Archivio…) è solo sul NAS.
 # Note e promemoria vengono riesportati per intero a ogni giro (sempre su iCloud); posta, calendari e contatti dipendono dall'account
 # (iCloud o un altro servizio); un messaggio cancellato sul server resta nel Maildir con il flag T (mbsync: Sync Pull, Expunge None).
-_ICL = {"t": 0, "roots": [], "sets": {}}
-def _host_of(m, path):
-    best = max((d for d in m if path == d or path.startswith(d.rstrip("/") + "/")), key=len, default=None)
-    return (m[best] + path[len(best):]) if best else None
-def _load_elenco(f, m):
-    import gzip
-    with gzip.open(f, "rt", encoding="utf-8") as fh: d = json.load(fh)
-    files = {h for h in (_host_of(m, x) for x in d.get("files") or []) if h}
-    dirs, alt = set(), {}
-    for h in files:
-        alt[(os.path.dirname(h), _stem(h))] = os.path.basename(h)
-        p = os.path.dirname(h)
-        while p and p not in dirs and p != "/": dirs.add(p); p = os.path.dirname(p)
-    return files, dirs, d.get("when"), alt
+_ICL = {"t": 0, "roots": []}
+def host_mapper(m):
+    """Funzione percorso del container → percorso host per i mount m ({destinazione: sorgente}), dal mount più lungo.
+    3.65.0: prima `_host_of` rifaceva max() e rstrip su tutti i mount per ciascuno dei ~200.000 percorsi di un elenco."""
+    pre = sorted(((d.rstrip("/"), s.rstrip("/")) for d, s in m.items()), key=lambda x: -len(x[0]))
+    def to_host(path):
+        for d, s_ in pre:
+            if path == d or path.startswith(d + "/"): return s_ + path[len(d):]
+        return None
+    return to_host
+def _host_of(m, path): return host_mapper(m)(path)
+_ELENCHI = {}   # file → (mtime, elenco di allinea.load_elenco): 3.65.0, un solo caricatore per icona «su iCloud» e Confronto
+def elenco(f, m):
+    """elenco-icloud-*.json.gz letto una volta per versione del file (prima lo leggevano due codici diversi, due volte)."""
+    try: mt = os.path.getmtime(f)
+    except OSError: return None
+    hit = _ELENCHI.get(f)
+    if hit and hit[0] == mt: return hit[1]
+    v = AL.load_elenco(f, host_mapper(m)); _ELENCHI[f] = (mt, v); return v
+def _cloud_sets(el):
+    """(file, cartelle, quando, varianti) per l'icona di ogni elemento; calcolati la prima volta che servono."""
+    if "_sets" not in el:
+        files = el["files"]; dirs, alt = set(), {}
+        for h in files:
+            d = os.path.dirname(h); alt[(d, _stem(h))] = os.path.basename(h)
+            while d and d not in dirs and d != "/": dirs.add(d); d = os.path.dirname(d)
+        el["_sets"] = (files, dirs, el.get("when"), alt)
+    return el["_sets"]
 def _stem(h):
     """«IMG_3903__original__….HEIC» e «IMG_3903.HEIC» → «IMG_3903»: stessa foto con un altro schema di nomi."""
     return os.path.basename(h).split("__")[0].split(".")[0]
@@ -2205,13 +2229,9 @@ def icloud_roots():
         m = mounts(info); conf = host_to_local(m.get("/config", ""))
         for kind, pre in (("drive", "/icloud/drive"), ("foto", "/icloud/photos")):
             f = os.path.join(conf, f"elenco-icloud-{kind}.json.gz")
-            try: mt = os.path.getmtime(f)
-            except OSError: mt = None
-            k = (u["container"], kind); old = _ICL["sets"].get(k)
-            if mt and (not old or old[0] != mt):
-                try: _ICL["sets"][k] = (mt, _load_elenco(f, m))
-                except Exception as e: print(f"elenco iCloud {k}: {e}", flush=True)
-            data = _ICL["sets"].get(k, (None, None))[1] if mt else None
+            try: el = elenco(f, m)
+            except Exception as e: print(f"elenco iCloud {u['container']} {kind}: {e}", flush=True); el = None
+            data = _cloud_sets(el) if el else None
             for dst, src in m.items():
                 if dst == pre or dst.startswith(pre + "/"): roots.append((src.rstrip("/"), data))
     roots.sort(key=lambda r: -len(r[0])); _ICL.update(t=time.time(), roots=roots); return roots
@@ -2259,17 +2279,19 @@ _CLOUD_SVG = {"icloud": '<path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 9.3 4
               "gone": '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M7 14.5h4"/><circle cx="16.5" cy="14.5" r=".9" fill="currentColor"/><path d="M4 4l16 16"/>',
               "local": '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M7 14.5h4"/><circle cx="16.5" cy="14.5" r=".9" fill="currentColor"/>',
               "extra": '<path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 9.3 4.4 4.4 0 0 0 7 18z"/><path d="M12 10.5v5M9.5 13h5"/>'}
-_CLOUD_COLOR = {"icloud": "var(--acc)", "other": "var(--mut)", "unknown": "var(--mut)", "gone": "var(--warn)", "local": "var(--mut)", "extra": "var(--warn)"}
 def cloud_text(st, svc):
     return {"icloud": _("Su iCloud"), "other": _("Su {a0}, non su iCloud", a0=svc or _("un altro servizio")),
             "unknown": _("Su iCloud? Da verificare: iclouddr scrive l'elenco a fine giro"),
             "gone": _("Solo sul NAS: non è più su iCloud (cancellato là, la copia qui è rimasta)") if svc == "iCloud" or not svc else _("Solo sul NAS: cancellato dal server ({a0})", a0=svc),
             "local": _("Solo sul NAS: non è su iCloud"),
             "extra": _("Copia in più sul NAS: su iCloud c'è con un altro nome ({a0})", a0=svc)}[st]
+# 3.65.0: anche le icone «su iCloud / solo su Unraid» (una per riga in Note, Posta, Ricerca) stanno in /icons.svg (st-<stato>);
+# colore e allineamento in style.css (.cloud, .c-<stato>). Prima ogni riga aveva il disegno intero: 182 KB su 307 in Note.
+ui._P.update({f"st-{k}": f'<g stroke-width="1.9">{v}</g>' for k, v in _CLOUD_SVG.items()})
 def cloud_svg(st, title):
-    return Markup(f'<svg class="ic cloud c-{st}" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" '
-                  f'stroke-linecap="round" stroke-linejoin="round" style="color:{_CLOUD_COLOR[st]};vertical-align:-.18em;flex:none" role="img" aria-label="{html.escape(title)}">'
-                  f'<title>{html.escape(title)}</title>{_CLOUD_SVG[st]}</svg>')
+    t = html.escape(title)
+    return Markup(f'<svg class="ic cloud c-{st}" width="1.05em" height="1.05em" role="img" aria-label="{t}"><title>{t}</title>'
+                  f'<use href="/icons.svg?v={ui.ASSET_V}#st-{st}"/></svg>')
 def cloud_icon(r):
     try: st, svc = cloud_state(r)
     except Exception: return ""
@@ -3279,8 +3301,11 @@ def contacts():
     people = filt_py(people, request.args, name=lambda p: p["name"] + " " + p["org"], default="name",
                      keys={"name": lambda p: p["name"].lower(), "org": lambda p: (p["org"] or "~").lower(), "who": lambda p: len(p["who"])})
     unnamed = [p for p in people if p["noname"]]; people = [p for p in people if not p["noname"]]   # senza nome né organizzazione: a parte
-    return render_template("contacts.html", people=people, unnamed=unnamed, persons=persons, person=person, q=q, total=len(rows),
-                           A=A)
+    # 3.65.0: la pagina mandava tutte le schede insieme (3,8 MB, ~0,5 s a ogni apertura); ora le prime CONTACTS_PAGE e «Mostra tutti»
+    n_people = len(people); all_ = request.args.get("tutti") == "1" or n_people <= CONTACTS_PAGE
+    return render_template("contacts.html", people=people if all_ else people[:CONTACTS_PAGE], n_people=n_people, more=0 if all_ else n_people - CONTACTS_PAGE,
+                           unnamed=unnamed, persons=persons, person=person, q=q, total=len(rows), A=A)
+CONTACTS_PAGE = 200
 
 @app.post("/admin/reindex")
 def admin_reindex():
@@ -3335,9 +3360,13 @@ def _home_users():
     mine = c["users"].items() if (not accounts.any_password() or accounts.is_admin(me())) else [(n, u) for n, u in c["users"].items() if n == _own_icloud()]
     key = tuple(n for n, _u in mine)
     if _HOME["k"] == key and time.time() - _HOME["t"] < 30: return _HOME["v"]
-    jobs = [copy_current_request_context(lambda nu=nu: user_view(*nu)) for nu in mine]
-    with ThreadPoolExecutor(max_workers=8) as ex: views = list(ex.map(lambda f: f(), jobs))
+    views = user_views(list(mine))
     _HOME.update(t=time.time(), k=key, v=views); return views
+def user_views(items):
+    """user_view di più persone in parallelo (3.65.0: anche «Profilo», che le chiedeva una dopo l'altra: 4 docker logs in fila)."""
+    if len(items) < 2: return [user_view(*nu) for nu in items]
+    jobs = [copy_current_request_context(lambda nu=nu: user_view(*nu)) for nu in items]
+    with ThreadPoolExecutor(max_workers=8) as ex: return list(ex.map(lambda f: f(), jobs))
 # meteo (3.18): Open-Meteo (gratuito, senza chiave), posizione di casa arrotondata; in cache 15 minuti
 # posizione (3.33.0): dalla procedura guidata (settings.json → site), altrimenti WEATHER_LAT/LON/PLACE; senza posizione niente meteo
 def site_conf():
@@ -3800,7 +3829,8 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.64.0"
+APP_VERSION = "3.65.0"
+ui.ASSET_V = APP_VERSION; app.jinja_env.globals["asset_v"] = APP_VERSION   # 3.65.0: indirizzi di CSS, script e icone cambiano a ogni versione
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -3833,7 +3863,6 @@ def al_save_settings(v):
     d["allinea"] = v; os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
     tmp = SETTINGS_FILE + ".tmp"; json.dump(d, open(tmp, "w"), indent=1, ensure_ascii=False); os.replace(tmp, SETTINGS_FILE)
     fm.CESTINO_GIORNI = AL.clamp_days(v.get("retention_days"))   # una retention sola anche per il cestino del file manager
-_ALEL = {}
 class AllineaCtx:
     """I dati che allinea.Engine chiede: persone, elenchi di iclouddr, indice, account, cartelle e notifiche."""
     def _users(self):
@@ -3861,13 +3890,8 @@ class AllineaCtx:
         nu, info, m = self._cont(person)
         if not info: return None
         f = os.path.join(host_to_local(m.get("/config", "")), f"elenco-icloud-{kind}.json.gz")
-        try: mt = os.path.getmtime(f)
-        except OSError: return None
-        k = (person, kind); hit = _ALEL.get(k)
-        if not hit or hit[0] != mt:
-            try: _ALEL[k] = (mt, AL.load_elenco(f, lambda x: _host_of(m, x)))
-            except Exception as e: print(f"allinea: elenco {k}: {e}", flush=True); return None
-        return _ALEL[k][1]
+        try: return elenco(f, m)
+        except Exception as e: print(f"allinea: elenco {(person, kind)}: {e}", flush=True); return None
     def drive(self, person):
         nu, info, m = self._cont(person)
         dh = m.get("/icloud/drive")

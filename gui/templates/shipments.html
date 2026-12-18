@@ -12,7 +12,7 @@
 </form>
 <div class="split ship">
 <div><div class="list">
-{% for r in rows %}<a class="li sh-i{{ ' on' if cur and cur.id == r.id }}" href="{{ qs(s=r.id) }}" style="color:inherit;align-items:flex-start">
+{% for r in rows %}<a class="li plain top sh-i{{ ' on' if cur and cur.id == r.id }}" href="{{ qs(s=r.id) }}">
 <span class="sh-ic" style="color:{{ r.color }}">{{ icon('truck', 30) }}</span>
 <span class="k" style="flex:1;min-width:0"><b class="sh-n">{{ r.name }}</b><br><span class="mut sh-t">{{ r.last_text }}</span>
 {% if r.eta_text %}<br><span class="mut">{{ _('Consegna prevista') }}: {{ r.eta_text }}</span>{% endif %}

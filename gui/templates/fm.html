@@ -98,7 +98,7 @@ main{max-width:1680px}
 <button data-act="cut" title="{{ _('Taglia') }} (⌘X)">✂︎ {{ _('Taglia') }}</button>
 <button data-act="paste" title="{{ _('Incolla') }} (⌘V)">📋 {{ _('Incolla') }}</button>
 <button data-act="rename" title="{{ _('Rinomina') }} (F2)">✎ {{ _('Rinomina') }}</button>
-<button data-act="delete" title="{{ _('Elimina') }} (⌫ / F8)">🗑 {{ _('Elimina') }}</button>
+<button data-act="delete" title="{{ _('Elimina') }} (⌫ / F8)">{{ icon('trash', 15) }} {{ _('Elimina') }}</button>
 <span class="sp"></span>
 <button data-act="undo" title="{{ _('Annulla') }} (⌘Z)">↶ {{ _('Annulla') }}</button>
 <button data-act="redo" title="{{ _('Ripeti') }} (⇧⌘Z)">↷ {{ _('Ripeti') }}</button>
@@ -115,7 +115,7 @@ main{max-width:1680px}
 <button data-act="preview" id="fm-prevb" title="{{ _('Anteprima') }} ({{ _('spazio') }})">👁 {{ _('Anteprima') }}</button>
 <button data-act="hidden" id="fm-hid" title="{{ _('Mostra i file nascosti') }}">.*</button>
 <button data-act="refresh" title="{{ _('Aggiorna') }}">⟳</button>
-<button data-act="cleanup" title="{{ _('Doppioni e file solo sul NAS') }}">🧹 {{ _('Pulizia') }}</button>
+<button data-act="cleanup" title="{{ _('Doppioni e file solo sul NAS') }}">{{ icon('sparkles', 15) }} {{ _('Pulizia') }}</button>
 </div>
 <div class="fm-warn" id="fm-warn" hidden><span class="tag warn">{{ icon('cloud', 13) }} {{ _('Copia di iCloud Drive') }}</span>{{ info(_("Questa è la copia di iCloud Drive scaricata sul NAS: le modifiche fatte qui non arrivano su iCloud né sugli altri dispositivi, e al giro successivo iclouddr può rimettere i file com'erano su iCloud.")) }}</div>
 <div class="fm-body" id="fm-body"><div class="fm-panes" id="fm-panes"></div><aside class="fm-prev" id="fm-prev" hidden aria-label="{{ _('Anteprima') }}"></aside></div>

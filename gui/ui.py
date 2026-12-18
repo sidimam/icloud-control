@@ -4,8 +4,8 @@ Lingua e tema: nel profilo di chi è entrato (campi "lang", "theme"), altrimenti
 I testi sono scritti in italiano nel codice e nei template (`_("…")`); EN traduce in inglese, con gli stessi segnaposto {a0}, {a1}…
 Le icone sono disegni SVG propri nello stile dei simboli Apple (tratto arrotondato, colore del testo).
 """
-from flask import request, session
-from markupsafe import Markup
+from flask import g, request, session
+from markupsafe import Markup, escape
 import accounts
 from i18n_en import EN
 
@@ -18,20 +18,33 @@ def _profile():
     return accounts.peek(n) if n else None
 
 
+def _lang_theme():
+    """(lingua, tema) di chi chiede la pagina, calcolati una volta per richiesta. 3.65.0: prima ogni testo `_()` rileggeva
+    il profilo (un os.stat di profiles.json): ~15.000 volte e 0,4 s per la pagina Contatti. Si ricalcola se il profilo
+    viene salvato durante la stessa richiesta (accounts.GEN)."""
+    hit = g.get("_ui_lt")
+    if hit and hit[0] == accounts.GEN[0] and hit[1] == session.get("user"):
+        return hit[2]
+    p = _profile() or {}
+    l = p.get("lang") or request.cookies.get("icloudcontrol_lang") or request.cookies.get("lang") or "it"
+    t = p.get("theme") or request.cookies.get("icloudcontrol_theme") or request.cookies.get("theme") or "system"
+    v = (l if l in LANGS else "it", t if t in THEMES else "system")
+    g._ui_lt = (accounts.GEN[0], session.get("user"), v)
+    return v
+
+
 def current_lang():
     try:
-        l = (_profile() or {}).get("lang") or request.cookies.get("icloudcontrol_lang") or request.cookies.get("lang") or "it"
-    except RuntimeError:
-        l = "it"
-    return l if l in LANGS else "it"
+        return _lang_theme()[0]
+    except RuntimeError:   # fuori da una richiesta (lavori in background)
+        return "it"
 
 
 def current_theme():
     try:
-        t = (_profile() or {}).get("theme") or request.cookies.get("icloudcontrol_theme") or request.cookies.get("theme") or "system"
+        return _lang_theme()[1]
     except RuntimeError:
-        t = "system"
-    return t if t in THEMES else "system"
+        return "system"
 
 
 def _(s, **kw):
@@ -40,6 +53,20 @@ def _(s, **kw):
 
 
 _P = {
+    # 3.65.0: meteo, pulizia e chiudi (prima emoji nelle pagine)
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    "moon": '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    "cloudsun": '<path d="M9 5.5V4M4.2 7.2l-1-1M3 11.5H1.6M13.8 7.2l1-1"/><path d="M5.6 13a4 4 0 0 1 7.6-3.2"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6.6A3.2 3.2 0 0 0 9 20z"/>',
+    "rain": '<path d="M7 15h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 6.3 4.4 4.4 0 0 0 7 15z"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/>',
+    "snow": '<path d="M7 15h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 6.3 4.4 4.4 0 0 0 7 15z"/><path d="M8 18.5v.01M12 18.5v.01M16 18.5v.01M10 21v.01M14 21v.01"/>',
+    "storm": '<path d="M7 15h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 6.3 4.4 4.4 0 0 0 7 15z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
+    "fog": '<path d="M7 13h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.3 4.3 4.4 4.4 0 0 0 7 13z"/><path d="M4 17h16M6 20.5h12"/>',
+    "wind": '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>',
+    "drop": '<path d="M12 3.5s-5.5 6-5.5 10a5.5 5.5 0 0 0 11 0c0-4-5.5-10-5.5-10z"/>',
+    "sunrise": '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 4v5M9.5 6.5 12 4l2.5 2.5M4.9 11.9l1.4 1.4M19.1 11.9l-1.4 1.4"/>',
+    "clip": '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+    "xmark": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    "sparkles": '<path d="M10 3.5l1.6 4.4L16 9.5l-4.4 1.6L10 15.5l-1.6-4.4L4 9.5l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/>',
     "users": '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.6 14.2c2.3.1 4.1 1.7 4.9 4.8"/>',
     "plus": '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     "person": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.6 18.2c1.2-2.2 3.1-3.3 5.4-3.3s4.2 1.1 5.4 3.3"/>',
@@ -110,6 +137,31 @@ def stato(level, text="", label=None):
     return Markup(f'<button type="button" class="ibtn bbtn lv-{level}" aria-label="{escape(lab)}" title="{escape(lab)}" aria-expanded="false" data-info="{escape(body)}">{icon("bell", 15)}</button>')
 
 
+# 3.65.0: le icone stanno in un solo file, /icons.svg (un <symbol> per icona, come icons.svg del Raccoglitore), che il
+# browser scarica una volta; nella pagina resta un <use>. Prima ogni icona era un disegno intero ripetuto: 1,4 MB su 3,8
+# della pagina Contatti. ASSET_V cambia a ogni versione, così il browser non tiene un file vecchio.
+ASSET_V = "0"
+
+
+def sprite():
+    """Il file delle icone: tratto arrotondato, colore del testo (currentColor), come i simboli di Apple."""
+    sym = "".join(f'<symbol id="{n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+                  f'stroke-linecap="round" stroke-linejoin="round">{d}</symbol>' for n, d in _P.items())
+    return f'<svg xmlns="http://www.w3.org/2000/svg">{sym}</svg>'
+
+
+# emoji del meteo (dati di WeatherKit e Open-Meteo, che restano emoji anche nelle API) → icona a tratto nella pagina
+WX_ICONS = {"☀️": "sun", "🥵": "sun", "🌙": "moon", "🌤️": "cloudsun", "⛅": "cloudsun", "🌥️": "cloudsun", "☁️": "cloud",
+            "🌫️": "fog", "🍃": "wind", "💨": "wind", "🌬️": "wind", "🌦️": "rain", "🌧️": "rain", "⛈️": "storm", "🌩️": "storm",
+            "🌨️": "snow", "❄️": "snow", "🥶": "snow", "🌪️": "wind", "🌀": "wind", "🌡️": "sun"}
+
+
+def wx_icon(emoji, size=40):
+    n = WX_ICONS.get(emoji or "")
+    return icon(n, size, f"ic wxi wx-{n}") if n else Markup(escape(emoji or ""))
+
+
 def icon(name, size=18, cls="ic"):
-    return Markup(f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-                  f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{_P.get(name, "")}</svg>')
+    if name not in _P:
+        return Markup(f'<svg class="{cls}" width="{size}" height="{size}" aria-hidden="true"></svg>')
+    return Markup(f'<svg class="{cls}" width="{size}" height="{size}" aria-hidden="true"><use href="/icons.svg?v={ASSET_V}#{name}"/></svg>')

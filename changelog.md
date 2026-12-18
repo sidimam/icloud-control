@@ -5,6 +5,64 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.65.0 — pagine più leggere e veloci, codice più snello.** Simone: «ottimizza le query all'interno di icloud control e
+  iclouddr snellendo il codice e ottimizzando anche l'aspetto grafico di icloud control». Piano approvato («Approva tutto»)
+  dopo le misure in produzione (sola lettura, client di prova in un processo separato).
+
+  Query e cache:
+  - lingua e tema calcolati una volta per richiesta (`ui._lang_theme`, in `flask.g` con la generazione di `accounts.GEN`):
+    prima `accounts._read` (os.stat) girava 14.930 volte per i contatti, 0,4 s;
+  - un solo caricatore degli elenchi di iCloud (`elenco()`, cache per mtime) per icone del cloud e Confronto: prima due
+    copie separate (`_load_elenco` e `_ALEL`). `host_mapper` con prefissi pre-calcolati, insiemi del cloud calcolati una
+    volta per elenco (`_cloud_sets`);
+  - Confronto (`allinea._files_scope`): tuple di prefissi e `in_package` con memoria al posto di `_ancestors`. Risultati
+    identici al vecchio sui dati veri (solo l'ordine degli insiemi cambia);
+  - pagina Account e Riepilogo: le viste delle persone in parallelo (`user_views`);
+  - Contatti: le prime 200 schede, poi «Mostra tutti (N)» (`?tutti=1`).
+
+  Grafica e codice:
+  - CSS e JS comuni in `static/style.css`, `static/base.js` e `static/cleanup.js`, con `?v=versione` e cache immutabile:
+    prima 19 KB di CSS e 18 KB di JS in ogni pagina;
+  - icone SVG in un solo `/icons.svg` (simboli) richiamato con `<use>`, comprese le icone di stato del cloud:
+    gli svg dei contatti passano da 1.366 a 23 KB;
+  - emoji usate come icone sostituite da icone a tratto: meteo (sole, nuvole, pioggia…), 🧹 🗑 ✕ della Pulizia, 📎 degli
+    allegati, cartelle e foto;
+  - stili in linea ripetuti sostituiti da classi (`li plain top`, `v side`, `k grow`, `b5`): in Posta da 131 a 11;
+  - su iPhone le linguette stanno su una riga che scorre, con la linguetta attiva in vista;
+  - testi: «Rimuovilo da Mail», «rimuoverebbe», «rimuovila prima manualmente».
+
+  API del bridge (`/api/bridge/v1/*`) invariata; nessuna chiamata Docker nuova (socket proxy e punteggio di sicurezza
+  invariati).
+
+  File: `gui/ui.py`, `gui/app.py`, `gui/accounts.py`, `gui/allinea.py`, `gui/shipments.py`, `gui/i18n_en.py`,
+  `gui/static/{style.css,base.js,cleanup.js}`, `gui/templates/{base,_cleanup,_sidebar,allinea,contacts,files,fm,home,item,mail,notes,photos,reminders,search,shipments}.html`,
+  `tests/test_csp.py`, `tests/test_ottimizzazione_365.py` (11 prove nuove).
+
+  Prove:
+  - suite completa nell'immagine `latest`: 253 prove, solo le 8 già note di parser e sync;
+  - vecchio (3.64.0) e nuovo a confronto dentro il container in produzione, in sola lettura;
+  - anteprima con dati finti su :18788 (Riepilogo col meteo, Contatti con 620 schede, Note, Posta, Cerca, Pulizia, tema scuro,
+    iPhone), nessun errore nella console, poi rimossa.
+
+  Misure (vecchio → nuovo, prima apertura / aperture successive):
+
+  | Pagina | Peso | Tempo |
+  |---|---|---|
+  | Contatti | 3.815 → 136 KB | 487 → 188 ms / 423 → 117 ms |
+  | Riepilogo | 201 → 138 KB | 2.881 → 2.775 ms / 20 → 15 ms |
+  | Confronto (API) | – | 2.143 → 1.713 ms |
+  | Foto | 172 → 105 KB | 1.305 → 652 ms / 19 → 10 ms |
+  | Posta | 367 → 224 KB | 119 → 78 ms / 43 → 26 ms |
+  | Note | 350 → 181 KB | 68 → 45 ms / 48 → 26 ms |
+  | Cerca | 433 → 237 KB | 281 → 259 ms / 87 → 68 ms |
+  | Account | 282 → 218 KB | 503 → 344 ms / 195 → 107 ms |
+  | Avvisi | 55 → 17 KB | – |
+  | Calendario | 72 → 34 KB | – |
+  | Spedizioni | 66 → 27 KB | – |
+  | Files | 93 → 57 KB | – |
+  | Confronto (pagina) | 84 → 44 KB | – |
+
+  Il CSS (19 KB) e il JS comune si scaricano una volta sola.
 - **3.64.0 — Confronto più chiaro e toccabile** (8 problemi annotati da Simone in `~/Claude/icloud-control/da-fare.md`,
   «Ok, procedi con la build»; la parte grafica dell'app è nella build 21). Server:
   - errori 400 delle cartelle condivise (`Passwords/<persona>`, Apple non lascia elencare le sottocartelle a chi non è il
