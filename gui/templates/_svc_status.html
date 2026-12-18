@@ -4,10 +4,10 @@
 {% set BADGE = {'ok': 'b-green', 'info': 'b-orange', 'maint': 'b-blue', 'issue': 'b-orange', 'outage': 'b-red', 'unknown': 'b-gray'} %}
 <div class="list" id="svc-list" data-worst="{{ worst }}">
 {% for k in order %}{% set p = st.providers[k] %}{% set us = users[k] %}
-<details class="li col" style="display:block{% if not us %};opacity:.75{% endif %}" {% if us and p.state not in ('ok', 'unknown') %}open{% endif %}><summary style="list-style:none;display:flex;align-items:center;gap:.7rem;cursor:pointer">
+<details class="li col" style="display:block{% if not us %};opacity:.75{% endif %}" {% if us and p.state not in ('ok', 'unknown') %}open{% endif %}><summary class="prow">
 <span class="badge {{ BADGE[p.state] }}">{{ icon('cloud', 17) }}</span>
-<span class="k"><b>{{ names[k] }}</b><br><span class="mut">{% if us %}{{ _('usato da {a0}', a0=us|map('first')|unique|join(', ')) }}{% else %}{{ _('nessun account configurato') }}{% endif %}</span></span>
-<span class="v row" style="justify-content:flex-end"><span class="tag {{ L[p.state][1] }}">{{ L[p.state][0] }}</span>{{ icon('chevron', 15, 'ic chev') }}</span></summary>
+<span class="k ptxt"><b>{{ names[k] }}</b><br><span class="mut">{% if us %}{{ _('usato da {a0}', a0=us|map('first')|unique|join(', ')) }}{% else %}{{ _('nessun account configurato') }}{% endif %}</span></span>
+<span class="ptags"><span class="tag {{ L[p.state][1] }}">{{ L[p.state][0] }}</span></span>{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div style="padding:.5rem 0 .2rem">
 {% if p.error %}<p class="note bad">{{ _('Pagina di stato non raggiungibile: {a0}', a0=p.error) }}</p>{% endif %}
 {% for s in p.services %}<div class="row" style="justify-content:space-between;padding:.2rem 0;gap:.6rem"><span>{{ s.name }}</span><span class="tag {{ L[s.state][1] }}">{{ L[s.state][0] }}</span></div>

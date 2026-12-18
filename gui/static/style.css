@@ -47,7 +47,7 @@ details.grp>summary:focus-visible{outline:2px solid var(--acc);border-radius:8px
 .list{background:var(--card);border-radius:12px;overflow:hidden}
 .li{display:flex;align-items:center;gap:.75rem;padding:11px 16px;min-height:44px;position:relative}
 .li+.li::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
-.li .k{flex:none;color:var(--fg)}
+.li .k{flex:0 1 auto;color:var(--fg)}
 .li .v{margin-left:auto;color:var(--mut);text-align:right;min-width:0;word-break:break-word}
 .li.col{flex-direction:column;align-items:stretch;gap:.45rem}
 .li.col .v{margin-left:0;text-align:left}
@@ -56,7 +56,7 @@ details.grp>summary:focus-visible{outline:2px solid var(--acc);border-radius:8px
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:1rem}
 .uhead{display:flex;align-items:center;gap:.7rem;padding:14px 16px}
 .uhead h2{margin:0;font-size:17px;font-weight:600}
-.tag{display:inline-flex;align-items:center;gap:.3rem;padding:.12rem .55rem;border-radius:99px;font-size:12px;font-weight:500;background:var(--fill);color:var(--mut)}
+.tag{display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;padding:.12rem .55rem;border-radius:99px;font-size:12px;font-weight:500;background:var(--fill);color:var(--mut)}
 .tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .tag.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .tag.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
@@ -77,7 +77,7 @@ input.sw:checked::after{transform:translateX(20px)}
 .seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
 .seg label{position:relative}
 .seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.seg span{display:inline-block;padding:.3rem .8rem;border-radius:7px;font-size:13px}
+.seg span{display:inline-block;padding:.3rem .8rem;border-radius:7px;font-size:13px;white-space:nowrap}
 .seg input:checked+span{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--acc)}
 pre.log{background:var(--card);border-radius:12px;padding:.8rem 1rem;font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-all;overflow-x:auto}
@@ -207,3 +207,28 @@ html.sw-drag.sw-fwd body{box-shadow:10px 0 28px rgba(0,0,0,.18)}html.sw-anim bod
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 .fm-mbox.sw-sheet{transition:none}
 html.sw-anim .fm-mbox{transition:transform .22s ease-out}
+/* 3.65.2: riga del profilo come una cella di Impostazioni di iOS. Su iPhone i badge vanno sotto il nome e vanno a capo per
+   parole intere (prima la colonna dei badge restava larga 18 px e il testo andava a capo lettera per lettera) */
+.prow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.35rem .7rem;list-style:none;cursor:pointer}
+.prow::-webkit-details-marker{display:none}
+.prow .ptxt{min-width:0}
+.ptags{display:flex;flex-wrap:wrap;gap:.3rem;justify-content:flex-end}
+@media (max-width:700px){
+.prow{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic txt ch" "ic tags ch"}
+.prow>.badge{grid-area:ic;align-self:start}.prow>.ptxt{grid-area:txt}.prow>.ptags{grid-area:tags;justify-content:flex-start}.prow>.chev{grid-area:ch}
+/* la barra delle schede scorre di lato: le sfumature ai bordi dicono che c'è altro, e a riposo una scheda parte dal bordo */
+nav.tabs{scroll-snap-type:x proximity}nav.tabs>a,nav.tabs>button,nav.tabs>form,nav.tabs>span{scroll-snap-align:start}
+nav.tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+nav.tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent)}
+nav.tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+}
+/* 3.65.2: fuso orario del Calendario; sull'iPhone la data va su tutta la riga e il menu non si taglia */
+.tzsel{width:auto;max-width:230px;padding:.3rem .5rem;font-size:.85em}
+@media (max-width:700px){.today{flex:1 1 100%}.today .row{flex-wrap:wrap}.tzsel{max-width:100%;flex:1 1 100%}}
+/* 3.65.2: barra del calendario sull'iPhone: frecce e titolo sulla prima riga, viste sotto, tutte visibili */
+@media (max-width:700px){.fc .fc-header-toolbar{flex-wrap:wrap;gap:.5rem}.fc .fc-toolbar-title{font-size:1.1rem}
+.fc .fc-header-toolbar .fc-toolbar-chunk:last-child{flex:1 1 100%;display:flex}.fc .fc-header-toolbar .fc-toolbar-chunk:last-child .fc-button-group{flex:1}
+.fc .fc-header-toolbar .fc-toolbar-chunk:last-child .fc-button{flex:1;padding:.35em .2em;font-size:.85em;white-space:nowrap}}
+/* 3.65.2: gli interruttori e i pulsanti piccoli di una riga non si schiacciano né escono dalla scheda; etichette lunghe che possono andare a capo */
+.li .v:has(>input.sw){flex:none}.li>button.small,.li>form>button.small{flex:none;white-space:nowrap}
+.tag.wrap{white-space:normal;text-align:left}

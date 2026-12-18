@@ -5,6 +5,45 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.65.2 — impaginazione di iPhone e iPad.** Simone ha aperto la 3.65.1 su Safari dell'iPhone: «Tutta questa parte è
+  fatta molto male su iPhone, si vede male, impaginato male» (Profilo e amministrazione › Profili). Richiesta girata dalla
+  sessione principale, con il controllo di tutte le pagine a 375 px (iPhone) e 768 px (iPad mini), in chiaro e in scuro.
+
+  **Righe dei profili** (`_admin_sections.html`, classi `.prow`, `.ptxt`, `.ptags`): come una cella di Impostazioni di iOS.
+  - Icona, nome e sottotitolo in alto; etichette sotto, che vanno a capo a parole intere; freccia a destra.
+  - Sul Mac e sull'iPad le etichette restano sulla stessa riga del nome.
+  - La causa delle lettere spezzate era `.li .k{flex:none}`: il nome non si restringeva mai e schiacciava la colonna di destra.
+    Ora `.li .k{flex:0 1 auto}`; `.tag` ha `white-space:nowrap`.
+  - Stessa struttura per le righe di Stato dei servizi (`_svc_status.html`): la freccia non va più a capo da sola.
+
+  **Barra delle schede** (`base.js`, `style.css`): niente più scheda attiva centrata con la prima tagliata a sinistra.
+  - La barra parte dalla prima scheda. Scorre solo se quella attiva non si vede tutta, e allora parte dalla prima scheda
+    intera da cui la si vede.
+  - Sfumatura sul bordo da cui ci sono altre schede (`fade-l`, `fade-r`); aggancio morbido alle schede (`scroll-snap`).
+
+  **Altri difetti trovati controllando tutte le pagine:**
+  - Aspetto: «Sistema / Chiaro / Scuro» si spezzavano lettera per lettera (`.seg span` senza a capo).
+  - Notifiche e Mappa del calendario: gli interruttori uscivano dal bordo della scheda (`.li .v:has(>input.sw){flex:none}`).
+  - Viaggi: l'etichetta «da inserire in Impostazioni generali» era tagliata. Ora va a capo dentro la scheda (`.tag.wrap`).
+  - Indice di ricerca: «Reindicizza ora» non va più su due righe.
+  - Scheda della persona: «Rimuovi in locale i file cancellati su iCloud» tiene (i) e interruttore sulla stessa riga del testo.
+  - Calendario: il fuso orario va su tutta la riga e non è più troncato. Sull'iPhone la barra di FullCalendar mette frecce e
+    mese sulla prima riga, e sotto le cinque viste (Anno, Mese, Settimana, Giorno, Elenco) tutte visibili; prima «Settimana»
+    era tagliata e le altre fuori schermo.
+  - Foto: «Nessuna foto con questi filtri» occupa tutta la riga invece di una colonna stretta.
+
+  File: `gui/app.py` (versione), `gui/static/style.css`, `gui/static/base.js`, `gui/templates/_admin_sections.html`,
+  `_svc_status.html`, `_person_manage.html`, `calendar.html`, `photos.html`, `tests/test_iphone_3652.py` (nuovo).
+
+  Prove:
+  - anteprima a dati sintetici (`icc-anteprima` sul NAS), screenshot a 375 e 768 px, in chiaro e in scuro, di Home, Home di una
+    persona, Profilo e amministrazione con tutte le sezioni aperte, Confronto, Avvisi, Spedizioni, Calendario, Posta, Note,
+    Contatti, Files, Foto, scheda di un elemento, Cerca, Promemoria;
+  - audit automatico delle stesse 15 pagine nelle 4 combinazioni: nessuna pagina più larga dello schermo, nessun elemento
+    tagliato o fuori dalla scheda; restano solo i titoli «Avvisi» e «Files», falsi positivi della misura (negli screenshot
+    stanno su una riga);
+  - screenshot prima e dopo della pagina Profili sull'iPhone mandati a Simone;
+  - prove automatiche: `tests/test_iphone_3652.py` più la suite intera.
 - **Pubblicata la 3.65.1.** Codice nel commit `cfa1406`, tag v3.65.1; immagine `:latest` di GitHub Actions. Controllo 2FA a 0,
   container aggiornato alle 09:32, revisione `cfa1406`. Verifiche:
   - `/healthz` 200; `/static/manifest.json` 200 (`application/json`);

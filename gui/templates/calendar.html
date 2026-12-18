@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endblock %}{% block body %}
 <h1 class="title">{{ _('Calendario') }}</h1>
 <div class="row" style="justify-content:space-between;align-items:flex-start;gap:.8rem"><form method="get" action="/calendar"><input type="hidden" name="person" value="{{ person or '' }}"></form>
-<div class="today" style="text-align:right;margin-left:auto"><div id="today" style="font-size:17px;font-weight:600"></div>
+<div class="today" style="text-align:right;margin-left:auto;min-width:0"><div id="today" style="font-size:17px;font-weight:600"></div>
 <div class="row" style="justify-content:flex-end;gap:.4rem;margin-top:.2rem"><span class="mut" id="nowclock"></span><label class="mut" for="tzsel">{{ _('Fuso orario') }}</label>
-<select id="tzsel" style="width:auto;max-width:230px;padding:.3rem .5rem;font-size:13px"></select></div></div></div>
+<select id="tzsel" class="tzsel"></select></div></div></div>
 {% set sb_placeholder = _('Cerca negli appuntamenti (titolo, luogo, note), in tutte le date…') %}{% include "_searchbar.html" %}
 {% if q %}<details class="grp" data-k="cal-found" open><summary>{{ icon('search', 15) }}{{ _('{a0} appuntamenti trovati', a0=found|length) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" style="max-height:340px;overflow:auto">{% for r in found %}<div class="li" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0">{% if r.id %}<a href="/item/{{ r.id }}">{{ r.title or '—' }}</a>{% else %}{{ r.title }}{% endif %}<br><span class="mut">{{ r.x.calendar }}{% if r.person %} · {{ r.person }}{% endif %}{% if r.x.location %} · {{ r.x.location }}{% endif %}{% if r.x.rrule %} · {{ _('si ripete') }}{% endif %}</span></span>

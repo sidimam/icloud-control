@@ -30,9 +30,17 @@ document.querySelectorAll("details.grp[data-k]").forEach(function(d){
 })();
 // I selettori di tema e lingua salvano appena cambiano.
 document.querySelectorAll("form.autosave").forEach(function(f){f.addEventListener("change",function(){f.submit();});});
-// 3.65.0: su iPhone il menu scorre di lato: la scheda aperta resta in vista
-(function(){ var a = document.querySelector("nav.tabs a.on");
-  if (a && window.matchMedia("(max-width:700px)").matches) { var n = a.parentElement; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; } })();
+// 3.65.0: su iPhone il menu scorre di lato: la scheda aperta resta in vista. 3.65.2: la scheda aperta parte dal bordo sinistro
+// (prima finiva al centro e a sinistra restava una scheda tagliata a metà); sfumature sui bordi dove c'è altro da scorrere.
+(function(){ var n = document.querySelector("nav.tabs"); if (!n || !window.matchMedia("(max-width:700px)").matches) return;
+  var a = n.querySelector("a.on"), pad = parseFloat(getComputedStyle(n).paddingLeft) || 16;
+  if (a && a.offsetLeft + a.offsetWidth > n.clientWidth - pad) {   // la prima scheda da cui partire che lascia in vista quella aperta
+    var its = n.children, x = a.offsetLeft;
+    for (var i = 0; i < its.length; i++) { if (its[i].offsetLeft + n.clientWidth - 2 * pad >= a.offsetLeft + a.offsetWidth) { x = its[i].offsetLeft; break; } }
+    n.scrollLeft = x - pad; }
+  function fade(){ var max = n.scrollWidth - n.clientWidth;
+    n.classList.toggle("fade-l", n.scrollLeft > 4); n.classList.toggle("fade-r", n.scrollLeft < max - 4); }
+  fade(); n.addEventListener("scroll", fade, { passive: true }); window.addEventListener("resize", fade); })();
 
 // 3.65.1 · gesti di iPhone e iPad (Simone: «segui le gesture di Apple in modo tale che se faccio swipe […] mi torna indietro
 // esattamente nella pagina che volevo, nel percorso briciole di pane»). Come in iOS: dal bordo sinistro verso destra = indietro di
