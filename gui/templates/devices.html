@@ -30,16 +30,17 @@
 </div></details>
 
 {% if own %}<details class="grp" data-k="dev-check" open><summary>{{ icon('check', 15) }}{{ _('Controllo di completezza') }}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">
-<div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Confronto fra l\'ultimo elenco mandato dal tuo iPhone (scheda «Controllo» dell\'app) e la copia sul NAS. Vale solo per i tuoi dati. Il ripristino si fa dall\'app.') }}</span></div>
+<div class="li"><span class="k mut" style="white-space:normal;flex:1;min-width:0">{{ _('Confronto fra l\'ultimo elenco mandato dal tuo iPhone (scheda «Confronto» dell\'app) e la copia sul NAS. Vale solo per i tuoi dati. Il ripristino si fa dall\'app.') }}</span></div>
 {% for k, label in kinds %}{% set c = cmp.get(k) %}<div class="li" style="align-items:flex-start"><span class="k" style="flex:1;min-width:0"><b>{{ label }}</b>
 {% if c %}<br><span class="mut">{{ _('Telefono') }} {{ c.device_count }} · NAS {{ c.nas_count }} · {{ _('elenco del') }} {{ fmt(c.taken) }} ({{ c.device }}){% if not c.complete %} · {{ _('accesso parziale') }}{% endif %}</span>
 <br>{% if c.counts.missing_on_nas %}<span class="tag warn">{{ c.counts.missing_on_nas }} {{ _('mancano sul NAS') }}</span>{% else %}<span class="tag ok">{{ _('tutto sul NAS') }}</span>{% endif %}
 {% if c.counts.missing_on_device %} <span class="tag">{{ c.counts.missing_on_device }} {{ _('solo sul NAS') }}</span>{% endif %}
 {% if c.counts.live_without_video %} <span class="tag warn">{{ c.counts.live_without_video }} {{ _('Live Photo senza video') }}</span>{% endif %}
 {% if c.missing_on_nas %}<details style="margin-top:.4rem"><summary class="mut">{{ _('Mancano sul NAS') }}</summary>{% for x in c.missing_on_nas[:200] %}<div class="mut">{{ x.title }}{% if x.date %} · {{ fmt(x.date) }}{% endif %}{% if x.detail %} · {{ x.detail }}{% endif %}</div>{% endfor %}</details>{% endif %}
+{% if c.live_without_video %}<details style="margin-top:.4rem"><summary class="mut">{{ _('Live Photo senza video') }}</summary>{% for x in c.live_without_video[:200] %}<div class="mut">{{ x.title }}{% if x.date %} · {{ fmt(x.date) }}{% endif %}{% if x.detail %} · {{ x.detail }}{% endif %}</div>{% endfor %}</details>{% endif %}
 {% if c.missing_on_device %}<details style="margin-top:.4rem"><summary class="mut">{{ _('Solo sul NAS (non più sul telefono)') }}</summary>{% for x in c.missing_on_device[:200] %}<div class="mut">{{ x.title }}{% if x.date %} · {{ fmt(x.date) }}{% endif %}{% if x.detail %} · {{ x.detail }}{% endif %}</div>{% endfor %}</details>{% endif %}
 <br><span class="mut" style="font-size:.9em">{{ c.note }}</span>
-{% else %}<br><span class="mut">{{ _('Nessun elenco ancora: nell\'app, scheda «Controllo».') }}</span>{% endif %}</span></div>{% endfor %}
+{% else %}<br><span class="mut">{{ _('Nessun elenco ancora: nell\'app, scheda «Confronto».') }}</span>{% endif %}</span></div>{% endfor %}
 </div></details>{% endif %}
 
 <details class="grp" data-k="dev-clock"><summary>{{ icon('clock', 15) }}{{ _('Orologio') }} {% if clock.offset_ms is not none %}<span class="tag {{ 'ok' if clock.ok else 'bad' }}">{{ clock.offset_ms }} ms</span>{% else %}<span class="tag warn">{{ _('non verificato') }}</span>{% endif %}{{ icon('chevron', 15, 'ic chev') }}</summary><div class="list">

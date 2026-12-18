@@ -931,7 +931,10 @@ il NAS non può fare da solo. Contratto dell'API: [`docs/bridge-api.md`](docs/br
   profili: la casa è della famiglia.
 - **Controllo di completezza**: l'app manda l'elenco (non i file) di Foto, Contatti, Calendari o Promemoria della persona del
   profilo e iCloud Control lo confronta con la copia del NAS (indice di ricerca): cosa manca sul NAS, cosa c'è solo sul NAS, Live
-  Photo senza video. Foto: nome originale e data di scatto (±36 ore o stesso mese), librerie condivise comprese; contatti: nome,
+  Photo senza video (con l'elenco, dalla 3.66.1). Foto: nome originale (accenti uniformati in NFC) e mese di scatto, cioè la
+  cartella AAAA/MM in cui iclouddr mette la foto oppure la data del file ±36 ore (dalla 3.66.1: la data del file è spesso quella
+  del download); il video di una Live Photo è il file con lo stesso nome accanto alla foto, e conta «senza video» solo se il
+  telefono il video ce l'ha. Librerie condivise comprese; contatti: nome,
   email o ultime 9 cifre del telefono; eventi: UID o titolo e ora (da 2 anni fa a 1 anno avanti); promemoria: lista e titolo.
   Vale sempre e solo per i propri dati, anche per un amministratore.
 - **Ripristino selettivo**: contatti (vCard originale del NAS), eventi e promemoria che sono sul NAS ma non più sul telefono;

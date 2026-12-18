@@ -5,6 +5,21 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.66.1: Controllo di completezza delle foto con i numeri giusti.** Simone: «sull'applicazione dice che è tutto quanto
+  allineato, mentre poi se vado dentro il sito mi dice che ci sono le live foto che mancano». Il sito dava, sulle 88372 foto di
+  Simone, 1812 «mancano sul NAS», 11 «solo sul NAS» e 6585 «Live Photo senza video»; i numeri veri sono 2, 1 e 0. Causa:
+  `devices.compare` abbinava le foto del telefono a quelle del NAS con la data del file (mtime), che spesso è quella del
+  download; 8 nomi con accenti arrivavano dal telefono in NFD; il `.MOV` della Live Photo con un altro mtime restava fuori.
+  Ora abbina per cartella AAAA/MM di iclouddr (o mtime ±36 ore; vecchio «stesso mese» solo senza cartella AAAA/MM), nomi in
+  NFC, conta il video accanto alla foto e dichiara «senza video» solo se il telefono ha il video; nuovo campo
+  `live_without_video` con l'elenco (l'app build 22 lo apre toccando l'etichetta), elenco anche in `devices.html`. I due testi
+  «scheda «Controllo» dell'app» diventano «Confronto», come nell'app dalla build 21. Il «Tutto allineato» dell'app era un
+  altro confronto (Unraid e iCloud) ed era giusto. Patch di `gui/devices.py` e prova preparate dalla sessione dell'app.
+  - File: `gui/devices.py`, `gui/templates/devices.html`, `gui/app.py` (versione), `README.md`,
+    `tests/test_completezza_foto.py` (nuovo).
+  - Prove: sui dati veri in sola lettura, codice vecchio 1812 / 11 / 6585, nuovo 2 / 1 / 0 (IMG_0958.JPG del 13/5/2023,
+    IMG_2354.JPG del 20/8/2026; solo sul NAS IMG_0560.PNG) in 3,5 s, contatti/calendari/promemoria invariati; suite completa
+    nell'immagine.
 - **3.66.0: immagine del profilo, solo Apple Mappe, meteo solo da WeatherKit con ore e allerte.** Richieste di Simone: «Fai in
   modo che su ciascun profilo posso caricare la mia immagine profilo» e «Devo utilizzare le Apple Maps, no quelle di
   OpenStreet, sempre le Apple Map. Sfrutta anche il Weather Kit di Apple».

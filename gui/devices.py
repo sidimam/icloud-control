@@ -12,7 +12,7 @@ lo manda qui e riceve lo stato dei container, il rinnovo 2FA e i dati per il rip
 - Orologio: lo scarto del NAS da time.apple.com (SNTP) e dei container iclouddr, per il 2FA e i token di Apple.
 Stato in /app/state/bridge/ (600); chiave APNs (.p8) in /app/state/bridge/apns/, mai nell'immagine né in git.
 """
-import base64, gzip, hashlib, json, os, re, secrets, socket, struct, subprocess, threading, time, urllib.parse, zlib
+import base64, gzip, hashlib, json, os, re, secrets, socket, struct, subprocess, threading, time, unicodedata, urllib.parse, zlib
 
 from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -830,7 +830,8 @@ def _x(r):
 
 
 def _stem(name):
-    n = os.path.splitext(os.path.basename(name or ""))[0].upper()
+    # NFC: PhotoKit dà i nomi in NFD («Cinecittà» con l'accento staccato), il NAS li ha in NFC (3.66.0).
+    n = os.path.splitext(os.path.basename(unicodedata.normalize("NFC", name or "")))[0].upper()
     n = re.sub(r"__.*$", "", n)          # vecchi nomi «IMG_3903__original__…»
     n = re.sub(r"_HEVC$", "", n)         # video della Live Photo scaricato da iclouddr
     return n
@@ -846,6 +847,7 @@ def _norm(s):
 
 
 _CMP = {}
+_YM = re.compile(r"(?:^|/)(\d{4})/(\d{2})/[^/]+$")   # «2023/08/IMG_1929.HEIC»: anno e mese di scatto secondo iclouddr
 
 
 def compare(profile, kind):
@@ -875,20 +877,34 @@ def compare(profile, kind):
             finally:
                 con.close()
         res["nas_count"] = len(nas)
+        # 3.66.0: la data del file sul NAS (mtime) non è affidabile, spesso è quella del download (fino alla 3.65 davano 1812
+        # «mancano» e 6585 «Live Photo senza video» falsi su 88372 foto di Simone). Conta la cartella AAAA/MM in cui iclouddr
+        # mette ogni foto secondo la data di scatto; l'mtime resta come seconda prova e per le cartelle senza AAAA/MM.
         by = {}
         for r in nas:
+            m = _YM.search(_x(r).get("rel") or "")
+            r["_ym"] = m.group(1) + m.group(2) if m else None
+            r["_dir"] = os.path.dirname(r["path"])
             by.setdefault(_stem(r["title"]), []).append(r)
+        ym = lambda t: time.strftime("%Y%m", time.localtime(t or 0))
         used = set()
-        live_novideo = 0
+        live_novideo = []
         for it in items:
             cands = by.get(_stem(it.get("name")), [])
             cr = it.get("created") or 0
-            hit = [r for r in cands if r.get("date") and abs((r["date"] or 0) - cr) < 36 * 3600] or \
-                  [r for r in cands if r.get("date") and time.strftime("%Y%m", time.localtime(r["date"])) == time.strftime("%Y%m", time.localtime(cr or 0))]
+            months = {ym(cr), ym(cr - 36 * 3600), ym(cr + 36 * 3600)}
+            hit = [r for r in cands if r["_ym"] in months or (r.get("date") and abs((r["date"] or 0) - cr) < 36 * 3600)] or \
+                  [r for r in cands if not r["_ym"] and r.get("date") and ym(r["date"]) == ym(cr)]
             if hit:
+                dirs = {r["_dir"] for r in hit}   # il video della Live Photo sta accanto alla foto, anche con un mtime diverso
+                hit += [r for r in cands if r["_dir"] in dirs and r not in hit]
                 used.update(r["path"] for r in hit)
-                if "live" in (it.get("subtypes") or []) and not any(os.path.splitext(r["title"])[1].lower() == ".mov" for r in hit):
-                    live_novideo += 1
+                # Solo se il telefono ha davvero il video: alcune «live» hanno solo la foto (resources = ["photo"]).
+                paired = any(x in (it.get("resources") or []) for x in ("pairedVideo", "fullSizePairedVideo"))
+                if "live" in (it.get("subtypes") or []) and paired and \
+                        not any(os.path.splitext(r["title"])[1].lower() in (".mov", ".mp4") for r in hit):
+                    live_novideo.append({"id": it.get("id"), "title": it.get("name") or "?", "date": cr,
+                                         "detail": " · ".join(filter(None, [hit[0].get("account"), (hit[0]["_ym"] or "")[:4] + "/" + (hit[0]["_ym"] or "")[4:] if hit[0]["_ym"] else ""]))})
             else:
                 res["missing_on_nas"].append({"id": it.get("id"), "title": it.get("name") or "?", "date": cr,
                                               "detail": ", ".join(x for x in (it.get("type"), "nascosta" if it.get("hidden") else "",
@@ -896,8 +912,10 @@ def compare(profile, kind):
         personal = [r for r in nas if r.get("account") in ("Personale",) and r["path"] not in used]
         res["missing_on_device"] = [{"ref": _ref("p", r["path"]), "title": r["title"], "date": r.get("date"), "detail": r.get("account"), "restorable": False}
                                     for r in sorted(personal, key=lambda r: -(r.get("date") or 0))]
-        res["counts"] = {"live_without_video": live_novideo}
-        res["note"] = ("Confronto per nome originale e data di scatto (±36 ore, o stesso mese). «Mancano sul telefono» = foto della libreria "
+        # 3.66.0: anche l'elenco (l'app lo apre toccando l'etichetta, come «mancano sul NAS»).
+        res["live_without_video"] = sorted(live_novideo, key=lambda x: -(x["date"] or 0))
+        res["counts"] = {"live_without_video": len(live_novideo)}
+        res["note"] = ("Confronto per nome originale e mese di scatto (la cartella AAAA/MM del NAS, o la data del file ±36 ore). «Mancano sul telefono» = foto della libreria "
                        "personale copiate sul NAS ma non più sul telefono: restano sul NAS, non si ripristinano da qui.")
     elif kind == "contacts":
         nas = _rows("contact", label)
@@ -991,6 +1009,9 @@ def compare(profile, kind):
                 continue
             res["missing_on_nas"].append({"id": it.get("id"), "title": it.get("title") or "?", "date": it.get("due"), "detail": it.get("list") or ""})
         res["note"] = "Stesso promemoria se coincidono lista e titolo (o solo il titolo, se la lista ha cambiato nome)."
+    for k in ("live_without_video",):
+        if len(res.get(k) or []) > 500:
+            res[k] = res[k][:500]; res["truncated"] = True
     for k in ("missing_on_nas", "missing_on_device"):
         res["counts"][k] = len(res[k])
         if len(res[k]) > 500:
