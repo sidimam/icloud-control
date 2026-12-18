@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.66.2: Wallet chiude gli ordini dei negozi con l'email di consegna «has arrived».** Simone dall'iPhone: l'ordine
+  «Mimeo Photos» 1558380 (FedEx 386698120622) restava «In consegna oggi» in Wallet anche dopo la consegna, e non arrivavano
+  notifiche. Causa: la scansione della posta legge solo le email con parole da spedizione nel mittente o nell'oggetto
+  (`bridge/scan.SENDER_HINT`). L'email finale di Mimeo («Your photo project from order … has arrived! 🎉», 17/12 11:34) non
+  ne aveva nessuna e veniva scartata prima del parser, che pure l'avrebbe letta come consegna («has been delivered» nel
+  testo). Stesso caso per il secondo pacco Mimeo (UPS, ordine 1558379). Aggiunte «delivered» e «has arrived» alle parole
+  dell'oggetto. Le push funzionano già: oggi alle 13:13 un cambio GLS ha mandato la push e Wallet ha riletto l'ordine in
+  pochi secondi; senza cambi di stato non c'era niente da notificare. L'ordine Amazon 402-1948615-6886720 «Trovati in Mail»
+  non è del bridge (Amazon è escluso apposta): lo crea e lo aggiorna Apple da Mail.
+  - File: `gui/bridge/scan.py`, `gui/app.py` (versione), prova `tests/test_parsers.py::test_consegna_negozio_366_2`.
+  - Prove: scansione con il nuovo filtro sui dati veri in sola lettura (305 email candidate invece di 303, 14 spedizioni):
+    FedEx 386698120622 e UPS 1Z0W67E46895059697 risultano «delivered»; suite completa nell'immagine.
 - **3.66.1: Controllo di completezza delle foto con i numeri giusti.** Simone: «sull'applicazione dice che è tutto quanto
   allineato, mentre poi se vado dentro il sito mi dice che ci sono le live foto che mancano». Il sito dava, sulle 88372 foto di
   Simone, 1812 «mancano sul NAS», 11 «solo sul NAS» e 6585 «Live Photo senza video»; i numeri veri sono 2, 1 e 0. Causa:

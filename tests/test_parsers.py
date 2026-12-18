@@ -98,6 +98,14 @@ NEGOZIO_FEDEX = ("Negozio Foto Support <support@negoziofoto.example>", "Your ord
                  "<p>SHIPPING METHOD</p><p>Carrier: FedEx - Type: FedEx Regional Economy</p><p>Tracking number: 123456789012</p>")
 
 
+# 3.66.2: email finale di consegna dello stesso negozio (forma dell'email di Mimeo Photos del 17/12/2026, dati inventati):
+# l'oggetto non ha le parole tipiche delle spedizioni, la scansione la scartava e Wallet restava «In consegna».
+NEGOZIO_ARRIVATO = ("Negozio Foto Support <no-reply@negoziofoto.example>", "Your photo project from order 9999999 has arrived! \U0001F389",
+                    "<p>Your photo project has arrived!</p><p>Mario the wait is over! Your Negozio Foto Project has been delivered "
+                    "successfully.</p><p>SHIPPING METHOD</p><p>Carrier: FedEx - Type: FedEx Regional Economy</p>"
+                    "<p>Tracking number: 123456789012</p><p>Order: 9999999</p>")
+
+
 class TestParsers(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="wsb-mail-")
@@ -113,6 +121,16 @@ class TestParsers(unittest.TestCase):
         propria = ("Spedizioni di casa <mario.rossi@example.com>", "Spedizione in arrivo: Negozio Foto", None,
                    "C'è una spedizione non consegnata: FedEx tracking 123456789012\n\n— Spedizioni di casa (iCloud Control)\n")
         self.assertEqual(self.one(propria), [])   # le email di iCloud Control non diventano spedizioni
+
+    def test_consegna_negozio_366_2(self):
+        self.assertTrue(scan.SENDER_HINT.search(NEGOZIO_ARRIVATO[0] + " " + NEGOZIO_ARRIVATO[1]))   # prima veniva scartata qui
+        f = self.one(NEGOZIO_ARRIVATO)
+        self.assertEqual([(x.carrier, x.tracking, x.status) for x in f], [("fedex", "123456789012", "delivered")])
+        t0 = time.time() - 7200
+        prima = self.one(NEGOZIO_FEDEX)
+        agg = scan.aggregate([("Mario", dict(x.__dict__, event_time=t0)) for x in prima] +
+                             [("Mario", dict(x.__dict__, event_time=t0 + 3600)) for x in f])
+        self.assertEqual([s["status"] for s in agg], ["delivered"])   # la consegna vince su «in consegna»
 
     def test_gls(self):
         f = self.one(GLS_ARRIVO)

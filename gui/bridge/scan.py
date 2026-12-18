@@ -27,7 +27,10 @@ SENDER_HINT = re.compile(r"gls|brt|poste|inpost|easypack|ups\.com|dhl|fedex|tnt|
                          # delivery», FedEx e tracking nel corpo). Le parole tipiche delle spedizioni nell'oggetto bastano per
                          # leggere l'email; il parser tiene solo quelle con corriere e numero di tracking.
                          r"out for delivery|has shipped|\bshipped\b|on (?:its|the) way|about to ship|tracking number|"
-                         r"\bshipment\b|\bdelivery\b|spedit[oa]|spedizione|in consegna|in arrivo|consegnat[oa]|\bpacco\b", re.I)
+                         # 3.66.2: anche l'email finale di consegna senza le parole qui sopra nell'oggetto (Mimeo Photos: «Your
+                         # photo project from order … has arrived! 🎉»): prima restava «In consegna» in Wallet.
+                         r"\bshipment\b|\bdelivery\b|\bdelivered\b|has arrived|spedit[oa]|spedizione|in consegna|in arrivo|"
+                         r"consegnat[oa]|\bpacco\b", re.I)
 
 
 def maildirs(root, persons=None):
