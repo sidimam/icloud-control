@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.65.3: un avviso preso visione non ricompare più** (Simone: «Quando faccio l'acknowledge di questo avviso, non mi deve
+  riapparire»). Caso: «Gmail di Sofia: 1 file troppo grandi da scaricare», preso visione alle 09:53 e riaperto dopo. Causa:
+  la presa visione valeva solo per l'impronta esatta dell'avviso (titolo, testo, ogni dettaglio delle righe), e lo stesso
+  avviso cambia impronta da un giro all'altro (iclouddr può mandarlo anche come errore di Google senza righe, con lo stesso id;
+  i dettagli del file e i parametri del link possono cambiare). Ora `gui/alerts.py` salva con la presa visione anche il livello
+  e le righe (`item_key`: link senza parametri, nome e file), e un avviso con righe resta preso visione finché non compare una
+  riga nuova o non diventa più grave; un file sparito, i dettagli cambiati o lo stesso avviso senza righe non lo riaprono.
+  Le prese visione salvate prima valgono come prima (solo impronta): quella di Sofia va rifatta una volta. Gli avvisi senza
+  righe si comportano come prima. File: `gui/alerts.py`, `gui/app.py` (versione), `tests/test_avvisi.py`
+  (`test_365_3_presa_visione_che_resta`). Prove nell'immagine: 275, fallite solo le 8 già note (parser e sync).
 - **Pubblicata la 3.65.2.** Codice nel commit `f3b461b`, tag v3.65.2; immagine `:latest` di GitHub Actions. Controllo 2FA a 0
   sui 4 iclouddr, container aggiornato alle 10:01, revisione `f3b461b`. Verifiche:
   - `/healthz` 200;

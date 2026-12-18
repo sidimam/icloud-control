@@ -5,9 +5,11 @@ Un avviso è un dict {"id", "level" ("warn" giallo | "error" rosso), "person" (e
 che iCloud Control già legge (pim-status.json di iclouddr, docker inspect, sessione Apple, segreto Microsoft); qui stanno solo
 la presa visione e il colore, senza Flask, così si provano da sole.
 
-Presa visione: /app/state/alerts-ack.json {id: {"fp", "by", "at"}}. Vale finché l'avviso resta uguale (stessa impronta «fp»):
-se cambia (un file in più, un errore diverso, da giallo a rosso) torna aperto. Gli avvisi che spariscono da soli perdono la
-loro presa visione, così se il problema ritorna si rivede."""
+Presa visione: /app/state/alerts-ack.json {id: {"fp", "by", "at", "lvl", "keys"}}. Vale finché l'avviso resta uguale (stessa
+impronta «fp»): se cambia (un errore diverso, da giallo a rosso) torna aperto. Gli avvisi con righe (i file troppo grandi) dalla
+3.65.3 tornano aperti solo se compare una riga nuova o se diventano più gravi: i dettagli di un file che cambiano da un giro
+all'altro, un file che sparisce o lo stesso avviso arrivato per un attimo senza righe non lo riaprono più. Gli avvisi che
+spariscono da soli perdono la loro presa visione, così se il problema ritorna si rivede."""
 import hashlib, json, os, threading, time
 
 _LOCK = threading.Lock()
@@ -37,13 +39,33 @@ def _save(path, d):
     os.replace(tmp, path)
 
 
+def item_key(r):
+    """Chi è una riga, senza i dettagli che cambiano (date, dimensione, parametri del link): link senza parametri, nome e file."""
+    link = (r.get("link") or "").split("?", 1)[0]
+    return f'{link}|{r.get("nome") or ""}|{r.get("file") or ""}|{"" if link else r.get("percorso") or ""}'
+
+
+def _keys(a):
+    return sorted({item_key(r) for r in a.get("items") or []})
+
+
+def _covered(a, k):
+    """3.65.3: un avviso con righe resta preso visione se non ha righe nuove e non è diventato più grave."""
+    if "keys" not in k or not (a.get("items") or k["keys"]):
+        return False
+    if LEVELS.get(a.get("level"), 0) > LEVELS.get(k.get("lvl"), 0):
+        return False
+    return set(_keys(a)) <= set(k["keys"])
+
+
 def split(alerts, acks):
-    """(aperti, presi visione): un avviso è preso visione solo se l'impronta salvata è quella di adesso."""
+    """(aperti, presi visione): un avviso è preso visione se l'impronta salvata è quella di adesso o, per gli avvisi con
+    righe, se non ci sono righe nuove (vedi _covered)."""
     open_, seen = [], []
     for a in alerts:
         a = {**a, "fp": fingerprint(a)}
         k = acks.get(a["id"])
-        if k and k.get("fp") == a["fp"]:
+        if k and (k.get("fp") == a["fp"] or _covered(a, k)):
             seen.append({**a, "ack_by": k.get("by", ""), "ack_at": k.get("at", 0)})
         else:
             open_.append(a)
@@ -65,7 +87,10 @@ def ack(path, alerts, ids, by, now=None):
         d = load(path); n = 0
         for i in ids:
             if i in cur:
-                d[i] = {"fp": fingerprint(cur[i]), "by": by, "at": now}; n += 1
+                a = cur[i]; keys = _keys(a)
+                if keys and (d.get(i) or {}).get("keys"):   # ancora preso visione: si tengono anche le righe di prima
+                    keys = sorted(set(keys) | set(d[i]["keys"]))
+                d[i] = {"fp": fingerprint(a), "by": by, "at": now, "lvl": a.get("level"), "keys": keys}; n += 1
         _save(path, d)
     return n
 

@@ -41,6 +41,36 @@ class TestLogica(unittest.TestCase):
         AV.unack(self.p, [rosso["id"]])
         self.assertEqual(len(AV.split([rosso], AV.load(self.p))[0]), 1)
 
+    def test_365_3_presa_visione_che_resta(self):
+        """Simone, 18/12/2026: «Quando faccio l'acknowledge di questo avviso, non mi deve riapparire»."""
+        righe = {"id": "p/gmail/drive/troppo-grandi", "level": "warn", "title": {"m": "{a2} file", "a": {"a2": 1}}, "text": "t",
+                 "items": [dict(FILE_GRANDE, link=FILE_GRANDE["link"] + "?usp=drivesdk")]}
+        AV.ack(self.p, [righe], [righe["id"]], "simone", now=1000)
+        # dettagli del file cambiati (data, dimensione, parametri del link, testo): resta preso visione
+        cambiato = dict(righe, text="altro testo", items=[dict(FILE_GRANDE, modificato="2026-12-18T09:00:00Z", dimensione=None, link=FILE_GRANDE["link"] + "?usp=sharing")])
+        self.assertEqual(AV.split([cambiato], AV.load(self.p))[0], [])
+        # lo stesso avviso arrivato per un giro senza righe (errore di Google di iclouddr): resta preso visione
+        senza = {"id": righe["id"], "level": "warn", "title": "file troppo grandi", "text": "too large to be exported"}
+        self.assertEqual(AV.split([senza], AV.load(self.p))[0], [])
+        # un file sparito: resta preso visione
+        self.assertEqual(AV.split([dict(righe, items=[])], AV.load(self.p))[0], [])
+        # un file nuovo: torna aperto; preso visione di nuovo, valgono tutti e due
+        nuovo = dict(righe, items=righe["items"] + [dict(FILE_GRANDE, nome="Altro", file="Altro.pptx", link="https://docs.google.com/presentation/d/y/edit")])
+        self.assertEqual(len(AV.split([nuovo], AV.load(self.p))[0]), 1)
+        AV.ack(self.p, [nuovo], [righe["id"]], "simone")
+        self.assertEqual(AV.split([righe], AV.load(self.p))[0], [])
+        self.assertEqual(AV.split([nuovo], AV.load(self.p))[0], [])
+        # più grave (da giallo a rosso): torna aperto
+        self.assertEqual(len(AV.split([dict(nuovo, level="error")], AV.load(self.p))[0]), 1)
+        # presa visione salvata prima della 3.65.3 (senza righe): vale ancora solo l'impronta
+        vecchia = {righe["id"]: {"fp": AV.fingerprint(righe), "by": "s", "at": 1}}
+        self.assertEqual(AV.split([righe], vecchia)[0], [])
+        self.assertEqual(len(AV.split([cambiato], vecchia)[0]), 1)
+        # un avviso senza righe con testo diverso torna aperto come prima
+        AV.ack(self.p, [senza], [senza["id"]], "s")
+        d = AV.load(self.p); d[senza["id"]]["keys"] = []
+        self.assertEqual(len(AV.split([dict(senza, text="altro errore")], d)[0]), 1)
+
     def test_prune_dopo_un_giorno(self):
         a = {"id": "x", "level": "warn", "title": "t", "text": ""}
         AV.ack(self.p, [a], ["x"], "s", now=10)
