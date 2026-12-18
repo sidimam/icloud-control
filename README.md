@@ -520,6 +520,11 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
   - giù dalla cima si aggiorna.
 
   In Safari il gesto dal bordo resta quello del browser. Le finestre si chiudono trascinandole giù.
+
+  Dalla 3.65.2 le pagine sono provate a 375 px (iPhone) e 768 px (iPad mini), in chiaro e in scuro:
+  - le righe con etichette (profili, stato dei servizi) sono come le celle di Impostazioni di iOS, con le etichette sotto il nome;
+  - la barra delle schede parte dalla prima scheda, con una sfumatura sul bordo da cui ce ne sono altre;
+  - nessuna parola spezzata lettera per lettera e nessun elemento fuori dalla scheda.
 - **Riepilogo**: ora (che scorre) e data, **meteo** attuale e dei prossimi giorni da Open-Meteo (gratuito, senza chiave;
   `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_PLACE`, default la zona di casa a Roma, in cache 15 minuti).
   **Dalla 3.35.0 con Apple WeatherKit** se in Amministrazione → «Meteo del Riepilogo» ci sono la chiave `.p8` con il servizio

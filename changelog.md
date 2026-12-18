@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **Pubblicata la 3.65.2.** Codice nel commit `f3b461b`, tag v3.65.2; immagine `:latest` di GitHub Actions. Controllo 2FA a 0
+  sui 4 iclouddr, container aggiornato alle 10:01, revisione `f3b461b`. Verifiche:
+  - `/healthz` 200;
+  - riepilogo di sicurezza 3.65.2 = 100;
+  - il CSS servito (`/static/style.css?v=3.65.2`) contiene le regole nuove;
+  - nei template del container ci sono le righe `.prow` di Profili e Stato dei servizi e il fuso orario `.tzsel`.
+
+  README: paragrafo «iPhone e iPad» aggiornato con le pagine provate a 375 e 768 px.
 - **3.65.2 — impaginazione di iPhone e iPad.** Simone ha aperto la 3.65.1 su Safari dell'iPhone: «Tutta questa parte è
   fatta molto male su iPhone, si vede male, impaginato male» (Profilo e amministrazione › Profili). Richiesta girata dalla
   sessione principale, con il controllo di tutte le pagine a 375 px (iPhone) e 768 px (iPad mini), in chiaro e in scuro.
