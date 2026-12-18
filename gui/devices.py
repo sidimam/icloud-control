@@ -1357,14 +1357,22 @@ def al_confronto():
 @api.get("/v1/allinea/elementi")
 def al_elementi():
     a = request.args
-    p = _al_person(a.get("persona", "")) or abort(400)
-    sc = _al_scope(a.get("ambito", "")) or abort(400)
-    w = a.get("quali") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi") else "solo_nas"
+    p = _al_person(a.get("persona", ""))
+    sc = _al_scope(a.get("ambito", ""))
+    w = a.get("quali") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi", "pronti") else "solo_nas"
     try:
         da = max(0, int(a.get("da", 0) or 0))
     except ValueError:
         abort(400)
-    return jsonify(A.AL_ENGINE.items(p, sc, w, a.get("sotto") or None, da, 200))
+    if p and sc:
+        r = A.AL_ENGINE.items(p, sc, w, a.get("sotto") or None, da, 200)
+        for x in r["elementi"]:
+            x.update(persona=p, ambito=sc, label=A.AL.SCOPES[sc][0])
+        return jsonify({**r, "per_persona": {p: r["totale"]} if r["totale"] else {}})
+    # 3.64.0: senza persona o ambito, tutte le persone visibili e tutti gli ambiti, dal confronto già fatto (Totali e badge
+    # toccabili nell'app). Chi non è amministratore vede solo la propria persona, come nel resto del Confronto.
+    persons = [p] if p else _al_labels()
+    return jsonify(A.AL_ENGINE.items_all(A.al_compare(), persons, w, sc, da, 200))
 
 
 # 3.55.0: anteprima di un elemento per Quick Look nell'app (Simone, 14/12/2026: «manca un visualizzatore anteprima veloce per
@@ -1416,7 +1424,8 @@ def al_prova():
     p = _al_person(d.get("persona")) or (None if is_admin(request.dev["profile"]) else _al_own_or_403())
     sc = _al_scope(d.get("ambito"))
     paths = d.get("elementi") if isinstance(d.get("elementi"), list) else None
-    r = A.AL_ENGINE.dry_run(request.dev["profile"], p, sc, paths, d.get("sotto") or None)
+    r = A.AL_ENGINE.dry_run(request.dev["profile"], p, sc, paths, d.get("sotto") or None,
+                            anche_non_pronti=bool(d.get("anche_non_pronti")) and paths is not None)
     audit("allinea-prova", True, f"{p or 'tutti'} · {sc or 'tutto'}: {r['n']}", request.dev)
     return jsonify(r)
 

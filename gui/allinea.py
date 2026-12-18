@@ -260,6 +260,9 @@ class Engine:
             it = {"path": p, "size": size, "pronto": ready, "giri": rounds.get(p, 0)}
             if unk:
                 it["motivo"] = "cartella che iCloud non ha lasciato leggere: da verificare"
+                it["illeggibile"] = True   # track() non conta i giri di questi (fino alla 3.63 lo capiva da «motivo»)
+            elif not ready:   # 3.64.0: ogni elemento arancione dice perché non è ancora pronto (Simone, 18/12/2026)
+                it["motivo"] = _why_waiting(ok, why, rounds.get(p, 0))
             items["solo_nas"].append(it)
         if el:
             for p in cloud_files:
@@ -274,8 +277,9 @@ class Engine:
         tot = _new_counts()
         for v in subs.values():
             _add(tot, v)
+        altri, condivise = split_errors((el.get("errors") or []) if el else [])
         info = {"completo": ok, "motivo": why, "quando": el.get("when") if el else None,
-                "errori": (el.get("errors") or [])[:10] if el else []}
+                "errori": altri[:10], "condivise": condivise}
         return {**tot, **info}, subs, items
 
     # -- posta
@@ -394,7 +398,7 @@ class Engine:
 
     def compare(self, persons=None):
         """Riepilogo per persona e ambito, con i totali. Senza elenchi degli elementi (vedi items())."""
-        out, grand, ready = [], _new_counts(), {}
+        out, grand, ready, elems = [], _new_counts(), {}, {}
         for p in persons or self.ctx.persons():
             scopes, tot = [], _new_counts()
             for key, (label, color, icon) in SCOPES.items():
@@ -402,19 +406,21 @@ class Engine:
                     r = self.scope_data(p, key)
                 except Exception as e:   # un ambito rotto non nasconde gli altri
                     scopes.append({"key": key, "label": label, "color": color, "icon": icon, **_new_counts(), "completo": False,
-                                   "motivo": f"errore: {type(e).__name__}: {str(e)[:120]}", "sotto": []})
+                                   "motivo": f"errore: {type(e).__name__}: {str(e)[:120]}", "sotto": [], "condivise": []})
                     continue
                 if not r:
                     continue
                 summ, subs, _items = r
                 _add(tot, summ)
                 ready[(p, key)] = {x["path"] for x in _items.get("solo_nas", []) if x.get("pronto")}
-                scopes.append({"key": key, "label": label, "color": color, "icon": icon, **summ,
+                elems[(p, key)] = _items
+                scopes.append({"key": key, "label": label, "color": color, "icon": icon, "condivise": [], **summ,
                                "sotto": [{"key": k, **v} for k, v in sorted(subs.items(), key=lambda kv: (-kv[1]["solo_nas"], kv[0].lower()))]})
             _add(grand, tot)
             out.append({"persona": p, "ambiti": scopes, "totale": tot})
         # "_pronti": quali elementi sono pronti, per il riepilogo degli avvisi (digest); non esce mai dalle API
-        return {"persone": out, "totale": grand, "quando": time.time(), "_pronti": ready}
+        # "_elementi": gli elenchi per persona e ambito, per items_all() (3.64.0); non esce mai dalle API così com'è
+        return {"persone": out, "totale": grand, "quando": time.time(), "_pronti": ready, "_elementi": elems}
 
     # -- riepilogo delle novità (3.47.0)
     def _meta(self, k, v=None):
@@ -461,7 +467,7 @@ class Engine:
         r = self.scope_data(person, scope)
         if not r:
             return {"elementi": [], "totale": 0}
-        lst = r[2].get(which, [])
+        lst = _which(r[2], which)
         if sub:
             lst = [x for x in lst if x.get("cartella") == sub or _sub_match(x["path"], sub)]
         lst = sorted(lst, key=lambda x: x["path"].lower())
@@ -489,7 +495,7 @@ class Engine:
                     news.append((p, scope, False, why))
                     continue
                 r = self._files_scope(p, scope)
-                missing = {x["path"] for x in r[2]["solo_nas"] if "motivo" not in x} if r else set()
+                missing = {x["path"] for x in r[2]["solo_nas"] if not x.get("illeggibile")} if r else set()
                 with self.s.c() as c:
                     old = {row["path"]: row["rounds"] for row in c.execute("select path, rounds from miss where person=? and scope=?", (p, scope))}
                     c.executemany("delete from miss where person=? and scope=? and path=?", [(p, scope, x) for x in old if x not in missing])
@@ -522,14 +528,34 @@ class Engine:
                             c.execute("insert into miss values(?,?,?,?,?,1)", (p, "posta", x, sv["when"], sv["when"]))
         return news
 
+    @staticmethod
+    def items_all(v, persons, which="solo_nas", scope=None, offset=0, limit=200):
+        """3.64.0: elementi di una categoria su più persone e ambiti, dal confronto già fatto (v = compare()). Ogni elemento
+        porta persona, ambito ed etichetta (Simone, 18/12/2026: «a chi appartengono questi file»)."""
+        elems = (v or {}).get("_elementi") or {}
+        out, per = [], {}
+        for p in persons:
+            for sc in ([scope] if scope else list(SCOPES)):
+                its = elems.get((p, sc))
+                if not its:
+                    continue
+                for x in _which(its, which):
+                    out.append({**x, "persona": p, "ambito": sc, "label": SCOPES[sc][0]})
+                    per[p] = per.get(p, 0) + 1
+        order = {p: i for i, p in enumerate(persons)}
+        keys = list(SCOPES)
+        out.sort(key=lambda x: (order.get(x["persona"], 99), keys.index(x["ambito"]), x["path"].lower()))
+        return {"elementi": out[offset:offset + limit], "totale": len(out), "per_persona": per}
+
     # -- prova a secco e allineamento
-    def candidates(self, person, scope, paths=None, sub=None):
-        """Elementi che «Allinea» sposterebbe nel cestino (solo quelli pronti). paths = scelta per elemento."""
+    def candidates(self, person, scope, paths=None, sub=None, waiting=False):
+        """Elementi che «Allinea» sposterebbe nel cestino (solo quelli pronti). paths = scelta per elemento. waiting=True
+        (3.64.0, solo con paths): anche gli elementi solo su Unraid non ancora pronti, scelti uno per uno («Rimuovi comunque»)."""
         r = self.scope_data(person, scope)
         if not r:
             return [], 0
         summ = r[0]
-        lst = [x for x in r[2]["solo_nas"] if x.get("pronto")]
+        lst = [x for x in r[2]["solo_nas"] if x.get("pronto") or (waiting and paths is not None)]
         if sub:
             lst = [x for x in lst if x.get("cartella") == sub or _sub_match(x["path"], sub)]
         if paths is not None:
@@ -538,7 +564,7 @@ class Engine:
         total = summ["entrambi"] + summ["solo_nas"]
         return lst, total
 
-    def dry_run(self, who, person=None, scope=None, paths=None, sub=None):
+    def dry_run(self, who, person=None, scope=None, paths=None, sub=None, anche_non_pronti=False):
         """Prova a secco: cosa si sposterebbe, per persona e ambito, e se supera la soglia. Salva il piano (30 minuti)."""
         st = self.settings()
         persons = [person] if person else self.ctx.persons()
@@ -546,9 +572,9 @@ class Engine:
         groups, n = [], 0
         for p in persons:
             for sc in scopes:
-                lst, total = self.candidates(p, sc, paths, sub)
+                lst, total = self.candidates(p, sc, paths, sub, waiting=anche_non_pronti)
                 waiting = 0
-                if sc in ("drive", "foto"):
+                if sc in ("drive", "foto") and paths is None:   # 3.64.0: con una scelta per elemento non si contano gli altri
                     r = self.scope_data(p, sc)
                     waiting = (r[0]["solo_nas"] - r[0]["pronti"]) if r else 0
                 if not lst and not waiting:
@@ -556,12 +582,14 @@ class Engine:
                 limit = max(st["soglia_n"], math.ceil(total * st["soglia_pct"] / 100))
                 groups.append({"persona": p, "ambito": sc, "label": SCOPES[sc][0], "n": len(lst), "totale": total,
                                "soglia": limit, "oltre": len(lst) > limit, "in_attesa": waiting,
+                               "non_pronti": sum(1 for x in lst if not x.get("pronto")),
                                "size": sum(x.get("size") or 0 for x in lst),
                                "esempi": [x.get("titolo") or os.path.basename(x["path"]) for x in lst[:8]],
                                "paths": [x["path"] for x in lst]})
                 n += len(lst)
         plan = {"id": uuid.uuid4().hex[:12], "who": who, "created": time.time(), "groups": groups, "n": n,
-                "oltre": any(g["oltre"] for g in groups), "retention_days": st["retention_days"]}
+                "oltre": any(g["oltre"] for g in groups), "retention_days": st["retention_days"],
+                "non_pronti": bool(anche_non_pronti and paths is not None)}
         os.makedirs(self.ctx.plan_dir(), exist_ok=True)
         with open(os.path.join(self.ctx.plan_dir(), plan["id"] + ".json"), "w", encoding="utf-8") as f:
             json.dump(plan, f, ensure_ascii=False)
@@ -586,16 +614,19 @@ class Engine:
             plan, ppath = self._load_plan(pid, who)
             if plan["oltre"] and not forza:
                 over = [g for g in plan["groups"] if g["oltre"]]
-                txt = "⛔ Allinea a iCloud fermato: troppe cancellazioni in un giro\n" + "\n".join(
-                    f"• {g['persona']} · {g['label']}: {g['n']} elementi (soglia {g['soglia']} su {g['totale']})" for g in over)
-                self.ctx.notify(txt + "\nNiente è stato spostato. Controlla il Confronto e conferma solo se è giusto.")
+                st = self.settings()
+                txt = "⛔ Allinea a iCloud fermato dalla soglia di sicurezza: troppe cancellazioni in una volta\n" + "\n".join(
+                    f"• {g['persona']} · {g['label']}: {g['n']} elementi (limite {g['soglia']} su {g['totale']})" for g in over)
+                self.ctx.notify(txt + f"\nLa soglia di sicurezza ferma un Allinea che toglierebbe da Unraid più di {st['soglia_n']} elementi"
+                                f" o più del {st['soglia_pct']:g} % di un servizio. Niente è stato spostato: controlla il Confronto e,"
+                                " se è giusto, conferma con «Sposta comunque» (iCloud Control › Confronto › Registro).")
                 self._job("bloccato", who, None, None, sum(g["n"] for g in over), {"piano": pid, "gruppi": [(g["persona"], g["ambito"], g["n"]) for g in over]})
                 return {"ok": False, "bloccato": True, "gruppi": [{k: v for k, v in g.items() if k != "paths"} for g in over]}
             job = uuid.uuid4().hex[:10]
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
             moved, skipped, errors, summary, gone = 0, 0, [], [], []
             for g in plan["groups"]:
-                lst, _t = self.candidates(g["persona"], g["ambito"], g["paths"])
+                lst, _t = self.candidates(g["persona"], g["ambito"], g["paths"], waiting=plan.get("non_pronti", False))
                 ok_paths = {x["path"]: x for x in lst}
                 q = {x["path"]: x for x in self.quarantine(g["persona"], g["ambito"])} if g["ambito"] in PIM_SCOPES else {}
                 n = 0
@@ -804,14 +835,16 @@ class Engine:
             n = self._delete(gone)
             if n:
                 summ = _summary(gone)
-                self.ctx.notify(f"🗑 Cestino: scaduta la retention di {days} giorni, eliminati per sempre {n} elementi\n" + summ)
+                self.ctx.notify(f"🗑 Cestino: passati {days} giorni, eliminati per sempre {n} elementi che non erano più in iCloud\n" + summ)
                 self._job("scadenza", "sistema", None, None, n, {})
             for bit, window, min_days, label in ((1, 7, 14, "fra 7 giorni"), (2, 1, 2, "domani")):
                 if days < min_days:
                     continue
                 soon = [r for r in rows if r["expires"] > now and r["expires"] - now <= window * 86400 and not (r["warned"] & bit)]
                 if soon:
-                    self.ctx.notify(f"⏳ Cestino: {len(soon)} elementi si cancellano per sempre {label}\n" + _summary(soon)
+                    # 3.64.0: dice che sono file non più in iCloud, quindi l'unica copia (Simone, 18/12/2026)
+                    self.ctx.notify(f"⏳ Cestino: {len(soon)} elementi si cancellano per sempre {label}\n"
+                                    "Non sono più in iCloud: quella nel cestino di Unraid è l'unica copia.\n" + _summary(soon)
                                     + "\nPer tenerli: iCloud Control › Confronto › Cestino › Ripristina.")
                     with self.s.c() as c:
                         c.executemany("update trash set warned=warned|? where id=?", [(bit, r["id"]) for r in soon])
@@ -866,6 +899,49 @@ def mail_preview(local, limit=200_000):
     if att:
         out += "\n\nAllegati:\n" + "\n".join(f"• {a}" for a in att)
     return out[:limit]
+
+
+def _which(items, which):
+    """Elementi di una categoria: solo_nas, solo_cloud, diversi, oppure pronti (solo su Unraid e pronti, 3.64.0)."""
+    if which == "pronti":
+        return [x for x in items.get("solo_nas", []) if x.get("pronto")]
+    return items.get(which, [])
+
+
+def _why_waiting(ok, why, rounds):
+    if not ok:
+        return f"elenco del cloud non affidabile ({why}): resta finché un elenco completo non lo conferma"
+    if rounds >= 1:
+        return f"manca da iCloud in {rounds} elenco completo su 2: diventa pronto se manca anche nel prossimo"
+    return "non ancora confermato da un elenco completo di iCloud (servono 2 elenchi di fila)"
+
+
+_SHARED_400 = re.compile(r"^cartella (?:/icloud/drive/)?(.+?):.*\(400\)\s*$")
+
+
+def split_errors(errors):
+    """3.64.0: separa gli errori 400 delle cartelle condivise. Apple risponde 400 a chi non è il proprietario quando
+    elenca le sottocartelle di una cartella condivisa (Passwords/<persona>, a ogni giro). Non è un guasto e non c'entra
+    l'account di chi compare nel percorso: diventano una riga sola per cartella, con la spiegazione dietro la (i)."""
+    altri, groups = [], {}
+    for e in errors:
+        m = _SHARED_400.match(str(e))
+        if not m:
+            altri.append(e); continue
+        rel = m.group(1).strip("/")
+        parent, sub = (rel.rsplit("/", 1) if "/" in rel else (rel, ""))
+        g = groups.setdefault(parent, [])
+        if sub and sub not in g:
+            g.append(sub)
+    cond = []
+    for parent, subs in sorted(groups.items()):
+        nome = parent.split("/")[-1]
+        dentro = f" ({', '.join(sorted(subs))})" if subs else ""
+        cond.append({"cartella": parent, "sottocartelle": sorted(subs),
+                     "info": f"«{nome}» è una cartella condivisa: Apple non lascia elencare le sue sottocartelle{dentro} a chi "
+                             "non è il proprietario e risponde con un errore a ogni giro. Non dipende da iCloud Control e non "
+                             "blocca il confronto: i file lì dentro restano «da verificare», mai pronti per il cestino."})
+    return altri, cond
 
 
 def _summary(rows):

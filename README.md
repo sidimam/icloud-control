@@ -419,8 +419,13 @@ Sicurezze (dati di famiglia):
   quando iclouddr li ha messi in `.cancellati-da-icloud`;
 - prima di ogni spostamento c'è una **prova a secco** che mostra cosa succederebbe; il piano vale 30 minuti, solo per chi
   l'ha fatto, e all'esecuzione ogni elemento viene ricontrollato (se nel frattempo è tornato su iCloud resta dov'è);
-- **soglia anti-strage** per persona e ambito: oltre il più grande fra 20 elementi e il 2% dell'ambito l'operazione si
-  ferma, non sposta niente e avvisa; si va avanti solo spuntando la conferma esplicita;
+- **soglia di sicurezza** per persona e ambito: oltre il più grande fra 20 elementi e il 2% dell'ambito l'operazione si
+  ferma, non sposta niente e avvisa; si va avanti solo spuntando la conferma esplicita (dalla 3.64 anche dal Registro,
+  con «Sposta comunque»);
+- un elemento solo su Unraid non ancora confermato (arancione) dice perché e si può togliere solo scegliendolo uno per uno,
+  con «Rimuovi comunque da Unraid» e una conferma che spiega il rischio (dalla 3.64); mai in blocco;
+- il cestino tiene gli elementi per i giorni della retention e avvisa 7 giorni e 1 giorno prima che si cancellino per
+  sempre, ricordando che non sono più in iCloud (quella nel cestino è l'unica copia);
 - solo spostamenti dentro la stessa share, nessun chown ricorsivo (le cartelle nuove prendono il proprietario di quella sopra).
 
 Dalla 3.43 tutto questo c'è anche nell'**app iPhone** (build 11): Controllo › *Confronto con iCloud*, con riquadri e
@@ -430,6 +435,12 @@ con le stesse regole della pagina: un utente vede e allinea solo la persona del 
 Dalla 3.55 (app build 15) ogni elemento «solo su Unraid», «diverso» o nel cestino ha l'**anteprima** (occhio → Quick Look:
 foto, video, PDF, documenti; la posta come testo semplice). Dopo «Sposta nel cestino» i file escono subito anche dall'indice
 di ricerca, così il Confronto non li rimostra fino alla scansione dopo.
+
+Dalla 3.64 i riquadri dei **Totali** e le capsule sotto ogni persona si toccano: aprono l'elenco di quella categoria su
+tutta la famiglia (o su quella persona), con persona e ambito su ogni elemento, e da lì si toglie da Unraid. «In entrambi»
+resta un numero. Gli errori 400 delle **cartelle condivise** (Apple non lascia elencare le sottocartelle di una cartella
+condivisa a chi non è il proprietario, per esempio `Passwords/<persona>`) diventano una riga sola, «Cartella condivisa
+Passwords», con la spiegazione dietro la (i). La linguetta «Confronto» della pagina si chiama «Persone».
 
 **Cestino**: `<share>/.cestino-icloud/<persona>/<ambito>/<data>-<lavoro>/…`. La retention si sceglie in Impostazioni da
 1 giorno a 6 mesi (vale anche per ciò che è già nel cestino e per il cestino della scheda Files); alla scadenza gli elementi

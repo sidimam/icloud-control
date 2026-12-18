@@ -3800,7 +3800,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.63.1"
+APP_VERSION = "3.64.0"
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
     tok = os.environ.get("POSTURE_TOKEN", "")
@@ -4000,10 +4000,15 @@ def allinea_api_compare():
     return jsonify(_al_filter(al_compare(fresh=request.args.get("fresh") == "1")))
 @app.get("/allinea/api/elementi")
 def allinea_api_items():
-    a = request.args; p = a.get("persona", ""); _al_person_ok(p)
-    if a.get("ambito") not in AL.SCOPES: abort(400)
-    w = a.get("quali", "solo_nas") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi") else "solo_nas"
-    return jsonify(AL_ENGINE.items(p, a["ambito"], w, a.get("sotto") or None, int(a.get("da", 0) or 0), 200))
+    a = request.args; p = a.get("persona", ""); _al_person_ok(p or None)
+    sc = a.get("ambito") or None
+    if sc and sc not in AL.SCOPES: abort(400)
+    w = a.get("quali", "solo_nas") if a.get("quali") in ("solo_nas", "solo_cloud", "diversi", "pronti") else "solo_nas"
+    da = int(a.get("da", 0) or 0)
+    if p and sc:
+        return jsonify(AL_ENGINE.items(p, sc, w, a.get("sotto") or None, da, 200))
+    # 3.64.0: Totali e capsule della persona toccabili: la categoria su tutte le persone visibili (o una) e tutti gli ambiti
+    return jsonify(AL.Engine.items_all(al_compare(), [p] if p else allowed_persons(), w, sc, da, 200))
 @app.post("/allinea/api/prova")
 def allinea_api_dry():
     d = _al_json(); p = d.get("persona") or None; sc = d.get("ambito") or None
@@ -4012,7 +4017,8 @@ def allinea_api_dry():
     elif not ((not accounts.any_password()) or accounts.is_admin(me())):
         p = _icloud_label_of_me() or abort(403)   # «tutto» per chi non è amministratore = la propria persona
     paths = d.get("elementi") if isinstance(d.get("elementi"), list) else None
-    return jsonify(AL_ENGINE.dry_run(me() or "admin", p, sc, paths, d.get("sotto") or None))
+    return jsonify(AL_ENGINE.dry_run(me() or "admin", p, sc, paths, d.get("sotto") or None,
+                                     anche_non_pronti=bool(d.get("anche_non_pronti")) and paths is not None))
 @app.post("/allinea/api/esegui")
 def allinea_api_run():
     d = _al_json()

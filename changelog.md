@@ -4,6 +4,28 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-18
+- **3.64.0 — Confronto più chiaro e toccabile** (8 problemi annotati da Simone in `~/Claude/icloud-control/da-fare.md`,
+  «Ok, procedi con la build»; la parte grafica dell'app è nella build 21). Server:
+  - errori 400 delle cartelle condivise (`Passwords/<persona>`, Apple non lascia elencare le sottocartelle a chi non è il
+    proprietario) tolti da `errori` e raccolti in `condivise` con il testo per la (i) (`allinea.split_errors`). Prima l'app
+    mostrava quattro righe arancioni con i nomi degli altri nel Drive di Sofia, Daniela e Maria;
+  - ogni elemento solo su Unraid non pronto ha `motivo` (`_why_waiting`); `track()` riconosce le cartelle illeggibili da
+    `illeggibile` invece che dalla presenza di `motivo`;
+  - `compare()` tiene gli elenchi (`_elementi`, mai in JSON) e `Engine.items_all()` dà una categoria su tutte le persone
+    visibili e tutti gli ambiti, con persona, ambito ed etichetta: `GET /api/bridge/v1/allinea/elementi` e
+    `/allinea/api/elementi` con `persona`/`ambito` facoltativi; `quali=pronti`;
+  - `dry_run(..., anche_non_pronti=True)` solo con `elementi` scelti: «Rimuovi comunque da Unraid» anche per gli arancioni
+    (mai in blocco); ogni gruppo ha `non_pronti`;
+  - testi: «soglia di sicurezza» al posto di «soglia/anti-strage» (Telegram, pagina, impostazioni) con la spiegazione;
+    avvisi del cestino «Non sono più in iCloud: quella nel cestino di Unraid è l'unica copia».
+  Pagina web: riquadri dei Totali e capsule della persona toccabili (elenco su tutta la famiglia con persona e ambito),
+  arancioni selezionabili con conferma, «Rimuovi da Unraid (N)», riga «Cartella condivisa Passwords» con la (i), Registro
+  con la (i) della soglia e «Sposta comunque nel cestino», linguetta «Persone». File: `gui/allinea.py`, `gui/app.py`,
+  `gui/devices.py`, `gui/templates/allinea.html`, `gui/i18n_en.py`, `tests/test_confronto_364.py`, `docs/bridge-api.md`,
+  `README.md`. Prove: suite completa (solo le 8 note di parser e sync), motore nuovo sui dati veri dentro il container in
+  produzione (sola lettura): condivise per Daniela, Sofia e Maria, 305 solo su Unraid divisi per persona.
+
 ## 2026-12-17
 - **3.63.1 — messaggio della pausa con il nome del drive**. Nella prova in produzione la pausa del Google Drive di Simone
   diceva «Gmail - Simone di Simone in pausa» (nome dell'account); ora «Google Drive di Simone in pausa» (OneDrive per gli

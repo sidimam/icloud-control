@@ -171,11 +171,17 @@ nella pagina web, non i nomi di `/me`. Ambiti (`ambito`): `drive`, `foto`, `post
    "totale": {"solo_cloud": 7, "…": 0}, "quando": 1764900000.0,
    "impostazioni": {"retention_days": 30, "soglia_n": 20, "soglia_pct": 2}, "admin": true}
   ```
-  `completo: false` = l'elenco del cloud non è affidabile (`motivo` dice perché): niente diventa «pronto». `pronti` = elementi
+  `completo: false` = l'elenco del cloud non è affidabile (`motivo` dice perché): niente diventa «pronto». Dalla 3.64 ogni
+  ambito ha anche `condivise: [{"cartella": "Passwords", "sottocartelle": ["Daniela", …], "info": "…"}]`: le cartelle
+  condivise che Apple non lascia elencare a chi non è il proprietario (errori 400), tolte da `errori`; l'app mostra una riga
+  «Cartella condivisa Passwords» con `info` dietro la (i). `pronti` = elementi
   che il cloud ha cancellato e che «Allinea» può spostare nel cestino. `color` = colore di sistema Apple del badge.
-- `GET /allinea/elementi?persona=Simone&ambito=drive&quali=solo_nas|solo_cloud|diversi[&sotto=<key>][&da=0]` → al più 200
-  per volta: `{"elementi": [{"path", "size", "pronto", "giri", "titolo", "da", "cartella", "motivo", "cloud_size"}], "totale": n}`
-  (i campi presenti dipendono dall'ambito).
+- `GET /allinea/elementi?persona=Simone&ambito=drive&quali=solo_nas|solo_cloud|diversi|pronti[&sotto=<key>][&da=0]` → al più 200
+  per volta: `{"elementi": [{"path", "size", "pronto", "giri", "titolo", "da", "cartella", "motivo", "cloud_size", "persona",
+  "ambito", "label"}], "totale": n, "per_persona": {"Simone": n}}` (i campi presenti dipendono dall'ambito). Dalla 3.64
+  `persona` e `ambito` sono facoltativi: senza, la categoria su tutte le persone visibili e tutti gli ambiti (dal confronto
+  già fatto), ordinata per persona e ambito; `pronti` = solo su Unraid e pronti; ogni elemento solo su Unraid non pronto ha
+  `motivo` (perché non è ancora pronto).
 - `GET /allinea/file?persona=Simone&ambito=foto&path=<path>` oppure `GET /allinea/file?cestino=<id>` (3.55.0) → il file per
   l'anteprima (Quick Look nell'app, build 15): solo un elemento che il Confronto mostra a quella persona (`solo_nas` o
   `diversi`) o che sta nel suo cestino; niente collegamenti simbolici, al più 200 MB (`413 too_large`), `Cache-Control:
@@ -185,7 +191,9 @@ nella pagina web, non i nomi di `/me`. Ambiti (`ambito`): `drive`, `foto`, `post
 - `POST /allinea/prova` `{"persona"?, "ambito"?, "sotto"?, "elementi"?: ["<path>", …]}` → prova a secco, non sposta niente:
   `{"id": "<12 hex>", "n", "oltre": bool, "retention_days", "groups": [{"persona", "ambito", "label", "n", "totale", "soglia",
   "oltre", "in_attesa", "size", "esempi": ["…"]}]}`. Senza `persona` un amministratore prova tutte le persone, gli altri la propria.
-  Il piano vale 30 minuti ed è legato al profilo che l'ha fatto.
+  Il piano vale 30 minuti ed è legato al profilo che l'ha fatto. Dalla 3.64 `"anche_non_pronti": true` (solo insieme a
+  `elementi`) mette nel piano anche gli elementi solo su Unraid non ancora pronti scelti uno per uno («Rimuovi comunque da
+  Unraid»); ogni gruppo ha `non_pronti`.
 - `POST /allinea/esegui` `{"id": "…", "forza": false}` → `{"ok": true, "spostati", "saltati", "errori": [], "giorni"}`; oltre la
   soglia anti-strage (max(`soglia_n`, `soglia_pct` % dell'ambito)) e senza `forza`: `{"ok": false, "bloccato": true, "gruppi": [...]}`
   e avviso su Telegram ed email. Piano scaduto, di un altro profilo o mancante → `400` con il motivo in `error`.

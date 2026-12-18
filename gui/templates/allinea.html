@@ -7,6 +7,10 @@
 .al-bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 1rem}
 .al-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.7rem;margin-bottom:1.1rem}
 .al-tile{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:.1rem}
+button.al-tile{border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+button.al-tile:hover{box-shadow:0 0 0 1.5px var(--sep)}
+button.chip{border:0;font:inherit;font-size:12px;font-weight:500;cursor:pointer;min-height:0}
+.stat.shared{color:var(--mut)}
 .al-tile .n{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .al-tile .l{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:.35rem}
 .al-p{margin-bottom:1.2rem}
@@ -55,24 +59,28 @@
  "cloud": _('Solo nel cloud'), "nas": _('Solo su Unraid'), "both": _('In entrambi'), "diff": _('Diversi'), "ready": _('Pronti per il cestino'),
  "ok": _('elenco completo'), "wait": _('da verificare'), "updated": _('Aggiornato {a0}'), "none": _('Niente da confrontare per ora.'),
  "align": _('Allinea a iCloud'), "align_p": _('Allinea {a0}'), "align_s": _('Allinea {a0}'), "show": _('Vedi gli elementi'), "show_cloud": _('Solo nel cloud'),
- "sub": _('Dettaglio'), "items": _('{a0} elementi'), "of": _('{a0} di {a1}'), "sel_all": _('Seleziona tutti'), "align_sel": _('Allinea i selezionati ({a0})'),
+ "sub": _('Dettaglio'), "items": _('{a0} elementi'), "of": _('{a0} di {a1}'), "sel_all": _('Seleziona tutti'), "align_sel": _('Rimuovi da Unraid ({a0})'),
+ "align_sel_w": _('Rimuovi comunque da Unraid ({a0})'), "family": _('Tutta la famiglia'),
+ "waiting_q": _('{a0} degli elementi scelti non sono ancora confermati da iCloud: forse ci sono ancora (in quel caso iclouddr li riscarica) o forse quella su Unraid è l\'unica copia. Vanno comunque nel cestino per {a1} giorni. Continuare?'),
+ "shared": _('Cartella condivisa {a0}'), "nonready": _('di cui {a0} non ancora confermati da iCloud, scelti da te'), "again": _('Sposta comunque nel cestino ({a0})'),
+ "k_bloccato_i": _('La soglia di sicurezza è un limite di «Allinea a iCloud»: se in un colpo solo toglierebbe da Unraid più di {a0} elementi o più del {a1} % di un servizio di una persona, si ferma, non sposta niente e avvisa su Telegram. Si va avanti solo confermando. I file tolti restano {a2} giorni nel cestino, con un avviso 7 giorni e 1 giorno prima che si cancellino per sempre.'),
  "ready_tag": _('pronto'), "wait_tag": _('manca da {a0} giri su 2'), "dry_t": _('Prova a secco'), "dry_i": _('Nessun file è stato spostato. Ecco cosa succederebbe:'),
  "dry_none": _('Non c\'è niente da spostare: gli elementi che mancano dal cloud non sono ancora confermati da 2 elenchi completi di fila, oppure sono già nel cestino.'),
- "over": _('Oltre la soglia: {a0} su {a1} (soglia {a2})'), "waiting": _('{a0} ancora da confermare (restano dove sono)'),
- "go": _('Sposta nel cestino ({a0})'), "force": _('Ho controllato: sono davvero da spostare anche se superano la soglia'), "cancel": _('Annulla'),
- "moved": _('{a0} elementi nel cestino per {a1} giorni'), "blocked": _('Fermato: troppe cancellazioni in un giro. Ti ho mandato un avviso. Niente è stato spostato.'),
+ "over": _('Oltre la soglia di sicurezza: {a0} su {a1} (limite {a2})'), "waiting": _('{a0} ancora da confermare (restano dove sono)'),
+ "go": _('Sposta nel cestino ({a0})'), "force": _('Ho controllato: sposta comunque, anche oltre la soglia di sicurezza'), "cancel": _('Annulla'),
+ "moved": _('{a0} elementi nel cestino per {a1} giorni'), "blocked": _('Fermato dalla soglia di sicurezza: troppe cancellazioni in una volta. Niente è stato spostato. Per andare avanti spunta la conferma qui sopra.'),
  "trash_empty": _('Il cestino è vuoto.'), "expires": _('si cancella il {a0}'), "from": _('da'), "restore_sel": _('Ripristina i selezionati ({a0})'),
  "restore_all": _('Ripristina tutto ciò che è filtrato ({a0})'), "purge_sel": _('Elimina per sempre ({a0})'),
  "purge_q": _('Eliminare per sempre {a0} elementi? Non si potranno più recuperare.'), "restore_q": _('Rimettere su Unraid {a0} elementi?'),
  "restored": _('Ripristinati {a0} elementi'), "purged": _('Eliminati {a0} elementi'), "all_p": _('Tutte le persone'), "all_s": _('Tutti gli ambiti'),
  "log_empty": _('Nessuna operazione registrata.'), "k_allinea": _('Allineamento'), "k_ripristina": _('Ripristino'), "k_elimina": _('Eliminazione'),
- "k_scadenza": _('Scadenza della retention'), "k_bloccato": _('Fermato dalla soglia'), "saved": _('Impostazioni salvate'), "err": _('Errore: {a0}'),
+ "k_scadenza": _('Scadenza della retention'), "k_bloccato": _('Fermato dalla soglia di sicurezza'), "saved": _('Impostazioni salvate'), "err": _('Errore: {a0}'),
  "loading": _('Confronto in corso…'), "days": _('{a0} giorni'), "day1": _('1 giorno'), "m6": _('6 mesi'), "cloud_i": _('Su iCloud ma non ancora su Unraid: di solito arriva al giro dopo di iclouddr. Le cartelle escluse (per esempio Junk) restano solo nel cloud.')
 } %}
 <div class="al-head"><h1 class="title">{{ _('Confronto con iCloud') }} {{ info(_("Per ogni persona e ambito: cosa c'è solo nel cloud (iCloud, Gmail, Outlook), solo su Unraid, in entrambi o diverso. «Allinea a iCloud» sposta nel cestino ciò che il cloud ha cancellato; il cestino lo tiene per i giorni scelti e poi lo cancella. Dal cestino si ripristina su Unraid, al posto d'origine. Nel cloud non si scrive mai.")) }}</h1>
 <button class="tint" id="al-refresh" type="button">{{ icon('restart', 16) }}{{ _('Aggiorna') }}</button></div>
 <div class="al-bar"><span class="seg" role="tablist">
-<label><input type="radio" name="alv" value="confronto" checked><span>{{ _('Confronto') }}</span></label>
+<label><input type="radio" name="alv" value="confronto" checked><span>{{ _('Persone') }}</span></label>
 <label><input type="radio" name="alv" value="cestino"><span>{{ _('Cestino') }}</span></label>
 <label><input type="radio" name="alv" value="registro"><span>{{ _('Registro') }}</span></label>
 {% if is_admin %}<label><input type="radio" name="alv" value="impostazioni"><span>{{ _('Impostazioni') }}</span></label>{% endif %}
@@ -93,7 +101,7 @@
 <h2>{{ _('Retention del cestino') }} {{ info(_("Quanto restano nel cestino gli elementi spostati da «Allinea a iCloud» (e dal cestino dei File), da 1 giorno a 6 mesi. Vale anche per ciò che è già nel cestino. Avvisi su Telegram ed email 7 giorni e 1 giorno prima della cancellazione.")) }}</h2>
 <div class="al-days" id="s-days">{% for d, l in [(1, _('1 giorno')), (7, _('1 settimana')), (14, _('2 settimane')), (30, _('1 mese')), (90, _('3 mesi')), (180, _('6 mesi'))] %}<button type="button" data-d="{{ d }}">{{ l }}</button>{% endfor %}</div>
 <label class="f" for="s-n">{{ _('Giorni (da 1 a 180)') }}</label><input id="s-days-n" type="number" min="1" max="180" value="{{ settings.retention_days }}" style="width:7rem">
-<h2 style="margin-top:1.2rem">{{ _('Soglia anti-strage') }} {{ info(_("Se in un allineamento un ambito di una persona supera questa quota, l'operazione si ferma, non sposta niente e manda un avviso. La soglia è il più grande fra il numero di elementi e la percentuale dell'ambito. Si può andare avanti solo confermando in modo esplicito.")) }}</h2>
+<h2 style="margin-top:1.2rem">{{ _('Soglia di sicurezza') }} {{ info(_("Un limite di sicurezza di «Allinea a iCloud». Se in un colpo solo toglierebbe da Unraid più elementi di questo numero, o più di questa percentuale di un servizio di una persona (vale il più grande dei due), si ferma, non sposta niente e manda un avviso. Si va avanti solo confermando. Serve a non togliere in blocco file che non sono più in iCloud, quindi l'unica copia, per esempio dopo un album svuotato per sbaglio. I file tolti restano comunque nel cestino per i giorni della retention.")) }}</h2>
 <div class="row" style="gap:1rem;flex-wrap:wrap"><div><label class="f" for="s-n">{{ _('Elementi') }}</label><input id="s-n" type="number" min="1" value="{{ settings.soglia_n }}" style="width:7rem"></div>
 <div><label class="f" for="s-pct">{{ _('Percentuale dell\'ambito') }}</label><input id="s-pct" type="number" min="0.1" max="100" step="0.1" value="{{ settings.soglia_pct }}" style="width:7rem"></div></div>
 <h2 style="margin-top:1.2rem">{{ _('Avvisi delle novità') }} {{ info(_("Quando il Confronto trova elementi cancellati dal cloud e pronti per «Allinea a iCloud», manda un riepilogo su Telegram ed email: al più uno al giorno o alla settimana, dalle 9 in poi e fuori dalle ore silenziose. Ogni elemento si annuncia una volta sola. Con «Mai» non arriva niente: le novità si vedono solo qui nel Confronto. Gli avvisi del cestino (scadenze) e del blocco per soglia arrivano comunque.")) }}</h2>
@@ -108,6 +116,7 @@
 <script nonce="{{ csp_nonce() }}">
 (function(){
 var T = {{ T|tojson }}, SC = {{ scopes|tojson }}, DAYS = {{ settings.retention_days|tojson }}, ADMIN = {{ is_admin|tojson }};
+var SET = {soglia_n: {{ settings.soglia_n|tojson }}, soglia_pct: {{ settings.soglia_pct|tojson }}};
 var ICON = {
  folder: {{ icon('folder', 17)|string|tojson }}, photo: {{ icon('photo', 17)|string|tojson }}, mail: {{ icon('mail', 17)|string|tojson }},
  note: {{ icon('note', 17)|string|tojson }}, list: {{ icon('list', 17)|string|tojson }}, calendar: {{ icon('calendar', 17)|string|tojson }},
@@ -127,12 +136,15 @@ function api(url, body){
   return fetch(url, o).then(function(r){ return r.json().then(function(j){ if (!r.ok && j && j.errore) throw new Error(j.errore); return j; }); });
 }
 function badge(icon, color){ return '<span class="badge b-' + color + '" aria-hidden="true">' + (ICON[icon] || "") + '</span>'; }
-function chips(c, pre){
+function chips(c, person){
+  // con person (3.64.0): le capsule sotto il nome si toccano e aprono l'elenco di quella persona
+  function ch(cls, w, label, inner){ return person ? '<button type="button" class="chip ' + cls + '" title="' + esc(label) + '" data-all="' + w + '" data-p="' + esc(person) + '">' + inner + '</button>'
+                                                   : '<span class="chip ' + cls + '" title="' + esc(label) + '">' + inner + '</span>'; }
   var h = '';
-  if (c.solo_cloud) h += '<span class="chip c-cloud" title="' + esc(T.cloud) + '">' + ICON.cloud + n(c.solo_cloud) + '</span>';
-  if (c.solo_nas) h += '<span class="chip c-nas" title="' + esc(T.nas) + '">' + ICON.server + n(c.solo_nas) + '</span>';
-  if (c.diversi) h += '<span class="chip c-diff" title="' + esc(T.diff) + '">≠ ' + n(c.diversi) + '</span>';
-  if (c.pronti) h += '<span class="chip c-ready" title="' + esc(T.ready) + '">' + ICON.trash + n(c.pronti) + '</span>';
+  if (c.solo_cloud) h += ch("c-cloud", "solo_cloud", T.cloud, ICON.cloud + n(c.solo_cloud));
+  if (c.solo_nas) h += ch("c-nas", "solo_nas", T.nas, ICON.server + n(c.solo_nas));
+  if (c.diversi) h += ch("c-diff", "diversi", T.diff, "≠ " + n(c.diversi));
+  if (c.pronti) h += ch("c-ready", "pronti", T.ready, ICON.trash + n(c.pronti));
   h += '<span class="chip c-both" title="' + esc(T.both) + '">' + ICON.check + n(c.entrambi) + '</span>';
   return '<span class="al-chips">' + h + '</span>';
 }
@@ -153,16 +165,19 @@ function loadCmp(fresh){
 function renderCmp(){
   var d = DATA, t = d.totale, h = '';
   h += '<div class="al-tiles">' + [["solo_cloud","cloud",T.cloud,"blue"],["solo_nas","server",T.nas,"orange"],["entrambi","check",T.both,"green"],["diversi","",T.diff,"purple"],["pronti","trash",T.ready,"red"]].map(function(x){
-    return '<div class="al-tile"><span class="n" style="color:var(--sys-' + x[3] + ')">' + n(t[x[0]]) + '</span><span class="l">' + (ICON[x[1]] || "≠ ") + esc(x[2]) + '</span></div>'; }).join("") + '</div>';
+    var inner = '<span class="n" style="color:var(--sys-' + x[3] + ')">' + n(t[x[0]]) + '</span><span class="l">' + (ICON[x[1]] || "≠ ") + esc(x[2]) + '</span>';
+    // 3.64.0: si tocca e si vede quali sono, di chi e dove (Simone, 18/12/2026). «In entrambi» resta fermo: sono centinaia di migliaia
+    return x[0] !== "entrambi" && t[x[0]] ? '<button type="button" class="al-tile" data-all="' + x[0] + '">' + inner + '</button>' : '<div class="al-tile">' + inner + '</div>'; }).join("") + '</div>';
   h += '<div class="al-bar"><button type="button" data-dry="all">' + ICON.sync + esc(T.align) + '</button><span class="mut">' + esc(fmt(T.updated, dt(d.quando))) + '</span></div>';
   if (!d.persone.length) h += '<div class="al-empty">' + esc(T.none) + '</div>';
   d.persone.forEach(function(p, pi){
-    h += '<div class="al-p"><div class="al-ph"><h2>' + esc(p.persona) + '</h2>' + chips(p.totale) + '<span class="sp"></span>'
+    h += '<div class="al-p"><div class="al-ph"><h2>' + esc(p.persona) + '</h2>' + chips(p.totale, p.persona) + '<span class="sp"></span>'
       + '<button type="button" class="tint small" data-dry="p" data-p="' + esc(p.persona) + '">' + ICON.sync + esc(fmt(T.align_p, p.persona)) + '</button></div><div class="list">';
     p.ambiti.forEach(function(a, ai){
       var id = "s" + pi + "-" + ai;
       var st = a.completo ? '<span class="stat ok">' + ICON.check + esc(T.ok) + '</span>'
                           : '<span class="stat wait">' + ICON.clock + esc(T.wait) + '</span>' + (a.motivo ? ' ' + infoBtn(a.motivo) : '');
+      (a.condivise || []).forEach(function(c){ st += ' <span class="stat shared">' + esc(fmt(T.shared, c.cartella.split("/").pop())) + '</span> ' + infoBtn(c.info); });
       h += '<div class="al-row" role="button" tabindex="0" aria-expanded="false" aria-controls="' + id + '">' + badge(SC[a.key][2], SC[a.key][1])
         + '<span class="mid"><span class="lab">' + esc(a.label) + '</span>' + chips(a) + st + '</span><span class="chev">' + ICON.chev + '</span></div>';
       h += '<div class="al-sub" id="' + id + '" hidden>' + subTable(p.persona, a) + '</div>';
@@ -191,6 +206,10 @@ document.addEventListener("click", function(e){
   if (b){ var body = {}; if (b.dataset.p) body.persona = b.dataset.p; if (b.dataset.s) body.ambito = b.dataset.s; dry(body); return; }
   b = e.target.closest("[data-items]");
   if (b){ itemsModal(b.dataset.p, b.dataset.s, b.dataset.items); return; }
+  b = e.target.closest("[data-all]");
+  if (b){ e.stopPropagation(); itemsModal(b.dataset.p || "", "", b.dataset.all); return; }
+  b = e.target.closest("[data-again]");
+  if (b){ dry({persona: b.dataset.p, ambito: b.dataset.s}); return; }
 });
 document.addEventListener("keydown", function(e){ var r = e.target.closest && e.target.closest(".al-row"); if (r && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); r.click(); } if (e.key === "Escape") closeM(); });
 
@@ -200,23 +219,34 @@ function closeM(){ $("al-modal").hidden = true; }
 $("al-mx").onclick = closeM; $("al-modal").addEventListener("click", function(e){ if (e.target.id === "al-modal") closeM(); });
 
 function itemsModal(person, scope, which){
-  openM(SC[scope][0] + " · " + person, '<div class="al-empty">' + esc(T.loading) + '</div>');
-  api("/allinea/api/elementi?persona=" + encodeURIComponent(person) + "&ambito=" + scope + "&quali=" + which).then(function(d){
-    var sel = which === "solo_nas", h = '<p class="mut">' + esc(fmt(T.of, n(d.elementi.length), n(d.totale))) + '</p>';
+  var WT = {solo_cloud: T.cloud, solo_nas: T.nas, diversi: T.diff, pronti: T.ready};
+  var title = scope ? SC[scope][0] + " · " + person : (WT[which] || "") + " · " + (person || T.family);
+  openM(title, '<div class="al-empty">' + esc(T.loading) + '</div>');
+  api("/allinea/api/elementi?persona=" + encodeURIComponent(person || "") + "&ambito=" + (scope || "") + "&quali=" + which).then(function(d){
+    var sel = which === "solo_nas" || which === "pronti", h = '<p class="mut">' + esc(fmt(T.of, n(d.elementi.length), n(d.totale))) + '</p>';
     if (sel) h += '<label class="row" style="gap:.4rem;margin-bottom:.3rem"><input type="checkbox" id="it-all"> ' + esc(T.sel_all) + '</label>';
     h += '<div class="al-list">' + d.elementi.map(function(x){
-      var tag = which !== "solo_nas" ? "" : (x.pronto ? '<span class="chip c-ready">' + esc(T.ready_tag) + '</span>' : '<span class="chip">' + esc(fmt(T.wait_tag, x.giri || 0)) + '</span>');
+      var tag = !sel ? "" : (x.pronto ? '<span class="chip c-ready">' + esc(T.ready_tag) + '</span>' : '<span class="chip c-nas">' + esc(fmt(T.wait_tag, x.giri || 0)) + '</span>');
       var name = x.titolo || x.path.split("/").pop();
-      return '<div class="it">' + (sel ? '<input type="checkbox" class="it-c" value="' + esc(x.path) + '"' + (x.pronto ? '' : ' disabled') + ' aria-label="' + esc(name) + '">' : '')
-        + '<div style="min-width:0"><div class="t">' + esc(name) + ' ' + tag + '</div><div class="s">' + esc(x.da ? x.da + " · " : "") + esc(x.motivo ? x.motivo + " · " : "") + esc(x.path) + (x.size ? ' · ' + sz(x.size) : '') + (x.cloud_size ? ' · iCloud ' + sz(x.cloud_size) : '') + '</div></div></div>';
+      var who = x.persona && !scope ? esc(x.persona) + ' · ' + esc(x.label) + ' · ' : '';
+      return '<div class="it">' + (sel ? '<input type="checkbox" class="it-c" value="' + esc(x.path) + '" data-ready="' + (x.pronto ? 1 : 0) + '" aria-label="' + esc(name) + '">' : '')
+        + '<div style="min-width:0"><div class="t">' + esc(name) + ' ' + tag + '</div><div class="s">' + who + esc(x.da ? x.da + " · " : "") + esc(x.motivo ? x.motivo + " · " : "") + esc(x.path) + (x.size ? ' · ' + sz(x.size) : '') + (x.cloud_size ? ' · iCloud ' + sz(x.cloud_size) : '') + '</div></div></div>';
     }).join("") + '</div>';
     if (sel) h += '<div class="al-bar" style="margin-top:.8rem"><button type="button" id="it-go" disabled>' + ICON.sync + esc(fmt(T.align_sel, 0)) + '</button></div>';
     $("al-mb").innerHTML = h;
     if (!sel) return;
-    function upd(){ var k = document.querySelectorAll(".it-c:checked").length; $("it-go").disabled = !k; $("it-go").innerHTML = ICON.sync + esc(fmt(T.align_sel, k)); }
-    $("it-all").onchange = function(){ document.querySelectorAll(".it-c:not(:disabled)").forEach(function(c){ c.checked = $("it-all").checked; }); upd(); };
+    function picked(){ return Array.prototype.slice.call(document.querySelectorAll(".it-c:checked")); }
+    function upd(){ var k = picked(), w = k.filter(function(c){ return c.dataset.ready !== "1"; }).length;
+      $("it-go").disabled = !k.length; $("it-go").innerHTML = ICON.trash + esc(fmt(w ? T.align_sel_w : T.align_sel, k.length)); }
+    $("it-all").onchange = function(){ document.querySelectorAll(".it-c").forEach(function(c){ c.checked = $("it-all").checked; }); upd(); };
     document.querySelectorAll(".it-c").forEach(function(c){ c.onchange = upd; });
-    $("it-go").onclick = function(){ dry({persona: person, ambito: scope, elementi: Array.prototype.map.call(document.querySelectorAll(".it-c:checked"), function(c){ return c.value; })}); };
+    $("it-go").onclick = function(){
+      var k = picked(), w = k.filter(function(c){ return c.dataset.ready !== "1"; }).length;
+      // 3.64.0: anche gli arancioni non ancora confermati, scelti uno per uno, dopo aver spiegato il rischio
+      if (w && !confirm(fmt(T.waiting_q, n(w), DAYS))) return;
+      var body = {elementi: k.map(function(c){ return c.value; })};
+      if (person) body.persona = person; if (scope) body.ambito = scope; if (w) body.anche_non_pronti = true;
+      dry(body); };
   });
 }
 
@@ -232,6 +262,7 @@ function dry(body){
         + '<span class="chip c-ready">' + ICON.trash + n(g.n) + '</span>' + (g.size ? '<span class="mut">' + sz(g.size) + '</span>' : '')
         + (g.oltre ? '<span class="chip c-ready">' + ICON.warn + esc(fmt(T.over, n(g.n), n(g.totale), n(g.soglia))) + '</span>' : '') + '</div>'
         + (g.in_attesa ? '<div class="ex">' + esc(fmt(T.waiting, n(g.in_attesa))) + '</div>' : '')
+        + (g.non_pronti ? '<div class="ex">' + esc(fmt(T.nonready, n(g.non_pronti))) + '</div>' : '')
         + (g.esempi.length ? '<div class="ex">' + g.esempi.map(esc).join(" · ") + (g.n > g.esempi.length ? " …" : "") + '</div>' : '') + '</div>';
     });
     if (p.n){
@@ -289,8 +320,18 @@ function loadLog(){
     $("l-list").innerHTML = !d.elementi.length ? '<div class="al-empty">' + esc(T.log_empty) + '</div>' : d.elementi.map(function(j){
       var ic = {allinea: "sync", ripristina: "undo", elimina: "trash", scadenza: "clock", bloccato: "warn"}[j.kind] || "check";
       var det = (j.detail.riepilogo || []).map(function(x){ return x.replace(/^•\s*/, ""); }).join(", ") + (j.detail.errori && j.detail.errori.length ? " · ⚠️ " + j.detail.errori.length : "");
+      var ib = '', btns = '';
+      if (j.kind === "bloccato"){
+        ib = ' ' + infoBtn(fmt(T.k_bloccato_i, SET.soglia_n, SET.soglia_pct, DAYS));
+        (j.detail.gruppi || []).forEach(function(g){
+          var lab = SC[g[1]] ? SC[g[1]][0] : g[1];
+          det += (det ? ", " : "") + g[0] + " · " + lab + ": " + n(g[2]);
+          btns += '<div style="margin-top:.4rem"><button type="button" class="tint small" data-again="1" data-p="' + esc(g[0]) + '" data-s="' + esc(g[1]) + '">' + ICON.trash + esc(fmt(T.again, n(g[2]))) + ' · ' + esc(g[0]) + ' · ' + esc(lab) + '</button></div>';
+        });
+      }
       return '<div class="it"><span class="badge b-' + (j.kind === "bloccato" ? "red" : j.kind === "ripristina" ? "green" : "gray") + '">' + (ICON[ic] || "") + '</span><div style="min-width:0"><div class="t">'
-        + esc(T["k_" + j.kind] || j.kind) + ' · ' + n(j.n) + '</div><div class="s">' + esc(dt(j.when)) + ' · ' + esc(j.who) + (j.person ? ' · ' + esc(j.person) : '') + (det ? ' · ' + esc(det) : '') + '</div></div></div>';
+        + esc(T["k_" + j.kind] || j.kind) + ' · ' + n(j.n) + ib + '</div><div class="s">' + esc(dt(j.when)) + ' · ' + esc(j.who) + (j.person ? ' · ' + esc(j.person) : '') + (det ? ' · ' + esc(det) : '') + '</div>'
+        + btns + '</div></div>';
     }).join("");
   });
 }
