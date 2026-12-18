@@ -55,7 +55,7 @@
 
 <details class="grp"><summary>{{ _('Facoltativo') }} · {{ _('Mappe Apple nella scheda') }} {{ st(s.maps) }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" style="padding:12px 16px">
-<p class="mut" style="margin-top:0">{{ _('Per mostrare le spedizioni su Apple Mappe al posto di OpenStreetMap: nel portale Apple → Identifiers → + → «Maps IDs», poi Keys → + → spunta «MapKit JS», scegli il Maps ID e scarica il file .p8 (si scarica una volta sola). Qui servono il Key ID della chiave e il file .p8; il Team ID è quello del passo 1. iCloud Control firma da sé un gettone di 30 minuti per ogni pagina, la chiave resta nel container.') }}</p>
+<p class="mut" style="margin-top:0">{{ _('Per le mappe (Spedizioni, Foto, Calendario) e le coordinate dei luoghi, che usano solo Apple Mappe: nel portale Apple → Identifiers → + → «Maps IDs», poi Keys → + → spunta «MapKit JS», scegli il Maps ID e scarica il file .p8 (si scarica una volta sola). Qui servono il Key ID della chiave e il file .p8; il Team ID è quello del passo 1. iCloud Control firma da sé un gettone di 30 minuti per ogni pagina, la chiave resta nel container.') }}</p>
 <form method="post" enctype="multipart/form-data" class="row"><input type="hidden" name="action" value="mapkit"><input name="mapkit_key_id" value="{{ c.mapkit_key_id }}" placeholder="Key ID" maxlength="10" style="max-width:9rem"><input type="file" name="p8" accept=".p8" style="flex:1"><button class="small">{{ icon('map', 14) }}{{ _('Salva') }}</button></form>
 </div></details>
 

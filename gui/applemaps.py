@@ -72,6 +72,33 @@ def _first(j):
     return None
 
 
+def search(q, lang="it-IT", limit=6, opener=None):
+    """3.66.0: fino a `limit` luoghi per la procedura guidata (città di casa), [{name, where, lat, lon}]. Senza cache: si
+    chiede solo quando qualcuno preme «Cerca»."""
+    q = re.sub(r"\s+", " ", (q or "")).strip()[:200]
+    if not q:
+        return []
+    tok = _access(opener); out = []
+    for path in ("/v1/search", "/v1/geocode"):
+        req = urllib.request.Request(API + path + "?" + urllib.parse.urlencode({"q": q, "lang": lang}),
+                                     headers={"Authorization": "Bearer " + tok, "User-Agent": "icloud-control"})
+        try:
+            with (opener or urllib.request.urlopen)(req, timeout=TIMEOUT) as r:
+                res = json.loads(r.read()).get("results") or []
+        except (OSError, ValueError):
+            res = []
+        for x in res:
+            c = x.get("coordinate") or {}
+            if "latitude" not in c or "longitude" not in c:
+                continue
+            lines = x.get("formattedAddressLines") or []
+            out.append({"name": x.get("name") or (lines[:1] or [q])[0], "where": ", ".join(lines[1:3]) or x.get("country") or "",
+                        "lat": round(float(c["latitude"]), 2), "lon": round(float(c["longitude"]), 2)})
+        if out:
+            break
+    return out[:limit]
+
+
 def geocode(q, kind="", lang="it-IT", opener=None, db=None):
     """{lat, lon, name, country} del luogo, o None. `kind`: "" (qualsiasi) o "airport"."""
     q = re.sub(r"\s+", " ", (q or "")).strip()[:200]

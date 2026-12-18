@@ -50,12 +50,13 @@
 
 {% elif step == 'place' %}
 <h1 class="title">{{ _('Luogo, meteo e festività') }}</h1>
-<p class="mut">{{ _('Il Riepilogo mostra il meteo di casa (Open-Meteo, gratuito) e il Calendario le festività del paese. La posizione si arrotonda a circa un chilometro. Il fuso orario è quello di Unraid: {a0}.', a0=tz or 'UTC') }}</p>
+<p class="mut">{{ _('Il Riepilogo mostra il meteo di casa (Apple WeatherKit, con la chiave in Profilo e amministrazione › Meteo del Riepilogo) e il Calendario le festività del paese. La posizione si arrotonda a circa un chilometro. Il fuso orario è quello di Unraid: {a0}.', a0=tz or 'UTC') }}</p>
 <form method="post" class="list" style="padding:12px 16px"><input type="hidden" name="action" value="search">
 <label class="f" for="q">{{ _('Città') }}</label><div class="row"><input id="q" name="q" value="{{ site.place }}" style="flex:1"><button class="small">{{ icon('search', 14) }}{{ _('Cerca') }}</button></div></form>
 <form method="post"><input type="hidden" name="action" value="save"><div class="list">
 {% for p in places %}<label class="li"><input type="radio" name="place_pick" value="{{ loop.index0 }}" {% if loop.first %}checked{% endif %}><span class="k">{{ p.name }}</span><span class="v">{{ p.where }} · {{ p.lat }}, {{ p.lon }}</span></label>{% endfor %}
 {% if not places %}<div class="li"><span class="k">{{ _('Posizione attuale') }}</span><span class="v">{{ site.place or _('nessuna') }}{% if site.lat %} · {{ site.lat }}, {{ site.lon }}{% endif %}</span></div>{% endif %}
+{% if not places %}<div class="li col"><span class="f">{{ _('Oppure scrivi le coordinate') }} {{ info(_("Le trovi in Mappe: tieni premuto sul luogo e scorri il riquadro in basso. Bastano due decimali.")) }}</span><div class="row" style="gap:.4rem;flex-wrap:wrap"><input name="place_m" placeholder="{{ _('Nome del luogo') }}" style="flex:2;min-width:9rem"><input name="lat_m" inputmode="decimal" placeholder="{{ _('Latitudine') }}" style="flex:1;min-width:6rem"><input name="lon_m" inputmode="decimal" placeholder="{{ _('Longitudine') }}" style="flex:1;min-width:6rem"></div></div>{% endif %}
 <label class="li"><span class="k">{{ _('Niente meteo') }}</span><span class="v"><input class="sw" type="checkbox" name="no_weather" {% if not site.lat %}checked{% endif %}></span></label>
 <div class="li col"><label class="f" for="hol">{{ _('Festività nel Calendario') }}</label><select id="hol" name="holidays" data-show-if="holu=custom">
 {% for k, l in holidays %}<option value="{{k}}" {% if k == hol %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}<option value="custom" {% if hol == 'custom' %}selected{% endif %}>{{ _('Altro indirizzo .ics') }}</option></select>

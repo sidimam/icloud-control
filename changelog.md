@@ -5,6 +5,33 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.66.0: immagine del profilo, solo Apple Mappe, meteo solo da WeatherKit con ore e allerte.** Richieste di Simone: «Fai in
+  modo che su ciascun profilo posso caricare la mia immagine profilo» e «Devo utilizzare le Apple Maps, no quelle di
+  OpenStreet, sempre le Apple Map. Sfrutta anche il Weather Kit di Apple».
+  - *Immagine del profilo:* nuovo `gui/avatar.py` (controllo del tipo dai primi byte, JPEG/PNG/WebP/HEIC fino a 25 MB,
+    `vipsthumbnail` 256×256 con ritaglio sul soggetto, rotazione EXIF, metadati tolti, scrittura atomica in
+    `state/avatars`). Caricamento da «Il mio profilo» e, per l'amministratore, dalle righe dei Profili; rotta
+    `/avatar/<profilo>.jpg` solo con accesso; immagine in alto accanto al nome, nella colonna delle persone e nelle righe dei
+    Profili; eliminata insieme al profilo.
+  - *Apple Mappe ovunque:* tolti Leaflet, markercluster e le tessere OpenStreetMap (anche dal `Dockerfile` e da
+    `vendor.sha256`, e `tile.openstreetmap.org` dalla CSP); mappe di Calendario, Foto e Spedizioni solo MapKit JS, con un
+    messaggio al posto della mappa se manca la chiave o Apple non risponde. Ricerca delle coordinate dei luoghi con la Maps
+    Server API di Apple al posto di Nominatim; ricerca della città nella procedura guidata con `applemaps.search` (nuova),
+    oppure coordinate scritte a mano; link GPS delle foto verso maps.apple.com.
+  - *WeatherKit soltanto:* tolto Open-Meteo. Il Riepilogo mostra UV, le prossime 12 ore (`weatherkit.next_hours`) e le
+    allerte meteo ufficiali del paese di casa (`weatherAlerts`, paese preso dalle festività, altrimenti IT; più gravi
+    prima). Se Apple non risponde resta l'ultimo meteo buono fino a 6 ore, segnato «non aggiornato»; senza chiave niente
+    meteo e l'amministratore vede «Imposta». In Amministrazione «Torna a Open-Meteo» diventa «Rimuovi la chiave».
+  - File: `gui/avatar.py` (nuovo), `gui/app.py`, `gui/applemaps.py`, `gui/weatherkit.py`, `gui/setup_wizard.py`,
+    `gui/shipments.py`, `gui/ui.py`, `gui/i18n_en.py`, `gui/static/style.css`, `gui/static/base.js`, template `base.html`,
+    `_admin_sections.html`, `account.html`, `_sidebar.html`, `home.html`, `calendar.html`, `photos.html`, `shipments.html`,
+    `_meta.html`, `setup.html`, `shipments_setup.html`, `Dockerfile`, `vendor.sha256`, `README.md`, prove
+    `tests/test_avatar.py` e `tests/test_apple_366.py` (nuove).
+  - Prove: suite completa nell'immagine (restano solo gli 8 errori noti di parser e sync dei corrieri); WeatherKit e Maps
+    Server API provati in sola lettura dal container di produzione (12 ore, UV, disponibilità di `weatherAlerts` per IT;
+    «Växjö» e «Piazza Navona, Roma» trovati); anteprima a dati sintetici: meteo con allerta e ore, HEIC caricato da «Il
+    mio profilo» e dall'amministrazione → JPEG 256×256, file non immagine rifiutato, righe dei Profili su iPhone 375 px
+    senza scorrimento orizzontale, Calendario senza chiave col messaggio.
 - **3.65.3: un avviso preso visione non ricompare più** (Simone: «Quando faccio l'acknowledge di questo avviso, non mi deve
   riapparire»). Caso: «Gmail di Sofia: 1 file troppo grandi da scaricare», preso visione alle 09:53 e riaperto dopo. Causa:
   la presa visione valeva solo per l'impronta esatta dell'avviso (titolo, testo, ogni dettaglio delle righe), e lo stesso

@@ -247,12 +247,11 @@ def _post(step):
     if step == "place":
         if act == "search":
             q = f.get("q", "").strip()
-            if q:
+            if q and not A.AM.ready():   # 3.66.0: solo Apple Mappe (prima il geocoder di Open-Meteo)
+                flash(A._("Per cercare la città serve la chiave di Apple Mappe (Spedizioni › Impostazioni). Intanto scrivi latitudine e longitudine qui sotto."))
+            elif q:
                 try:
-                    r = json.loads(urllib.request.urlopen(urllib.request.Request("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
-                        {"name": q, "count": 6, "language": A.ui.current_lang(), "format": "json"}), headers={"User-Agent": "icloud-control"}), timeout=10).read())
-                    session["setup_places"] = [{"name": x["name"], "where": ", ".join(y for y in (x.get("admin1"), x.get("country")) if y),
-                                                "lat": round(x["latitude"], 2), "lon": round(x["longitude"], 2)} for x in r.get("results", [])]
+                    session["setup_places"] = A.AM.search(q, lang=A.ui.current_lang() or "it")
                     if not session["setup_places"]:
                         flash(A._("Nessun luogo trovato con questo nome"))
                 except Exception as e:
@@ -264,6 +263,13 @@ def _post(step):
                 p = session.get("setup_places", [])[int(f["place_pick"])]; kw.update(place=p["name"], lat=str(p["lat"]), lon=str(p["lon"]))
             except (ValueError, IndexError):
                 pass
+        elif f.get("lat_m", "").strip() and f.get("lon_m", "").strip():   # 3.66.0: coordinate scritte a mano
+            try:
+                la, lo = float(f["lat_m"].replace(",", ".")), float(f["lon_m"].replace(",", "."))
+                if not (-90 <= la <= 90 and -180 <= lo <= 180): raise ValueError
+                kw.update(place=f.get("place_m", "").strip() or f.get("q", "").strip(), lat=f"{la:.2f}", lon=f"{lo:.2f}")
+            except ValueError:
+                flash(A._("Latitudine e longitudine non valide (es. 41.90 e 12.50)")); return _go("place")
         elif f.get("no_weather") == "on":
             kw.update(place="", lat="", lon="")
         h = f.get("holidays", "")

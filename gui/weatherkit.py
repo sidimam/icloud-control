@@ -1,4 +1,6 @@
-"""Meteo del Riepilogo con Apple WeatherKit (API REST), 3.35.0. Facoltativo: senza chiave resta Open-Meteo.
+"""Meteo del Riepilogo con Apple WeatherKit (API REST), 3.35.0. Dalla 3.66.0 è l'unica fonte del meteo (Simone: «Sfrutta anche
+il Weather Kit di Apple»): niente più Open-Meteo; oltre ad adesso e ai prossimi giorni anche le prossime ore e le allerte meteo
+ufficiali della zona (weatherAlerts, con il paese di casa).
 
 Serve, dal portale Apple Developer dello stesso team delle altre chiavi (Order Type ID, MapKit JS):
   - una chiave (.p8) con il servizio «WeatherKit» abilitato → /app/wallet-orders/weatherkit.p8 (600), come le altre chiavi Apple;
@@ -79,14 +81,47 @@ def _token(team_id, ttl=3600):
     return _TOK["v"]
 
 
-def fetch(team_id, lat, lon, lang="it", tz="Europe/Rome", days=5):
-    """Dati grezzi di WeatherKit: currentWeather + forecastDaily (gradi °C, vento km/h, probabilità 0–1, orari in UTC)."""
-    url = (f"https://weatherkit.apple.com/api/v1/weather/{urllib.parse.quote(lang)}/{float(lat):.4f}/{float(lon):.4f}"
-           f"?dataSets=currentWeather,forecastDaily&timezone={urllib.parse.quote(tz, safe='')}")
+def fetch(team_id, lat, lon, lang="it", tz="Europe/Rome", days=5, country=""):
+    """Dati grezzi di WeatherKit: currentWeather + forecastDaily + forecastHourly (+ weatherAlerts se c'è il paese, codice
+    ISO a 2 lettere). Gradi °C, vento km/h, probabilità 0–1, orari in UTC."""
+    sets = "currentWeather,forecastDaily,forecastHourly" + (",weatherAlerts" if country else "")
+    q = {"dataSets": sets, "timezone": tz}
+    if country:
+        q["countryCode"] = country.upper()
+    url = f"https://weatherkit.apple.com/api/v1/weather/{urllib.parse.quote(lang)}/{float(lat):.4f}/{float(lon):.4f}?" + urllib.parse.urlencode(q)
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + _token(team_id), "User-Agent": "icloud-control"})
     d = json.loads(urllib.request.urlopen(req, timeout=10).read())
     d["forecastDaily"]["days"] = d["forecastDaily"]["days"][:days]
     return d
+
+
+def next_hours(d, tz, n=12, now=None):
+    """Le prossime `n` ore da forecastHourly: [{"h": "14", "code", "day", "temp", "rain"}] a partire dall'ora in corso."""
+    now = now or time.time(); out = []
+    for x in (d.get("forecastHourly") or {}).get("hours") or []:
+        try:
+            t = datetime.datetime.fromisoformat(x["forecastStart"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, ValueError):
+            continue
+        if t + 3600 <= now:
+            continue
+        out.append({"h": local_hm(x["forecastStart"], tz)[:2], "code": x.get("conditionCode"), "day": x.get("daylight", True),
+                    "temp": round(x.get("temperature", 0)), "rain": round((x.get("precipitationChance") or 0) * 100)})
+        if len(out) >= n:
+            break
+    return out
+
+
+SEVERITY = {"extreme": 4, "severe": 3, "moderate": 2, "minor": 1}
+
+
+def alerts(d):
+    """Allerte meteo in corso o in arrivo: [{"text", "severity", "source", "url", "until"}], le più gravi prima."""
+    out = []
+    for a in (d.get("weatherAlerts") or {}).get("alerts") or []:
+        out.append({"text": a.get("description") or "", "severity": (a.get("severity") or "").lower(), "source": a.get("source") or "",
+                    "url": a.get("detailsUrl") or "", "until": a.get("expireTime") or ""})
+    return sorted(out, key=lambda a: -SEVERITY.get(a["severity"], 0))
 
 
 def local_hm(iso, tz):

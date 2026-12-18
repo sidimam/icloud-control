@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet.css">{% endblock %}{% block body %}
+{% extends "base.html" %}{% block body %}
 <h1 class="title">{{ _('Calendario') }}</h1>
 <div class="row" style="justify-content:space-between;align-items:flex-start;gap:.8rem"><form method="get" action="/calendar"><input type="hidden" name="person" value="{{ person or '' }}"></form>
 <div class="today" style="text-align:right;margin-left:auto;min-width:0"><div id="today" style="font-size:17px;font-weight:600"></div>
@@ -18,13 +18,13 @@
 </div></details>
 <details class="grp" data-k="cal-map" open style="margin:0"><summary>{{ icon('globe', 15) }}{{ _('Mappa degli appuntamenti') }}{{ icon('chevron', 15, 'ic chev') }}</summary>
 <div class="list" style="isolation:isolate"><div id="map" style="height:300px"></div></div>
-{% set minfo %}{% if geocode %}{{ _('I luoghi senza coordinate vengono cercati con OpenStreetMap.') }}{% else %}{{ _('Sulla mappa solo i luoghi con coordinate (scelti da Mappe). La ricerca degli altri indirizzi con OpenStreetMap si attiva in Amministrazione.') }}{% endif %}{% endset %}<p class="note" style="display:flex;justify-content:flex-end">{{ info(minfo|striptags) }}</p></details>
+{% set minfo %}{% if geocode %}{{ _('I luoghi senza coordinate vengono cercati con Apple Mappe.') }}{% else %}{{ _('Sulla mappa solo i luoghi con coordinate (scelti da Mappe). La ricerca degli altri indirizzi con Apple Mappe si attiva in Amministrazione.') }}{% endif %}{% endset %}<p class="note" style="display:flex;justify-content:flex-end">{{ info(minfo|striptags) }}</p></details>
 </div>
 <div class="list" style="padding:.8rem"><div id="cal"></div></div>
 </div>
 <style>.mkcall{font:inherit;font-size:.9em;line-height:1.35;max-width:240px;padding:2px 4px}.mkcall a{color:var(--acc)}
-.fc{--fc-border-color:var(--sep);--fc-page-bg-color:var(--card);--fc-neutral-bg-color:var(--fill);--fc-today-bg-color:var(--acc-t);--fc-button-bg-color:var(--fill);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--acc-t);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;font-size:14px}.fc .fc-button{border-radius:8px;text-transform:capitalize;font-weight:500}.fc .fc-toolbar-title{font-size:20px;font-weight:600}.fc a{color:inherit}.leaflet-container{background:var(--fill)}</style>
-<script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-it.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/luxon.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-luxon.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/leaflet.js"></script>
+.fc{--fc-border-color:var(--sep);--fc-page-bg-color:var(--card);--fc-neutral-bg-color:var(--fill);--fc-today-bg-color:var(--acc-t);--fc-button-bg-color:var(--fill);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--acc-t);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;font-size:14px}.fc .fc-button{border-radius:8px;text-transform:capitalize;font-weight:500}.fc .fc-toolbar-title{font-size:20px;font-weight:600}.fc a{color:inherit}</style>
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-it.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/luxon.js"></script><script nonce="{{ csp_nonce() }}" src="/static/vendor/fullcalendar-luxon.js"></script>
 <script nonce="{{ csp_nonce() }}">
 (function(){
   var person = {{ person|tojson }}, lang = {{ cur_lang()|tojson }}, geocodeOn = {{ geocode|tojson }};
@@ -44,18 +44,11 @@
     document.getElementById("today").textContent = new Intl.DateTimeFormat(lang, {timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric"}).format(d).replace(/^./, function(c){return c.toUpperCase();});
     document.getElementById("nowclock").textContent = new Intl.DateTimeFormat(lang, {timeZone: tz, hour: "2-digit", minute: "2-digit"}).format(d) + " ·"; }
   tick(); setInterval(tick, 30000);
-  // 3.36.4: Apple Mappe (MapKit JS, stessa chiave di Spedizioni e Foto) se configurato, altrimenti o se Apple non risponde
-  // Leaflet con OpenStreetMap. M è il disegnatore attivo; gli eventi arrivati prima che la mappa sia pronta si ridisegnano.
+  // 3.36.4: Apple Mappe (MapKit JS, stessa chiave di Spedizioni e Foto). 3.66.0: solo Apple Mappe, niente più OpenStreetMap:
+  // senza chiave o se Apple non risponde, al posto della mappa un messaggio. M è il disegnatore attivo; gli eventi arrivati
+  // prima che la mappa sia pronta si ridisegnano.
   var MAPKIT = {{ 'true' if mapkit else 'false' }}, M = null, lastEvents = null, geoCache = {};
   function esc(x){ return (x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
-  function leafletMap(){
-    var map = L.map("map").setView([41.9, 12.5], 5), layer;
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
-    layer = L.layerGroup().addTo(map);
-    return {clear: function(){ layer.clearLayers(); },
-            add: function(g, color, html){ layer.addLayer(L.circleMarker(g, {radius: 7, color: color, fillOpacity: .8}).bindPopup(html)); },
-            fit: function(pts){ map.fitBounds(pts, {maxZoom: 13, padding: [20, 20]}); }};
-  }
   function appleMap(){
     var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, theme = document.documentElement.dataset.theme;
     if (theme === "dark") dark = true; else if (theme === "light") dark = false;
@@ -73,22 +66,22 @@
               if (pts.length === 1) map.region = new mapkit.CoordinateRegion(new mapkit.Coordinate(pts[0][0], pts[0][1]), new mapkit.CoordinateSpan(.03, .03));
               else map.showItems(anns, {animate: false, padding: new mapkit.Padding(30, 30, 30, 30)}); }};
   }
-  function useLeaflet(){
+  function noMap(msg){
     if (M && M.map) { try { M.map.destroy(); } catch(e) {} }
-    document.getElementById("map").innerHTML = ""; M = leafletMap(); if (lastEvents) placeMarkers(lastEvents);
+    M = null; var el = document.getElementById("map"); el.innerHTML = ""; el.className = "nomap"; el.textContent = msg;
   }
   if (MAPKIT) {
     window.calMapkitReady = function(){
       var failed = false;
-      mapkit.addEventListener("error", function(){ if (!failed) { failed = true; useLeaflet(); } });   // gettone rifiutato: OpenStreetMap
+      mapkit.addEventListener("error", function(){ if (!failed) { failed = true; noMap({{ _("Apple Mappe non accetta la chiave: controllala in Spedizioni › Impostazioni.")|tojson }}); } });
       mapkit.init({authorizationCallback: function(done){ fetch("/api/mapkit-token").then(function(r){ return r.text(); }).then(done); }, language: "{{ cur_lang() }}"});
       M = appleMap(); if (lastEvents) placeMarkers(lastEvents);
     };
     var mks = document.createElement("script"); mks.src = "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js"; mks.crossOrigin = "anonymous"; mks.async = true;
     mks.dataset.callback = "calMapkitReady"; mks.dataset.libraries = "map,annotations";
-    mks.onerror = useLeaflet;   // Apple non raggiungibile
+    mks.onerror = function(){ noMap({{ _("Apple Mappe non risponde: riprova più tardi.")|tojson }}); };
     document.head.appendChild(mks);
-  } else M = leafletMap();
+  } else noMap({{ _("Per la mappa serve la chiave di Apple Mappe (Spedizioni › Impostazioni).")|tojson }});
   function placeMarkers(events){
     lastEvents = events; if (!M) return;
     var D = M; D.clear(); var pts = [], pending = [];

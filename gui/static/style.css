@@ -232,3 +232,23 @@ nav.tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#
 /* 3.65.2: gli interruttori e i pulsanti piccoli di una riga non si schiacciano né escono dalla scheda; etichette lunghe che possono andare a capo */
 .li .v:has(>input.sw){flex:none}.li>button.small,.li>form>button.small{flex:none;white-space:nowrap}
 .tag.wrap{white-space:normal;text-align:left}
+/* 3.66.0: immagine del profilo */
+.btn.small{font-size:13px;padding:.32rem .65rem;border-radius:8px}
+.av{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center}
+nav.tabs a.who{display:inline-flex;align-items:center;gap:.35rem;text-decoration:none}
+nav.tabs .who .av{width:22px;height:22px}
+.av-row{width:34px;height:34px}
+.av-big{width:64px;height:64px}
+.av-none{background:var(--fill);color:var(--mut)}
+.avpick{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+.avpick form{margin:0}
+.sav.img{position:relative;padding:0}
+.sav img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+/* 3.66.0: meteo di Apple WeatherKit, prossime ore e allerte */
+.wxhours{display:flex;gap:.35rem;overflow-x:auto;scrollbar-width:none;margin-top:.5rem;padding-bottom:.1rem}.wxhours::-webkit-scrollbar{display:none}
+.wxh{flex:none;min-width:48px;display:flex;flex-direction:column;align-items:center;gap:.1rem;font-size:12.5px;padding:.3rem .2rem}
+.wxalert{display:flex;gap:.5rem;align-items:flex-start;margin-top:.5rem;padding:.5rem .7rem;border-radius:10px;text-decoration:none;color:inherit;font-size:14px}
+.wxalert.warn{background:color-mix(in srgb,var(--warn) 14%,transparent)}.wxalert.warn .ic{color:var(--warn)}
+.wxalert.bad{background:color-mix(in srgb,var(--bad) 14%,transparent)}.wxalert.bad .ic{color:var(--bad)}
+/* 3.66.0: al posto della mappa, se Apple Mappe manca o non risponde */
+.nomap{display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;color:var(--mut);background:var(--fill);font-size:14px;border-radius:10px}

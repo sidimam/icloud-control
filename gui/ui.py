@@ -152,7 +152,7 @@ def sprite():
     return f'<svg xmlns="http://www.w3.org/2000/svg">{sym}</svg>'
 
 
-# emoji del meteo (dati di WeatherKit e Open-Meteo, che restano emoji anche nelle API) → icona a tratto nella pagina
+# emoji del meteo (dati di WeatherKit, che restano emoji anche nelle API) → icona a tratto nella pagina
 WX_ICONS = {"☀️": "sun", "🥵": "sun", "🌙": "moon", "🌤️": "cloudsun", "⛅": "cloudsun", "🌥️": "cloudsun", "☁️": "cloud",
             "🌫️": "fog", "🍃": "wind", "💨": "wind", "🌬️": "wind", "🌦️": "rain", "🌧️": "rain", "⛈️": "storm", "🌩️": "storm",
             "🌨️": "snow", "❄️": "snow", "🥶": "snow", "🌪️": "wind", "🌀": "wind", "🌡️": "sun"}

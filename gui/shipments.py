@@ -592,7 +592,7 @@ def remove_parcel_key(person):
     _PST.pop(person, None)
 
 
-# ---- Apple Mappe (MapKit JS) nella scheda (3.34.3): facoltativo, senza chiave resta OpenStreetMap
+# ---- Apple Mappe (MapKit JS) nella scheda (3.34.3): dalla 3.66.0 l'unica mappa; senza chiave niente mappa
 def mapkit_ready():
     c = conf()
     return bool(c["mapkit_key_id"] and c["team_id"] and os.path.exists(MAPKIT_KEY))

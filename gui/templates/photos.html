@@ -37,8 +37,8 @@
 .phc{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;font-size:14px;z-index:1}.phc:empty{display:none}
 a.ph:hover .phi,a.ph:focus-within .phi,.phi:focus-visible{opacity:1}@media (hover:none){.phi{opacity:.9}}#mapwrap.big #pmap{height:100vh!important}</style>
 <script nonce="{{ csp_nonce() }}">
-// Mappa delle foto. 3.35.0: Apple Mappe (MapKit JS, stessa chiave della scheda Spedizioni) se configurato, altrimenti Leaflet
-// con OpenStreetMap. Con MapKit i raggruppamenti li calcoliamo qui (celle di ~70 px sulla vista attuale): la vista unica ha
+// Mappa delle foto. 3.35.0: Apple Mappe (MapKit JS, stessa chiave della scheda Spedizioni); dalla 3.66.0 solo Apple Mappe,
+// senza chiave o se Apple non risponde un messaggio al posto della mappa. I raggruppamenti li calcoliamo qui (celle di ~70 px sulla vista attuale): la vista unica ha
 // ~100.000 foto con posizione, troppe per un'annotazione ciascuna.
 (function(){
   var q = new URLSearchParams(location.search), api = "/api/photo_geo?" + ["person", "album", "year"].map(function(k){ return k + "=" + encodeURIComponent(q.get(k) || ""); }).join("&");
@@ -52,23 +52,7 @@ a.ph:hover .phi,a.ph:focus-within .phi,.phi:focus-visible{opacity:1}@media (hove
   function thumbHTML(id, n){ return '<div class="pcl"><img loading="lazy" src="/thumb/' + id + '" alt="">' + (n > 1 ? "<b>" + n + "</b>" : "") + "</div>"; }
   function count(d){ document.getElementById("mapcount").textContent = "· " + d.points.length + " " + {{ _('con posizione')|tojson }} + (d.pending ? " · " + d.pending + " " + {{ _('ancora da leggere')|tojson }} : ""); }
 
-  function leaflet(){
-    var map = L.map("pmap", {worldCopyJump: true}).setView([42, 12.5], 5);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
-    function thumbIcon(id, n){ return L.divIcon({className: "", iconSize: [54, 54], iconAnchor: [27, 27], html: thumbHTML(id, n)}); }
-    var cl = L.markerClusterGroup({chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 70, zoomToBoundsOnClick: true,
-      iconCreateFunction: function(c){ var m = c.getAllChildMarkers(); return thumbIcon(m[0].options.pid, c.getChildCount()); }});
-    var ids = function(ms){ return ms.map(function(m){ return m.options.pid; }); }, kinds = function(ms){ return ms.map(function(m){ return m.options.vid ? "video" : "image"; }); };
-    cl.on("clusterclick", function(e){ var ms = e.layer.getAllChildMarkers(); zone(ids(ms), kinds(ms)); });
-    cl.on("click", function(e){ zone(ids([e.layer]), kinds([e.layer])); openLB(ids([e.layer]), kinds([e.layer]), 0); });
-    map.addLayer(cl);
-    fetch(api).then(function(r){ return r.json(); }).then(function(d){
-      var ms = d.points.map(function(p){ return L.marker([p[1], p[2]], {pid: p[0], vid: p[3], icon: thumbIcon(p[0], 1)}); });
-      cl.addLayers(ms); if (ms.length) map.fitBounds(cl.getBounds(), {maxZoom: 12, padding: [20, 20]}); count(d);
-    });
-    relayout = function(){ map.invalidateSize(); };
-  }
-
+  function noMap(msg){ var el = document.getElementById("pmap"); el.innerHTML = ""; el.className = "nomap"; el.textContent = msg; }
   function apple(){
     var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, theme = document.documentElement.dataset.theme;
     if (theme === "dark") dark = true; else if (theme === "light") dark = false;
@@ -131,22 +115,15 @@ a.ph:hover .phi,a.ph:focus-within .phi,.phi:focus-visible{opacity:1}@media (hove
   document.addEventListener("keydown", function(e){ if (e.key === "Escape" && wrap.classList.contains("big")) { wrap.classList.remove("big"); setTimeout(relayout, 80); } });
   if (MAPKIT) {
     window.phMapkitReady = function(){
+      mapkit.addEventListener("error", function(){ noMap({{ _("Apple Mappe non accetta la chiave: controllala in Spedizioni › Impostazioni.")|tojson }}); });
       mapkit.init({authorizationCallback: function(done){ fetch("/api/mapkit-token").then(function(r){ return r.text(); }).then(done); }, language: "{{ cur_lang() }}"});
       apple();
     };
     var s = document.createElement("script"); s.src = "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.core.js"; s.crossOrigin = "anonymous"; s.async = true;
     s.dataset.callback = "phMapkitReady"; s.dataset.libraries = "map,annotations";
-    s.onerror = function(){ MAPKIT = false; loadLeaflet(); };   // Apple non raggiungibile: si torna a OpenStreetMap
+    s.onerror = function(){ noMap({{ _("Apple Mappe non risponde: riprova più tardi.")|tojson }}); };
     document.head.appendChild(s);
-  } else loadLeaflet();
-  function loadLeaflet(){
-    if (window.L && L.markerClusterGroup) return leaflet();
-    var c1 = document.createElement("link"); c1.rel = "stylesheet"; c1.href = "/static/vendor/leaflet.css"; document.head.appendChild(c1);
-    var c2 = document.createElement("link"); c2.rel = "stylesheet"; c2.href = "/static/vendor/markercluster.css"; document.head.appendChild(c2);
-    var a = document.createElement("script"); a.src = "/static/vendor/leaflet.js";
-    a.onload = function(){ var b = document.createElement("script"); b.src = "/static/vendor/markercluster.js"; b.onload = leaflet; document.head.appendChild(b); };
-    document.head.appendChild(a);
-  }
+  } else noMap({{ _("Per la mappa serve la chiave di Apple Mappe (Spedizioni › Impostazioni).")|tojson }});
 })();
 </script>
 <script nonce="{{ csp_nonce() }}">

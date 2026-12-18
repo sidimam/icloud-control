@@ -156,3 +156,5 @@ document.querySelectorAll("form.autosave").forEach(function(f){f.addEventListene
   document.addEventListener("touchend", function(e){ finish(e, false); }, { passive: true });
   document.addEventListener("touchcancel", function(e){ finish(e, true); }, { passive: true });
 })();
+// 3.66.0: immagine del profilo, il modulo parte appena si sceglie la foto
+document.querySelectorAll("form.avup input[type=file]").forEach(function(i){i.addEventListener("change",function(){if(i.files&&i.files.length)i.form.submit();});});

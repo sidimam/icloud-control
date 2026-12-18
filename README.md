@@ -135,7 +135,8 @@ Mimeo Photos con «Carrier: FedEx … Tracking number: …»).
   rinominabile), ultimo evento e consegna prevista. A destra il dettaglio:
   - tracking e corriere;
   - cronologia con giorno, luogo e fonte (corriere o email), con «Vedi la cronologia completa»;
-  - mappa OpenStreetMap con il percorso fra i luoghi degli eventi e la destinazione o il punto di ritiro.
+  - mappa Apple Mappe con il percorso fra i luoghi degli eventi e la destinazione o il punto di ritiro (dalla 3.66.0 solo Apple
+    Mappe: senza la chiave MapKit niente mappa).
 - **Filtri e persone:** filtri comuni, più corriere e stato, con la colonna delle persone: l'amministratore vede tutti,
   un utente solo sé.
 - **Azioni:** pagina pubblica del corriere, Aggiungi a Wallet, Aggiorna, Consegnata, Togli, Aggiungi a mano, Controlla ora.
@@ -187,6 +188,12 @@ Mimeo Photos con «Carrier: FedEx … Tracking number: …»).
 - **Profilo e amministrazione**: per ogni persona (tutte per l'amministratore, la propria per un utente) account collegati, sessione
   Apple (2FA) e impostazioni del container; poi le sezioni di amministrazione. Le etichette sono brevi e ogni spiegazione sta dietro la «i»
   (anche l'avviso «copia di iCloud Drive» in Files).
+- **Immagine del profilo** (3.66.0): ogni persona carica la sua in «Il mio profilo» (prima sezione); l'amministratore anche per
+  gli altri, dalle righe dei Profili in Amministrazione (Carica/Cambia, Rimuovi). JPEG, PNG, WebP o HEIC dell'iPhone fino a
+  25 MB: `gui/avatar.py` la riduce con libvips a un quadrato di 256 px centrato sul soggetto, ruotata dall'EXIF e senza
+  metadati (posizione compresa), in `/app/state/avatars/<profilo>.jpg`; servita solo a chi ha fatto l'accesso da
+  `/avatar/<profilo>.jpg`. Si vede in alto accanto al nome, nella colonna delle persone e nelle righe dei Profili; senza
+  immagine resta l'iniziale. Eliminando un profilo si elimina anche la sua immagine.
 - **Stato dei servizi** (3.28.0, solo amministratori, prima sezione di Amministrazione): Apple (iCloud), Google e Microsoft dalle pagine di stato pubbliche (`system_status_it_IT.js` di Apple, `appsstatus/dashboard/incidents.json` di Google, `status.cloud.microsoft/api/posts/m365Consumer`), lette al massimo ogni 5 minuti (`gui/svcstatus.py`) e caricate dopo la pagina. Per ogni fornitore: chi lo usa (Apple = ogni persona con un container iCloud; Google/Microsoft = account collegati Gmail/Outlook), i servizi che ci riguardano (Apple: accesso, Drive, Foto, Mail, Calendario, Contatti, Note, Promemoria, iCloud.com; Google: Gmail, Calendar, Sign In, Drive; Microsoft: Outlook.com, Microsoft 365 consumer, OneDrive), eventi aperti e risolti nelle ultime 24 ore, gli altri servizi con problemi e il link alla pagina ufficiale. Un fornitore con un problema si apre da solo; «Aggiorna ora» rilegge le fonti. Server IMAP generici: nessuna pagina di stato pubblica. Dalla 3.29.0 avvisa anche su Telegram (interruttore in Notifiche Telegram, acceso di base) quando un servizio usato passa a «problema» o «interruzione» e quando torna regolare: controllo ogni 5 minuti (`SVC_INTERVAL`), un messaggio solo al cambio di stato (ricordato in `/app/state/svc_alerts.json`), ore silenziose rispettate, **solo nella chat privata del bot** (id positivo): con un gruppo o senza chat non parte nulla, mai il ripiego sul gruppo di famiglia. Fonte che non risponde = nessun avviso; fornitori senza account = nessun avviso. Dalla 3.30.0 `GET /api/svc_summary` (senza login, come `/healthz`: solo dati pubblici) dà il riassunto in JSON — `{"apple": {"state", "text", "problems"}, "google": …, "microsoft": …, "when"}` — per la carta di Homepage.
 - **Pulizia e Cestino** (dalla 3.25 in fondo alla colonna a sinistra di Files, Foto, Posta, Note, Promemoria, Calendario e Contatti;
   in Files anche nella barra). Confronto per contenuto (stessa dimensione + stesso SHA-1, calcolato solo dove le dimensioni coincidono).
@@ -525,12 +532,15 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
   - le righe con etichette (profili, stato dei servizi) sono come le celle di Impostazioni di iOS, con le etichette sotto il nome;
   - la barra delle schede parte dalla prima scheda, con una sfumatura sul bordo da cui ce ne sono altre;
   - nessuna parola spezzata lettera per lettera e nessun elemento fuori dalla scheda.
-- **Riepilogo**: ora (che scorre) e data, **meteo** attuale e dei prossimi giorni da Open-Meteo (gratuito, senza chiave;
-  `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_PLACE`, default la zona di casa a Roma, in cache 15 minuti).
-  **Dalla 3.35.0 con Apple WeatherKit** se in Amministrazione → «Meteo del Riepilogo» ci sono la chiave `.p8` con il servizio
-  WeatherKit, il Key ID e un identificativo con WeatherKit (Team ID quello delle Spedizioni): `gui/weatherkit.py` firma il
-  gettone JWT nel container, la chiave sta in `/app/wallet-orders/weatherkit.p8` (600) e il Riepilogo mostra « Meteo» con il
-  link alle fonti dei dati, come chiede Apple. Senza chiave, o se Apple non risponde, resta Open-Meteo.
+- **Riepilogo**: ora (che scorre) e data e **meteo solo da Apple WeatherKit** (dalla 3.66.0; prima Open-Meteo, poi WeatherKit
+  dalla 3.35.0 con Open-Meteo di riserva): adesso con UV, le **prossime 12 ore**, i prossimi giorni e le **allerte meteo
+  ufficiali** della zona (`weatherAlerts` col paese di casa, preso dalle festività scelte, altrimenti IT), le più gravi prima.
+  Posizione dalla procedura guidata (o `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_PLACE`), in cache 15 minuti. Servono, in
+  Amministrazione → «Meteo del Riepilogo», la chiave `.p8` con il servizio WeatherKit, il Key ID e un identificativo con
+  WeatherKit (Team ID quello delle Spedizioni): `gui/weatherkit.py` firma il gettone JWT nel container, la chiave sta in
+  `/app/wallet-orders/weatherkit.p8` (600) e il Riepilogo mostra « Meteo» con il link alle fonti, come chiede Apple. Se
+  Apple per un po' non risponde resta l'ultimo meteo buono (fino a 6 ore, segnato «non aggiornato»); senza chiave niente meteo
+  e l'amministratore vede dove configurarla.
 - Contatti uniti fra più rubriche: un nome vero vince sempre su un numero di telefono.
 - **Selettore dell'account in ogni scheda** (3.26.0 Contatti, dalla 3.27.0 anche Posta, Calendario, Promemoria, Note e Foto): accanto ai filtri un menu con «Tutti gli account», per ogni persona «tutti gli account» (se ne ha più di uno) e ogni account con il numero di elementi (es. «Simone · iCloud», «Simone · Gmail»); nelle Foto si chiama «Libreria» (Personale, Famiglia, Archivio) e sostituisce il vecchio menu degli album. Parametro `acct` (`Persona/Account` o `Persona/`), che si somma alla persona scelta a sinistra, ai filtri e alla ricerca e resta aprendo una cartella o una lista. Nel Calendario un calendario condiviso conta per ogni persona che lo vede; le festività solo con «Tutti». Files resta per cartelle (gli account di una persona sono le sue cartelle: iCloud, Gmail…). Nei Contatti «Presente in» indica persona e account di ogni scheda.
 
@@ -642,7 +652,8 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
   raggruppano in una miniatura con il conteggio (Leaflet.markercluster 1.5.3), il clic avvicina la zona e mostra sotto la griglia
   delle foto di quel gruppo; si allarga a tutto schermo. **Dalla 3.35.0 con Apple Mappe** (MapKit JS, la stessa chiave della
   scheda Spedizioni): i gruppi li calcola la pagina, in celle di ~70 px sulla vista attuale unite se si toccano, perché la vista
-  unica ha ~100.000 foto con posizione; senza chiave MapKit, o se Apple non si carica, resta Leaflet con OpenStreetMap.
+  unica ha ~100.000 foto con posizione. Dalla 3.66.0 solo Apple Mappe: senza chiave MapKit, o se Apple non risponde, al posto
+  della mappa c'è un messaggio (Leaflet e OpenStreetMap tolti, anche dall'immagine).
 - **Coordinate e data di scatto**: un ciclo in background legge con exiftool (`-fast2`, priorità bassa) 400 foto ogni ~10 s
   finché non le ha lette tutte (circa 80 minuti), poi solo le nuove; la data di scatto sostituisce quella del file.
 - **Miniature** con vips (JPEG, HEIC, PNG, TIFF, PDF) e ffmpeg (fotogramma dei video), in cache in `/app/state/thumbs`
@@ -655,9 +666,11 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 
 - **Calendario**: viste anno, mese, settimana, giorno e agenda (FullCalendar 6.1.22, dentro l'immagine e controllato con lo sha256 di `vendor.sha256`), tutti o una persona,
   calendari da mostrare o nascondere e colore scelto per ognuno (salvato in `settings.json`), eventi ripetuti espansi
-  (`icalendar` + `recurring-ical-events` sul file .ics originale), clic → scheda dell'evento. **Mappa** (Leaflet 1.9.4, tessere
-  OpenStreetMap) con i luoghi che hanno coordinate (GEO o luogo scelto da Mappe); in Amministrazione si può attivare la ricerca
-  delle coordinate degli altri indirizzi con Nominatim (spenta per default; al massimo 15 per vista, una al secondo, in cache).
+  (`icalendar` + `recurring-ical-events` sul file .ics originale), clic → scheda dell'evento. **Mappa** (Apple Mappe, MapKit JS
+  con la chiave delle Spedizioni) con i luoghi che hanno coordinate (GEO o luogo scelto da Mappe); in Amministrazione si può
+  attivare la ricerca delle coordinate degli altri indirizzi con la **Maps Server API di Apple** (dalla 3.66.0, prima Nominatim
+  di OpenStreetMap; al massimo 15 per vista, in cache in `state/applemaps.db`). Anche il link GPS dei dettagli di una foto e la
+  ricerca della città nella procedura guidata usano Apple Mappe (senza chiave: coordinate scritte a mano).
 - **Posta**: cartelle per persona e account, messaggi in ordine di data, scheda con testo (HTML in pagina isolata, immagini remote
   bloccate), allegati da scaricare e .eml; la ricerca con tutti i filtri è nella scheda Cerca.
 - **Contatti**: rubrica unica o per persona; la stessa persona salvata da più di voi (e-mail o ultime 9 cifre del telefono uguali)

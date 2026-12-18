@@ -27,6 +27,7 @@ app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "t
 # ---- accesso (3.0): profili in /app/state/profiles.json (vedi accounts.py), password + 2FA TOTP facoltativo per profilo.
 # GUI_RESET_PASSWORD, se compilata, all'avvio reimposta la password dell'admin e gli spegne il 2FA: poi va svuotata.
 import accounts, ui, mailer as MAIL
+import avatar as AVT
 from ui import _
 app.jinja_env.globals.update(_=_, icon=ui.icon, wx_icon=ui.wx_icon, info=ui.info, stato=ui.stato, cur_lang=ui.current_lang, cur_theme=ui.current_theme, LANGS=ui.LANGS)
 GUI_USER = accounts.ADMIN; GUI_RESET = os.environ.get("GUI_RESET_PASSWORD", "")
@@ -85,7 +86,7 @@ def csp_policy(nonce):
     return ("default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}' https://cdn.apple-mapkit.com; "
             "style-src 'self' 'unsafe-inline'; "
-            f"img-src 'self' data: blob: https://tile.openstreetmap.org {APPLE_MAPS}; "
+            f"img-src 'self' data: blob: {APPLE_MAPS}; "
             f"connect-src 'self' {APPLE_MAPS}; "
             "font-src 'self' data:; media-src 'self' blob:; frame-src 'self' blob:; worker-src 'self' blob:; child-src 'self' blob:; "
             "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; report-uri /csp-report")
@@ -411,6 +412,8 @@ def account():
             else: flash(_("Codice non valido o scaduto"))
         elif act == "tg_remove": accounts.update(name, telegram=""); flash(_("Chat Telegram scollegata"))
         elif act == "oidc_unlink": accounts.unlink_oidc(name); flash(_("Pocket ID scollegato da questo profilo"))
+        elif act == "avatar": flash(_avatar_upload(name)[1])
+        elif act == "avatar_off": AVT.remove(name); flash(_("Immagine del profilo rimossa"))
         return redirect(url_for("account"))
     sec = session.get("totp_new"); qr = accounts.totp_qr_svg(accounts.totp_uri(name, sec)) if sec else ""
     admin = accounts.is_admin(name) if me() else not accounts.any_password()
@@ -459,10 +462,31 @@ def recover():
 def _icloud_of(profile):
     try: return next((n for n, u in cfg()["users"].items() if u.get("container") == f"iclouddr-{profile}"), "")
     except Exception: return ""
+# 3.66.0: immagine del profilo (avatar.py). avatar_url(profilo) per i profili, person_avatar(etichetta) per la colonna delle
+# persone: la persona prende l'immagine del profilo collegato al suo container (iclouddr-<profilo>).
+def avatar_url(profile):
+    v = AVT.version(profile); return f"/avatar/{profile}.jpg?v={v}" if v else ""
+def person_avatar(label):
+    try:
+        for n, u in cfg()["users"].items():
+            if u.get("label", n) == label:
+                c = u.get("container", ""); return avatar_url(c[len("iclouddr-"):]) if c.startswith("iclouddr-") else ""
+    except Exception: pass
+    return ""
+@app.route("/avatar/<name>.jpg")
+def avatar_img(name):
+    p = AVT.path(name)
+    if not p or not os.path.exists(p): abort(404)
+    r = send_file(p, mimetype="image/jpeg"); r.headers["Cache-Control"] = "private, max-age=2592000"; return r
+def _avatar_upload(name):
+    """Salva l'immagine caricata nel modulo (campo «img») per il profilo; messaggio per l'utente."""
+    f = request.files.get("img")
+    try: AVT.save(name, f.read(AVT.MAX_BYTES + 1) if f else b""); return True, _("Immagine del profilo salvata")
+    except AVT.Error as e: return False, _(str(e))
 @app.context_processor
 def page_ctx():
     from urllib.parse import urlencode
-    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state, "side_state": side_state, "build": build_label, "auto_trail": auto_trail}
+    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state, "side_state": side_state, "build": build_label, "auto_trail": auto_trail, "avatar_url": avatar_url, "person_avatar": person_avatar}
 
 # 3.65.1: versione accanto al titolo (Simone: «accanto alla scritta iCloud Control metti la versione della build di iCloud Control e
 # la versione della build di iCloud DR […] scritto ovviamente molto piccolo»). La versione di iclouddr viene dai container veri
@@ -2051,10 +2075,12 @@ def admin_profile(name, action):
         chat = f.get("chat", "").strip()
         if chat and not re.fullmatch(r"\d{4,15}", chat): flash(_("La chat privata è un numero (es. 141880239)"))
         else: accounts.update(name, telegram=chat); flash(_("Chat Telegram di {a0} salvata", a0=name) if chat else _("Chat Telegram di {a0} rimossa", a0=name))
+    elif action == "avatar": ok, msg = _avatar_upload(name); flash(_("Immagine del profilo di {a0} salvata", a0=name) if ok else msg)
+    elif action == "avatar_off": AVT.remove(name); flash(_("Immagine del profilo di {a0} rimossa", a0=name))
     elif action == "delete":
         if name == me(): flash(_("Non puoi eliminare il profilo con cui sei entrato"))
         elif not accounts.remove(name): flash(_("Serve almeno un amministratore: questo profilo non si può eliminare"))   # 3.49.0: anche «admin»
-        else: flash(_("Profilo {a0} eliminato", a0=name))
+        else: AVT.remove(name); flash(_("Profilo {a0} eliminato", a0=name))
     else: abort(404)
     return redirect(url_for("account") + "#amministrazione")
 @app.post("/admin/profile/new")
@@ -2068,12 +2094,12 @@ def admin_profile_new():
     return redirect(url_for("account") + "#amministrazione")
 @app.post("/admin/weatherkit")
 def admin_weatherkit():
-    """3.35.0: chiave Apple WeatherKit per il meteo del Riepilogo (facoltativa, senza resta Open-Meteo)."""
+    """3.35.0: chiave Apple WeatherKit per il meteo del Riepilogo (dalla 3.66.0 l'unica fonte del meteo)."""
     _admin_only(); f = request.form; to = url_for("account") + "#amministrazione"
     if f.get("action") == "off":
         try: os.remove(WK.CONF)
         except FileNotFoundError: pass
-        _WX.update(t=0, v=None); flash(_("Meteo: torna a Open-Meteo")); return redirect(to)
+        _WX.update(t=0, v=None); flash(_("Chiave di WeatherKit rimossa: il Riepilogo resta senza meteo")); return redirect(to)
     up = request.files.get("p8")
     try: WK.save(up.read(4097) if up else b"", f.get("key_id", "").strip().upper(), f.get("service_id", "").strip())
     except RuntimeError as e: flash(_("WeatherKit: {a0}", a0=str(e))); return redirect(to)
@@ -3181,27 +3207,18 @@ def api_events():
     return {"events": out[:5000]}
 @app.route("/api/geocode")
 def api_geocode():
-    """Coordinate di un luogo via OpenStreetMap (Nominatim), solo se attivato in Amministrazione; risultati in cache nell'indice."""
+    """Coordinate di un luogo con Apple Mappe (3.66.0, prima OpenStreetMap), solo se attivato in Amministrazione."""
     if not _settings().get("geocode"): return {"geo": None, "off": True}
     return {"geo": geocode_q(request.args.get("q", ""))}
 def geocode_q(q):
-    """[lat, lon] o None (3.32.0: usata anche dalla mappa delle spedizioni). Cache nell'indice, una richiesta al secondo."""
+    """[lat, lon] o None (3.32.0: usata anche dalla mappa delle spedizioni). 3.66.0, Simone: «Devo utilizzare le Apple Maps, no
+    quelle di OpenStreet, sempre le Apple Map»: Maps Server API di Apple (applemaps.geocode, con la sua cache); senza la chiave
+    di Apple Mappe nessuna coordinata. La vecchia cache di OpenStreetMap (tabella geocache dell'indice) non si usa più."""
     q = (q or "").strip()[:200]
-    if not q or not _settings().get("geocode"): return None
-    con = SI.connect()
-    try:
-        con.execute("create table if not exists geocache(q text primary key, lat real, lon real, ts real)")
-        hit = con.execute("select lat, lon from geocache where q=?", (q,)).fetchone()
-        if hit: return [hit["lat"], hit["lon"]] if hit["lat"] is not None else None
-        import urllib.request, urllib.parse
-        time.sleep(1)   # regole d'uso di Nominatim: al massimo una richiesta al secondo
-        req = urllib.request.Request("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + urllib.parse.quote(q), headers={"User-Agent": "iCloud-Dashboard/3.7 (uso domestico)"})
-        try: res = json.load(urllib.request.urlopen(req, timeout=15))
-        except Exception: res = []
-        lat, lon = (float(res[0]["lat"]), float(res[0]["lon"])) if res else (None, None)
-        con.execute("insert or replace into geocache values(?,?,?,?)", (q, lat, lon, time.time())); con.commit()
-        return [lat, lon] if lat is not None else None
-    finally: con.close()
+    if not q or not _settings().get("geocode") or not AM.ready(): return None
+    try: g = AM.geocode(q)
+    except Exception as e: print(f"Apple Mappe, coordinate: {type(e).__name__} {str(e)[:160]}", flush=True); return None
+    return [g["lat"], g["lon"]] if g else None
 # ---- stato dei servizi esterni (3.28.0): Apple, Google, Microsoft per le persone configurate (svcstatus.py)
 import svcstatus as SS
 def svc_users():
@@ -3283,7 +3300,7 @@ def svc_loop():
 @app.post("/admin/geocode")
 def admin_geocode():
     _admin_only(); st = _settings(); st["geocode"] = request.form.get("geocode") == "on"; _save_settings(st)
-    flash(_("Ricerca delle coordinate con OpenStreetMap: {a0}", a0=_("attiva") if st["geocode"] else _("spenta"))); return redirect(url_for("account") + "#amministrazione")
+    flash(_("Ricerca delle coordinate con Apple Mappe: {a0}", a0=_("attiva") if st["geocode"] else _("spenta"))); return redirect(url_for("account") + "#amministrazione")
 @app.route("/mail")
 def mail():
     persons = allowed_persons(); person = request.args.get("person", ""); sel = [person] if person in persons else persons
@@ -3400,7 +3417,7 @@ def user_views(items):
     if len(items) < 2: return [user_view(*nu) for nu in items]
     jobs = [copy_current_request_context(lambda nu=nu: user_view(*nu)) for nu in items]
     with ThreadPoolExecutor(max_workers=8) as ex: return list(ex.map(lambda f: f(), jobs))
-# meteo (3.18): Open-Meteo (gratuito, senza chiave), posizione di casa arrotondata; in cache 15 minuti
+# meteo (3.18, dalla 3.66.0 solo Apple WeatherKit): posizione di casa arrotondata; in cache 15 minuti
 # posizione (3.33.0): dalla procedura guidata (settings.json → site), altrimenti WEATHER_LAT/LON/PLACE; senza posizione niente meteo
 def site_conf():
     s = _settings().get("site", {})
@@ -3412,21 +3429,20 @@ def _save_site(**kw):
     d.setdefault("site", {}).update(kw); os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
     json.dump(d, open(SETTINGS_FILE, "w"), indent=1, ensure_ascii=False); _WX.update(t=0, v=None)
 _WX = {"t": 0, "v": None}
-WMO = {0: ("Sereno", "☀️", "🌙"), 1: ("Poco nuvoloso", "🌤️", "🌙"), 2: ("Parzialmente nuvoloso", "⛅", "☁️"), 3: ("Coperto", "☁️", "☁️"), 45: ("Nebbia", "🌫️", "🌫️"), 48: ("Nebbia con brina", "🌫️", "🌫️"),
-       51: ("Pioviggine leggera", "🌦️", "🌧️"), 53: ("Pioviggine", "🌦️", "🌧️"), 55: ("Pioviggine intensa", "🌧️", "🌧️"), 56: ("Pioviggine gelata", "🌧️", "🌧️"), 57: ("Pioviggine gelata", "🌧️", "🌧️"),
-       61: ("Pioggia leggera", "🌦️", "🌧️"), 63: ("Pioggia", "🌧️", "🌧️"), 65: ("Pioggia forte", "🌧️", "🌧️"), 66: ("Pioggia gelata", "🌧️", "🌧️"), 67: ("Pioggia gelata", "🌧️", "🌧️"),
-       71: ("Neve leggera", "🌨️", "🌨️"), 73: ("Neve", "🌨️", "🌨️"), 75: ("Neve forte", "❄️", "❄️"), 77: ("Nevischio", "🌨️", "🌨️"), 80: ("Rovesci", "🌦️", "🌧️"), 81: ("Rovesci", "🌧️", "🌧️"),
-       82: ("Rovesci forti", "⛈️", "⛈️"), 85: ("Rovesci di neve", "🌨️", "🌨️"), 86: ("Rovesci di neve", "🌨️", "🌨️"), 95: ("Temporale", "⛈️", "⛈️"), 96: ("Temporale con grandine", "⛈️", "⛈️"), 99: ("Temporale con grandine", "⛈️", "⛈️")}
 import weatherkit as WK
 def _team_id():
     try: return SH.conf()["team_id"]
     except Exception: return ""
 def _day_name(i, day):
     return _("Oggi") if i == 0 else _("Domani") if i == 1 else _(("Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom")[datetime.date.fromisoformat(day).weekday()]) + " " + day[-2:]
+def _home_country():
+    """Paese di casa per le allerte meteo: dalle festività scelte nella procedura guidata, se no IT."""
+    m = re.search(r"/holidays/([a-z]{2})_[a-z]{2}\.ics", site_conf().get("holidays") or "")   # es. …/holidays/ch_it.ics → CH
+    return (m.group(1) if m else "IT").upper()
 def _weather_apple(W):
-    """3.35.0: Apple WeatherKit se c'è la chiave (Amministrazione → Meteo), con gli stessi campi di Open-Meteo."""
+    """3.35.0: Apple WeatherKit (Amministrazione → Meteo). 3.66.0: unica fonte, con le prossime ore e le allerte meteo."""
     tz = os.environ.get("TZ", "") or "Europe/Rome"
-    d = WK.fetch(_team_id(), W["lat"], W["lon"], lang=ui.current_lang() or "it", tz=tz)
+    d = WK.fetch(_team_id(), W["lat"], W["lon"], lang=ui.current_lang() or "it", tz=tz, country=W.get("country") or _home_country())
     cu = d["currentWeather"]; dl = d["forecastDaily"]["days"]
     def desc(code, day=True):
         w = WK.CONDITIONS.get(code, (code or "—", "🌡️", "🌡️")); return _(w[0]), w[1] if day else w[2]
@@ -3436,8 +3452,10 @@ def _weather_apple(W):
         day = WK.local_date(x["forecastStart"], tz); t, ic = desc(x.get("conditionCode"))
         days.append({"date": day, "name": _day_name(i, day), "text": t, "icon": ic, "max": round(x["temperatureMax"]), "min": round(x["temperatureMin"]),
                      "rain": round((x.get("precipitationChance") or 0) * 100)})
+    hours = [{"h": x["h"], "icon": desc(x["code"], x["day"])[1], "temp": x["temp"], "rain": x["rain"]} for x in WK.next_hours(d, tz)]
     return {"place": W["place"], "temp": round(cu["temperature"]), "feels": round(cu["temperatureApparent"]), "hum": round(cu["humidity"] * 100),
-            "wind": round(cu["windSpeed"]), "text": now_t, "icon": now_i, "days": days, "source": "apple", "attribution": WK.ATTRIBUTION,
+            "wind": round(cu["windSpeed"]), "uv": cu.get("uvIndex"), "text": now_t, "icon": now_i, "days": days, "hours": hours, "alerts": WK.alerts(d),
+            "source": "apple", "attribution": WK.ATTRIBUTION,
             "sunrise": WK.local_hm(dl[0].get("sunrise"), tz) if dl else "", "sunset": WK.local_hm(dl[0].get("sunset"), tz) if dl else ""}
 _WXAT = {}
 def weather_at(lat, lon, place=""):
@@ -3455,33 +3473,19 @@ def weather():
     if not (str(WEATHER["lat"]).strip() and str(WEATHER["lon"]).strip()): return None
     return _weather_for(WEATHER)
 def _weather_for(WEATHER, cache=True):
-    if WK.ready(_team_id()):
-        try:
-            v = _weather_apple(WEATHER)
-            if cache: _WX.update(t=time.time(), v=v)
-            return v
-        except Exception as e:
-            print(f"meteo WeatherKit: {type(e).__name__} {str(e)[:200]}: uso Open-Meteo", flush=True)
-    import urllib.request
-    url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
-           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone={tz}&forecast_days=5").format(tz=urllib.parse.quote(os.environ.get("TZ", "") or "auto", safe=""), **WEATHER)
+    """Solo Apple WeatherKit (3.66.0). Se Apple non risponde resta l'ultimo meteo buono (fino a 6 ore, con «stale»); senza la
+    chiave di WeatherKit niente meteo, e il Riepilogo dice dove configurarla."""
+    if not WK.ready(_team_id()): return None
     try:
-        d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "icloud-control"}), timeout=10).read())
-        cu = d["current"]; dl = d["daily"]
-        def desc(code, day=True):
-            w = WMO.get(int(code), ("—", "🌡️", "🌡️")); return _(w[0]), w[1] if day else w[2]
-        now_t, now_i = desc(cu["weather_code"], cu.get("is_day", 1))
-        days = []
-        for i, day in enumerate(dl["time"]):
-            t, ic = desc(dl["weather_code"][i])
-            days.append({"date": day, "name": _day_name(i, day), "text": t, "icon": ic,
-                         "max": round(dl["temperature_2m_max"][i]), "min": round(dl["temperature_2m_min"][i]), "rain": dl["precipitation_probability_max"][i]})
-        v = {"place": WEATHER["place"], "temp": round(cu["temperature_2m"]), "feels": round(cu["apparent_temperature"]), "hum": cu["relative_humidity_2m"], "wind": round(cu["wind_speed_10m"]),
-             "text": now_t, "icon": now_i, "days": days, "sunrise": dl["sunrise"][0][-5:], "sunset": dl["sunset"][0][-5:], "source": "open-meteo"}
-        if cache: _WX.update(t=time.time(), v=v)
+        v = _weather_apple(WEATHER)
+        if cache: _WX.update(t=time.time(), v=v, good=time.time())
         return v
     except Exception as e:
-        print(f"meteo: {e}", flush=True); return _WX["v"] if cache else None
+        print(f"meteo WeatherKit: {type(e).__name__} {str(e)[:200]}", flush=True)
+        old = _WX.get("v")
+        if cache and old and time.time() - (_WX.get("good") or 0) < 6 * 3600:
+            _WX.update(t=time.time() - 600, v={**old, "stale": True}); return _WX["v"]   # si riprova fra 5 minuti
+        return None
 @app.route("/")
 def home():
     persons = allowed_persons(); shared = shared_albums()
@@ -3862,7 +3866,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.65.3"
+APP_VERSION = "3.66.0"
 ui.ASSET_V = APP_VERSION; app.jinja_env.globals["asset_v"] = APP_VERSION   # 3.65.0: indirizzi di CSS, script e icone cambiano a ogni versione
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():
