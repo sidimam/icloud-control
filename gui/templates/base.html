@@ -1,7 +1,7 @@
-<!doctype html><html lang="{{ cur_lang() }}" data-theme="{{ cur_theme() }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iCloud Control</title><link rel="icon" href="/static/icon.png"><script nonce="{{ csp_nonce() }}" src="/static/ui.js?v={{ asset_v }}"></script>{% block head %}{% endblock %}
+<!doctype html><html lang="{{ cur_lang() }}" data-theme="{{ cur_theme() }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iCloud Control</title><link rel="icon" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png"><link rel="manifest" href="/static/manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="iCloud Control"><script nonce="{{ csp_nonce() }}" src="/static/ui.js?v={{ asset_v }}"></script>{% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}"></head><body>
 <header class="bar"><div class="bar-in">
-<a class="brand" href="/"><img src="/static/icon.png" alt="">iCloud Control</a>
+<a class="brand" href="/"><img src="/static/icon.png" alt="">iCloud Control{% if me %}<small class="bver">{{ build() }}</small>{% endif %}</a>
 <nav class="tabs" aria-label="{{ _('Menu') }}">{% if setup_active %}{% if me %}<span class="who">{{ me }}</span><form class="inline" method="post" action="/logout"><button type="submit" title="{{ _('Esci') }}">{{ icon('logout') }}{{ _('Esci') }}</button></form>{% endif %}
 {% elif me or request.endpoint not in ("login", "login_2fa", "recover", "privacy") %}
 <a href="{{ tab('/') }}" class="{{ 'on' if request.endpoint in ('home', 'index', 'u_logs') }}">{{ icon('chart') }}{{ _('Riepilogo') }}</a>
@@ -26,6 +26,7 @@
 <main>
 {% if reset_set and request.endpoint not in ("login", "login_2fa", "recover") %}<div class="flash warn">{{ icon('warn') }}<div>{{ _("La variabile GUI_RESET_PASSWORD del container è compilata: a ogni riavvio reimposta la password dell'admin e gli spegne il 2FA. Svuotala nel template di Unraid e riavvia.") }}</div></div>{% endif %}
 {% with m=get_flashed_messages() %}{% for x in m %}<div class="flash">{{ icon('check') }}<div>{{x}}</div></div>{% endfor %}{% endwith %}
+{% set crumbs_ = page_trail if page_trail is defined else auto_trail() %}{% if crumbs_ %}<nav class="trail" aria-label="{{ _('Percorso') }}">{% for name, url in crumbs_ %}{% if url and not loop.last %}<a href="{{ url }}"{% if loop.revindex == 2 %} data-up{% endif %}>{{ name }}</a><span class="sep" aria-hidden="true">›</span>{% else %}<span aria-current="page">{{ name }}</span>{% endif %}{% endfor %}</nav>{% endif %}
 {% block body %}{% endblock %}</main></div>
 {% if request.endpoint not in ("login", "login_2fa", "recover", "healthz", "privacy") %}{% include "_cleanup.html" %}{% endif %}
 <div id="ipop" role="dialog" hidden></div>

@@ -5,8 +5,8 @@
 {% set fo = {"name": _('nome del file'), "ext": exts, "dates": _('Modificato'), "sorts": [("name", _('nome')), ("date", _('data di modifica')), ("size", _('dimensione'))], "default": "name"} %}{% include "_filters.html" %}
 {% set vs = [("list", _('Elenco'), "list"), ("grid", _('Miniature'), "grid"), ("table", _('Dettagli'), "table")] %}{% set cur_view = request.args.get('view') if request.args.get('view') in vs|map(attribute=0)|list else vs[0][0] %}
 <div class="toolbar"><nav class="row" aria-label="{{ _('Percorso') }}" style="gap:.3rem;font-size:15px;min-width:0">
-{% if person %}{% if persons|length > 1 %}<a href="?">{{ _('Tutti') }}</a><span class="mut">›</span>{% endif %}<a href="?person={{ person|urlencode }}" style="font-weight:{{ 600 if not path }}">{{ person }} · iCloud Drive</a>
-{% for name, p in crumbs %}<span class="mut">›</span><a href="?person={{ person|urlencode }}&path={{ p|urlencode }}" style="font-weight:{{ 600 if loop.last }}">{{ name }}</a>{% endfor %}
+{% if person %}{% if persons|length > 1 %}<a href="?"{% if not crumbs %} data-up{% endif %}>{{ _('Tutti') }}</a><span class="mut">›</span>{% endif %}<a href="?person={{ person|urlencode }}"{% if crumbs|length == 1 %} data-up{% endif %} style="font-weight:{{ 600 if not path }}">{{ person }} · iCloud Drive</a>
+{% for name, p in crumbs %}<span class="mut">›</span><a href="?person={{ person|urlencode }}&path={{ p|urlencode }}"{% if loop.revindex == 2 %} data-up{% endif %} style="font-weight:{{ 600 if loop.last }}">{{ name }}</a>{% endfor %}
 {% else %}<b style="font-weight:600">{{ _('iCloud Drive di tutti') }}</b>{% endif %}
 {% if flat %}<span class="mut">· {{ _('{a0} risultati', a0=items|length) }}{% if items|length >= 2000 %} ({{ _('primi 2000') }}){% endif %}</span>{% endif %}</nav>
 {% include "_viewsel.html" %}</div>

@@ -462,7 +462,40 @@ def _icloud_of(profile):
 @app.context_processor
 def page_ctx():
     from urllib.parse import urlencode
-    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state, "side_state": side_state}
+    n = me(); return {"qs": lambda **kw: request.path + "?" + urlencode({**request.args.to_dict(), **{k: v for k, v in kw.items()}}), "reset_set": bool(GUI_RESET), "me": n, "me_admin": bool(n and accounts.is_admin(n)), "own_icloud": _own_icloud(), "side_persons": allowed_persons() if me() or not accounts.any_password() else [], "tab": _tab_url, "SIDE_ENDPOINTS": SIDE_ENDPOINTS, "local_tz": os.environ.get("TZ", "UTC"), "fmt_ts": lambda t: datetime.datetime.fromtimestamp(t).strftime("%d/%m/%Y %H:%M") if t else "mai", "bell": bell_state, "side_state": side_state, "build": build_label, "auto_trail": auto_trail}
+
+# 3.65.1: versione accanto al titolo (Simone: «accanto alla scritta iCloud Control metti la versione della build di iCloud Control e
+# la versione della build di iCloud DR […] scritto ovviamente molto piccolo»). La versione di iclouddr viene dai container veri
+# (tag dell'immagine o etichetta OCI) con lo stesso «docker inspect» delle altre pagine, una volta ogni 10 minuti.
+_BUILD = {"t": 0.0, "v": ""}
+def _ver_key(s): return tuple(int(x) if x.isdigit() else -1 for x in s.split("."))
+def build_label():
+    if _BUILD["t"] and time.time() - _BUILD["t"] < 600: return _BUILD["v"]
+    vs = set()
+    try:
+        for n, u in cfg().get("users", {}).items():
+            if utype(u) != "iclouddrive": continue
+            c = (inspect(u["container"]) or {}).get("Config") or {}
+            v = image_version(c.get("Image"))
+            s = ".".join(map(str, v)) if v else ((c.get("Labels") or {}).get("org.opencontainers.image.version") or "")
+            if re.match(r"^\d+(\.\d+)*$", s): vs.add(s)
+    except Exception: pass
+    _BUILD.update(t=time.time(), v=APP_VERSION + (" · iclouddr " + "/".join(sorted(vs, key=_ver_key)) if vs else ""))
+    return _BUILD["v"]
+# 3.65.1: percorso a briciole (scheda › persona › elemento), base del gesto «Indietro» su iPhone e iPad. Un solo livello = niente.
+TRAIL_TABS = {"home": ("Riepilogo", "/"), "files": ("Files", "/files"), "mail": ("Posta", "/mail"), "shipments": ("Spedizioni", "/shipments"),
+              "calendar": ("Calendario", "/calendar"), "contacts": ("Contatti", "/contacts"), "reminders": ("Promemoria", "/reminders"),
+              "notes": ("Note", "/notes"), "photos": ("Foto", "/photos"), "search": ("Cerca", "/search")}
+TRAIL_KIND = {"mail": "mail", "note": "notes", "contact": "contacts", "event": "calendar", "reminder": "reminders", "file": "files", "photo": "photos"}
+def make_trail(tab, person=None, last=None):
+    if tab not in TRAIL_TABS: return []
+    label, url = TRAIL_TABS[tab]; t = [(_(label), url)]
+    if person and person in allowed_persons(): t.append((person, url + "?person=" + urllib.parse.quote(person)))
+    if last: t.append((last, None))
+    return t if len(t) > 1 else []
+def auto_trail():
+    # Files ha già il suo percorso (persona › cartelle) con data-up sul livello di sopra
+    return make_trail(request.endpoint, request.args.get("person", "")) if request.endpoint in TRAIL_TABS and request.endpoint != "files" else []
 
 def cfg(): return json.load(open(CFG))
 def save(c): json.dump(c, open(CFG, "w"), indent=2, ensure_ascii=False)
@@ -2430,7 +2463,7 @@ def item(rid):
         if d["preview"] == "text" and _local_ok(d["x"].get("local", "")):
             try: body = open(d["x"]["local"], "rb").read(200 * 1024).decode("utf-8", "replace")
             except OSError: d["preview"] = ""
-    return render_template("item.html", d=d, body=body, kind_names=KIND_NAMES, kind_icons=KIND_ICONS, fmt_date=_fmt_date, fmt_size=_fmt_size)
+    return render_template("item.html", d=d, body=body, page_trail=make_trail(TRAIL_KIND.get(d["kind"]), d.get("person"), d.get("title") or "—"), kind_names=KIND_NAMES, kind_icons=KIND_ICONS, fmt_date=_fmt_date, fmt_size=_fmt_size)
 @app.route("/item/<int:rid>/raw")
 def item_raw(rid):
     d = _item(rid); p = d["x"].get("local", "")
@@ -3829,7 +3862,7 @@ def admin_posture():
 # 3.51.0: riepilogo in sola lettura per la sezione «Sicurezza» di Homepage (contratto in RepoCasa docs/sicurezza/riepilogo-homepage.md).
 # Token dedicato POSTURE_TOKEN (--env-file del template): vuoto → l'endpoint non esiste (404); sbagliato → 401 e conta come
 # tentativo fallito (stesso limitatore del login). Solo numeri: niente titoli, dettagli o rimedi dei controlli.
-APP_VERSION = "3.65.0"
+APP_VERSION = "3.65.1"
 ui.ASSET_V = APP_VERSION; app.jinja_env.globals["asset_v"] = APP_VERSION   # 3.65.0: indirizzi di CSS, script e icone cambiano a ogni versione
 @app.get("/api/sicurezza/riepilogo")
 def posture_summary():

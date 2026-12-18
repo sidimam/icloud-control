@@ -5,6 +5,59 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **3.65.1 — versioni accanto al titolo, percorso a briciole e gesti di iPhone e iPad.** Due richieste di Simone, girate
+  dalla sessione principale:
+  - «Accanto alla scritta iCloud Control metti la versione della build di iCloud Control e la versione della build di iCloud
+    DR, che sia visibile sia su iPhone sia su iPad, scritto ovviamente molto piccolo»;
+  - «segui le gesture di Apple in modo tale che se faccio swipe […] mi torna indietro esattamente nella pagina che volevo, nel
+    percorso briciole di pane».
+
+  **Versioni** (`build_label()`): accanto al titolo, in piccolo e grigio, «3.65.1 · iclouddr 0.4.10». Solo dopo l'accesso.
+  - La versione di iclouddr si legge dai container veri: tag dell'immagine o etichetta OCI
+    `org.opencontainers.image.version`.
+  - Si usa lo stesso `docker inspect` già in uso (nessuna chiamata nuova al proxy), una volta ogni 10 minuti.
+  - Con versioni diverse si vedono tutte, in ordine: «iclouddr 0.4.9/0.4.10».
+
+  **Percorso a briciole** (`make_trail`, `auto_trail`, `nav.trail`): scheda › persona › elemento. Per esempio
+  Posta › Anna › Oggetto nella scheda di un elemento, oppure Note › Luca quando è scelta una persona. Si vede solo con
+  almeno due livelli. Il livello di sopra porta `data-up`; Files ha già il suo percorso di cartelle, con `data-up` sulla
+  cartella di sopra. Nella scheda di un elemento il percorso prende il posto di «← Indietro». Correzione trovata
+  provando: su iPhone le due colonne della scheda si sovrapponevano, perché la regola in linea batteva quella dei 700 px
+  (ora c'è la classe `item-split`).
+
+  **Gesti** (`static/base.js`, nessuna libreria, ascoltatori passivi, niente `preventDefault`):
+  - nell'app aperta dalla schermata Home (`display-mode: standalone`):
+    - dal bordo sinistro verso destra = indietro di un livello del percorso (senza percorso, la pagina di prima);
+    - dal bordo destro verso sinistra = avanti, cioè di nuovo nel livello da cui si è tornati col gesto (pila in
+      `sessionStorage`, che un clic normale azzera come in Safari);
+    - la pagina segue il dito con l'ombra e sotto si vede «‹ livello»; va oltre il 35% della larghezza o con un colpo
+      veloce, altrimenti torna al suo posto;
+    - giù dalla cima della pagina = aggiorna, con l'indicatore che gira;
+  - in Safari il gesto dal bordo resta al browser, per non tornare indietro due volte;
+  - ovunque, le finestre Pulizia e Confronto trascinate giù si chiudono;
+  - linguette e tabelle che scorrono di lato tengono il loro scorrimento;
+  - `prefers-reduced-motion` toglie le animazioni.
+
+  Per l'app dalla schermata Home: `static/manifest.json` (`display: standalone`), `apple-mobile-web-app-capable` e
+  `apple-touch-icon`. Icone nuove `chev-l` e `refresh`.
+
+  File: `gui/app.py`, `gui/ui.py`, `gui/static/{base.js,style.css,manifest.json}`, `gui/templates/{base,item,files}.html`,
+  `tests/test_versione_gesti_3651.py` (11 prove).
+
+  Prove:
+  - suite completa: 263 prove, falliscono solo le 8 già note di parser e sync. Durante le prove ho trovato e corretto due
+    nomi già usati: `tr`, che copriva la traduzione della pagina Avvisi, e `KIND_TAB`, che era già definito;
+  - anteprima con dati finti, con iclouddr 0.4.9 e 0.4.10 sui due container:
+    - iPhone 375×812 chiaro e scuro, iPad 768×1024 scuro: la versione si vede, su una riga, senza scorrimento laterale;
+    - gesti simulati con eventi touch:
+      - indietro dal messaggio ad Anna, e avanti di nuovo al messaggio;
+      - un trascinamento corto torna a posto;
+      - in Safari normale nessun gesto;
+      - la finestra trascinata giù si chiude, con un tocco corto resta aperta;
+      - «aggiorna» si annulla se si toglie il dito prima;
+    - nessun errore in console.
+
+  API del bridge e chiamate Docker invariate.
 - **Pubblicata la 3.65.0** (Simone: «Sì, pubblica»). Codice nel commit `8ca98b4`, tag v3.65.0; immagine `:latest` di GitHub
   Actions. Controllo 2FA a 0, container aggiornato con `update_container` alle 08:59, revisione `8ca98b4`. Verifiche:
   - `/healthz` 200;

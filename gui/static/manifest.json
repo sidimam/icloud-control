@@ -1,0 +1,11 @@
+{
+  "name": "iCloud Control",
+  "short_name": "iCloud Control",
+  "lang": "it",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "icons": [{"src": "/static/icon.png", "sizes": "512x512", "type": "image/png"}]
+}
