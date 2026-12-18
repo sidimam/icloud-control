@@ -5,6 +5,14 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **Pubblicata la 3.65.1.** Codice nel commit `cfa1406`, tag v3.65.1; immagine `:latest` di GitHub Actions. Controllo 2FA a 0,
+  container aggiornato alle 09:32, revisione `cfa1406`. Verifiche:
+  - `/healthz` 200; `/static/manifest.json` 200 (`application/json`);
+  - riepilogo di sicurezza 3.65.1 = 100;
+  - le 13 pagine principali mostrano «3.65.1 · iclouddr 0.4.10», letto dai 4 container veri; il percorso c'è su
+    `/mail?person=Simone` e nella scheda di un messaggio (Posta › Simone › …).
+
+  I gesti si provano solo dall'app aggiunta alla schermata Home dell'iPhone o dell'iPad.
 - **3.65.1 — versioni accanto al titolo, percorso a briciole e gesti di iPhone e iPad.** Due richieste di Simone, girate
   dalla sessione principale:
   - «Accanto alla scritta iCloud Control metti la versione della build di iCloud Control e la versione della build di iCloud
