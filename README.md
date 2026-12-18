@@ -510,6 +510,9 @@ sempre (campo Cerca → risultati dall'indice, con filtri). Ogni utente vede sol
 - **Selettore di vista** in ogni scheda, ricordato per scheda nel browser: Files *Elenco / Miniature / Dettagli*, Posta e
   Promemoria *Elenco / Dettagli*, Note *Elenco / Schede / Dettagli*, Contatti *Schede / Elenco / Dettagli*, Foto
   *Miniature / Miniature grandi / Dettagli* (il Calendario ha già Anno, Mese, Settimana, Giorno, Agenda).
+- **Pagine leggere (dalla 3.65)**: CSS e script comuni in `gui/static/` (`style.css`, `base.js`, `cleanup.js`) e icone in un
+  solo `/icons.svg` richiamato con `<use>`. Gli indirizzi portano `?v=<versione>` e il browser li tiene in cache finché la
+  versione non cambia. I Contatti mostrano le prime 200 schede, poi «Mostra tutti». Il meteo usa icone a tratto, non emoji.
 - **Riepilogo**: ora (che scorre) e data, **meteo** attuale e dei prossimi giorni da Open-Meteo (gratuito, senza chiave;
   `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_PLACE`, default la zona di casa a Roma, in cache 15 minuti).
   **Dalla 3.35.0 con Apple WeatherKit** se in Amministrazione → «Meteo del Riepilogo» ci sono la chiave `.p8` con il servizio

@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **Pubblicata la 3.65.0** (Simone: «Sì, pubblica»). Codice nel commit `8ca98b4`, tag v3.65.0; immagine `:latest` di GitHub
+  Actions. Controllo 2FA a 0, container aggiornato con `update_container` alle 08:59, revisione `8ca98b4`. Verifiche:
+  - `/healthz` 200;
+  - `/icons.svg`, `/static/style.css` e `/static/base.js` con `Cache-Control: public, max-age=31536000, immutable`;
+  - le 16 pagine principali rispondono come in prova (Contatti 136 KB, 187/119 ms; Confronto 1,7 s alla prima apertura);
+  - riepilogo di sicurezza: iCloud Control 3.65.0 = 100, iclouddr 0.4.10 = 100.
+
+  Insieme a iclouddr 0.4.10 (posta: secondo giro 1-2 s senza novità, 10 s per Simone). README: paragrafo «Pagine leggere
+  (dalla 3.65)».
 - **3.65.0 — pagine più leggere e veloci, codice più snello.** Simone: «ottimizza le query all'interno di icloud control e
   iclouddr snellendo il codice e ottimizzando anche l'aspetto grafico di icloud control». Piano approvato («Approva tutto»)
   dopo le misure in produzione (sola lettura, client di prova in un processo separato).
